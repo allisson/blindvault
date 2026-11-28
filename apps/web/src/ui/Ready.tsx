@@ -4,16 +4,22 @@ import { useEffect, useState } from 'react';
 import { type VaultController } from '../app/controller';
 import { devicesOf } from '../app/devices';
 import { type Navigation, type SettingsFocus } from '../app/nav';
-import { type Ready as ReadyState, type ReadyAdvice, readyAdvice } from '../app/ready';
+import {
+  type Ready as ReadyState,
+  type ReadyAdvice,
+  type ReadyLink,
+  readyAdvice,
+  readyLinks,
+} from '../app/ready';
 import { useMessages } from '../i18n/context';
-import { Badge, Button } from './components';
-import { Icon } from './icons';
+import { Badge, Button, TARGET } from './components';
+import { Icon, type IconName } from './icons';
 import { BlobNotices } from './RestoreVault';
 
-// "Vault ready" after a creation, a restore or a pairing (overview §13.3, D198, D203): the
-// recommendations in order, each opening Settings at its section, the pairing and the re-admission
-// already open. Back from Settings returns here, with the passkey and the backup marked once done
-// (D234); "Open the vault" closes it.
+// "Vault ready" after a creation, a restore or a pairing (overview §13.3, D198, D203): the steps in
+// order, each opening Settings at its section, the pairing and the re-admission already open, then
+// passkey unlock and the import as links (D316). Back from Settings returns here, with the passkey
+// and the backup marked once done (D234); "Open the vault" closes it.
 
 export function Ready({
   controller,
@@ -44,30 +50,43 @@ export function Ready({
   const advice = readyAdvice({
     ready,
     devices: devicesOf(session).advice,
-    passkeys,
-    keystore,
     exportable: session.recovery !== undefined,
   });
+  const links = readyLinks({ ready, passkeys, keystore });
   const text: Record<ReadyAdvice, string> = {
-    passkey: m.ready.passkey,
-    keystore: m.keystore.ready,
+    phrase: m.ready.phrase,
     'check-phrase': m.ready.checkPhrase,
     readmit: m.restore.readmit,
     pair: m.ready.pair,
     backup: m.ready.backup,
   };
+  const icon: Record<ReadyAdvice, IconName> = {
+    phrase: 'check',
+    'check-phrase': 'shield-check',
+    readmit: 'monitor-smartphone',
+    pair: 'monitor-smartphone',
+    backup: 'upload',
+  };
   const action: Record<ReadyAdvice, { label: string; focus: SettingsFocus } | undefined> = {
-    passkey: { label: m.ready.passkeyAction, focus: 'passkey' },
-    keystore: { label: m.keystore.readyAction, focus: 'passkey' },
+    phrase: undefined,
     'check-phrase': { label: m.ready.checkPhraseAction, focus: 'recovery' },
     readmit: { label: m.ready.readmitAction, focus: 'readmit' },
     pair: { label: m.ready.pairAction, focus: 'pair' },
     backup: { label: m.ready.backupAction, focus: 'backup' },
   };
+  const link: Record<ReadyLink, { label: string; icon: IconName; focus: SettingsFocus }> = {
+    passkey: { label: m.ready.passkeyAction, icon: 'fingerprint', focus: 'passkey' },
+    keystore: { label: m.keystore.readyAction, icon: 'fingerprint', focus: 'passkey' },
+    import: { label: m.ready.importAction, icon: 'download', focus: 'import' },
+  };
+  // The phrase was confirmed at its step; the backup is marked once made (D234).
   const done: Partial<Record<ReadyAdvice, boolean>> = {
+    phrase: true,
+    backup: session.lastBackupAt !== undefined,
+  };
+  const linkDone: Partial<Record<ReadyLink, boolean>> = {
     passkey: session.passkeyCredentialId !== undefined,
     keystore: session.keystoreSetUp,
-    backup: session.lastBackupAt !== undefined,
   };
   return (
     <section
@@ -75,6 +94,12 @@ export function Ready({
       className="flex max-w-md flex-col gap-4 p-4"
       data-testid="ready"
     >
+      <span
+        className="flex size-12 items-center justify-center rounded-full bg-accent-soft text-accent-text"
+        aria-hidden="true"
+      >
+        <Icon name="check" />
+      </span>
       <h1 id="ready-title" className="text-title">
         {m.ready.title}
       </h1>
@@ -82,47 +107,74 @@ export function Ready({
       {ready.start === 'restored' && ready.blobs ? (
         <BlobNotices session={session} blobs={ready.blobs} />
       ) : null}
-      {/* The steps in a card, each with its state mark (D315). */}
-      <ol className="flex flex-col divide-y divide-line rounded-card border border-line bg-raised">
-        {advice.map((a) => {
-          const act = action[a];
-          const isDone = done[a] === true;
-          return (
-            <li
-              key={a}
-              className="flex items-start gap-3 p-4"
-              data-testid={`ready-${a}`}
-              data-done={isDone ? 'true' : undefined}
+      {/* The steps in a card, each with its mark, done ones checked (D315, D316). */}
+      {advice.length > 0 ? (
+        <ol className="flex flex-col divide-y divide-line rounded-card border border-line bg-raised px-4">
+          {advice.map((a) => {
+            const act = action[a];
+            const isDone = done[a] === true;
+            return (
+              <li
+                key={a}
+                className="flex items-start gap-3 py-4"
+                data-testid={`ready-${a}`}
+                data-done={isDone ? 'true' : undefined}
+              >
+                <span
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-full ${isDone ? 'bg-accent-soft text-accent-text' : 'bg-subtle text-muted'}`}
+                  aria-hidden="true"
+                >
+                  <Icon name={isDone ? 'check' : icon[a]} />
+                </span>
+                <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+                  <p className="text-sm">
+                    {text[a]}
+                    {isDone && a !== 'phrase' ? (
+                      <Badge className="ms-2">{m.ready.done}</Badge>
+                    ) : null}
+                  </p>
+                  {act ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        nav.openSettings(act.focus);
+                      }}
+                    >
+                      {act.label}
+                    </Button>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
+      {/* Passkey unlock and the import, as links under the steps (D316). */}
+      {links.length > 0 ? (
+        <div className="flex flex-col">
+          {links.map((l) => (
+            <button
+              key={l}
+              type="button"
+              className={`${TARGET} flex items-center gap-3 rounded-control px-1 py-2 text-start text-sm font-medium text-fg hover:bg-subtle`}
+              data-testid={`ready-${l}`}
+              data-done={linkDone[l] === true ? 'true' : undefined}
+              onClick={() => {
+                nav.openSettings(link[l].focus);
+              }}
             >
-              <span className="flex h-5 items-center" aria-hidden="true">
-                {isDone ? (
-                  <Icon name="check" className="text-success" />
-                ) : (
-                  <span className="size-4 rounded-full border-2 border-control" />
-                )}
+              <Icon name={link[l].icon} className="text-muted" />
+              <span className="flex-1">
+                {link[l].label}
+                {linkDone[l] === true ? <Badge className="ms-2">{m.ready.done}</Badge> : null}
               </span>
-              <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
-                <p className="text-sm">
-                  {text[a]}
-                  {isDone ? <Badge className="ms-2">{m.ready.done}</Badge> : null}
-                </p>
-                {act ? (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      nav.openSettings(act.focus);
-                    }}
-                  >
-                    {act.label}
-                  </Button>
-                ) : null}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+              <Icon name="chevron-right" className="text-muted" />
+            </button>
+          ))}
+        </div>
+      ) : null}
       <Button
-        className="self-start"
+        className="self-start max-sm:self-stretch"
         onClick={() => {
           controller.dismissReady();
         }}

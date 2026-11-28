@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
+import { formAlert } from './alerts';
 import { confirmPhrase, openNotices, openVault, startScreen, toList } from './create';
 import { lock } from './lock';
 
@@ -61,7 +62,7 @@ test('says that no server can reset the vault, then offers the three starts (§1
   await expect(page.getByText(/First create this device’s local password/)).toBeVisible();
   await expect(page.getByTestId('new-password')).toBeVisible();
   await expect(page.getByTestId('wizard-step')).toHaveText(
-    'Step 1 of 5 · Create the local password',
+    'Step 1 of 5: Create the local password',
   );
   await expect(page.getByTestId('pairing-same-network')).not.toBeChecked();
   await button(page, 'Cancel').click();
@@ -69,15 +70,24 @@ test('says that no server can reset the vault, then offers the three starts (§1
   await button(page, 'Restore from a backup').click();
   await expect(page.getByRole('heading', { name: 'Restore from a backup' })).toBeVisible();
   await expect(page.getByTestId('restore-file')).toBeAttached();
-  await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 3 · Choose the backup');
+  await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 3: Choose the backup');
   await button(page, 'Cancel').click();
   // Creation is a wizard too, and its Cancel returns to the starts (D253).
   await button(page, 'Create a new vault').click();
   await expect(page.getByTestId('wizard-step')).toHaveText(
-    'Step 1 of 3 · Write down the Recovery Phrase',
+    'Step 1 of 3: Write down the Recovery Phrase',
   );
+  const first = await page.getByTestId('phrase-word-1').textContent();
   await button(page, 'I wrote them down').click();
-  await expect(page.getByTestId('wizard-step')).toHaveText('Step 2 of 3 · Confirm the phrase');
+  await expect(page.getByTestId('wizard-step')).toHaveText('Step 2 of 3: Confirm the phrase');
+  // Back to the same words, with no warning (D316).
+  await button(page, 'Back to the phrase').click();
+  await expect(page.getByTestId('wizard-step')).toHaveText(
+    'Step 1 of 3: Write down the Recovery Phrase',
+  );
+  await expect(page.getByTestId('phrase-word-1')).toHaveText(first ?? '');
+  await expect(formAlert(page)).toHaveCount(0);
+  await button(page, 'I wrote them down').click();
   await button(page, 'Cancel').click();
   await expect(page.getByTestId('recovery-phrase')).toHaveCount(0);
   await expect(button(page, 'Create a new vault')).toBeVisible();
@@ -94,13 +104,21 @@ for (const width of [390, 1280] as const) {
     // In place of the panes, and of the backup reminder it lists.
     await expect(page.getByTestId('panes')).toBeHidden();
     await expect(page.getByTestId('backup-reminder')).toHaveCount(0);
-    // A backup, then pairing (D203); nothing that belongs to a restore.
+    // The phrase written down, a backup, then pairing (D203, D316); nothing that belongs to a
+    // restore.
+    await expect(ready.getByRole('listitem').first()).toHaveAttribute(
+      'data-testid',
+      'ready-phrase',
+    );
+    await expect(ready.getByTestId('ready-phrase')).toHaveAttribute('data-done', 'true');
     await expect(ready.getByTestId('ready-backup')).toContainText('keep it off this device');
     await expect(ready.getByRole('listitem').last()).toHaveAttribute('data-testid', 'ready-pair');
     await expect(ready.getByTestId('ready-pair')).toContainText('second copy');
     await expect(ready.getByTestId('ready-pair').getByRole('button')).toHaveText('Pair a device');
     await expect(ready.getByTestId('ready-check-phrase')).toHaveCount(0);
     await expect(ready.getByTestId('ready-readmit')).toHaveCount(0);
+    // Importing into the new vault is a link under the steps (D316).
+    await expect(button(page, 'Import from another password manager')).toBeVisible();
 
     // N would open a new item unseen under it: ignored.
     await page.keyboard.press('n');
@@ -175,7 +193,7 @@ test('a lock on "Vault ready" clears it (D198)', async ({ page }) => {
   await expect(page.getByTestId('panes')).toBeVisible();
 });
 
-test('recommends passkey unlock first where the browser has it (§13.3, D198)', async ({
+test('offers passkey unlock as a link where the browser has it (§13.3, D198, D316)', async ({
   page,
   browserName,
 }) => {
@@ -197,7 +215,9 @@ test('recommends passkey unlock first where the browser has it (§13.3, D198)', 
   });
   await create(page);
   const ready = page.getByTestId('ready');
-  await expect(ready.getByRole('listitem').first()).toHaveAttribute('data-testid', 'ready-passkey');
+  // A link under the steps, not one of them (D316).
+  await expect(ready.getByTestId('ready-passkey')).toBeVisible();
+  await expect(ready.getByRole('listitem').getByTestId('ready-passkey')).toHaveCount(0);
   // Its action opens Settings with the cursor in the passkey setup, which asks for the password.
   await button(page, 'Set up an unlock passkey').click();
   await expect(page.getByTestId('passkey-password')).toBeFocused();

@@ -61,10 +61,10 @@ for (const [layout, width] of WIDTHS) {
       - heading "Create a vault" [level=1]
       - heading "Your Recovery Phrase" [level=2]
       - list:
-        - listitem: /^1\\. [a-z]+$/
-        - listitem: /^24\\. [a-z]+$/
-      - paragraph: /shown only now/
+        - listitem: /^1 [a-z]+$/
+        - listitem: /^24 [a-z]+$/
       - note: /Do not take a screenshot/
+      - paragraph: /shown only now/
       - button "I wrote them down"
     `);
 

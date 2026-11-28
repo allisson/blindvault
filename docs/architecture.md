@@ -356,7 +356,12 @@ every project through the references in the root `tsconfig.json`.
   the warning tone. The unlock card takes a wrong password as the field's error (`Message`, now
   with its warning icon in every field), the unlock passkey as a secondary button after Unlock, and
   the ways out in one "Can't unlock?" card of rows (`WayOut`) that stays after a wrong password;
-  the forgotten-password step counts the words typed without gating Next.
+  the forgotten-password step counts the words typed without gating Next. `Wizard` heads with "Step N of M:
+  name" over unnamed segments, and on a phone its `WizardActions` sit at the foot of the screen,
+  their buttons full width; `FileDrop` turns into the chosen file's card with Change. "Vault ready"
+  (`ui/Ready.tsx`) lists the steps of `readyAdvice` (after a creation the phrase, done, then backup
+  and pair) and, under them, the links of `readyLinks` (passkey or biometric unlock, and the
+  import after a creation).
 - **Onboarding (Phase 3, §13.3, D198).** `src/ui/Start.tsx` opens with what having no server
   means, then the three starts; the pair start explains today's path (a backup restored here) until
   Phase 4. On a Safari tab (`safariTab()`) the advice to install first comes before the starts, and

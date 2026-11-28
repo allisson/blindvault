@@ -262,15 +262,15 @@ const en = {
     continueTab: 'Continue in this tab',
   },
   wizard: {
-    step: 'Step {n} of {total} · {name}',
+    step: 'Step {n} of {total}: {name}',
     other: 'On the other device',
     cancel: 'Cancel',
     advanced: 'Advanced options',
     codes:
       'One device shows a code and the other scans or pastes it; the answer comes back the same way.',
     sas: 'The same six digits show there: answer on both devices.',
-    next: 'Next: {name}',
     chooseFile: 'Choose a file',
+    change: 'Change',
     drop: 'or drop it here · {types}',
     continue: 'Continue',
     close: 'Close',
@@ -587,6 +587,8 @@ const en = {
     intro: 'Your vault is on this device. Before you start:',
     passkey: 'Set up an unlock passkey to open the vault without typing the local password.',
     passkeyAction: 'Set up an unlock passkey',
+    phrase: 'Recovery Phrase written down: keep the paper somewhere safe.',
+    importAction: 'Import from another password manager',
     checkPhrase:
       'This vault was restored with an export password: check that your Recovery Phrase still opens it.',
     checkPhraseAction: 'Check Recovery Phrase',
@@ -822,6 +824,7 @@ const en = {
     confirmTitle: 'Confirm the Recovery Phrase',
     confirmIntro: 'From what you wrote down, type the words at these positions.',
     confirmSubmit: 'Confirm',
+    confirmBack: 'Back to the phrase',
     confirmWrong:
       'Those words do not match. Check what you wrote down against the phrase, then confirm again.',
     passwordIntro: 'Last, set the local password that unlocks the vault on this device.',
@@ -1646,15 +1649,15 @@ const ptBR: Messages = {
     continueTab: 'Continuar nesta aba',
   },
   wizard: {
-    step: 'Passo {n} de {total} · {name}',
+    step: 'Passo {n} de {total}: {name}',
     other: 'No outro dispositivo',
     cancel: 'Cancelar',
     advanced: 'Opções avançadas',
     codes:
       'Um dispositivo mostra um código e o outro o escaneia ou cola; a resposta volta do mesmo jeito.',
     sas: 'Os mesmos seis dígitos aparecem lá: responda nos dois dispositivos.',
-    next: 'A seguir: {name}',
     chooseFile: 'Escolher um arquivo',
+    change: 'Trocar',
     drop: 'ou solte aqui · {types}',
     continue: 'Continuar',
     close: 'Fechar',
@@ -1980,6 +1983,8 @@ const ptBR: Messages = {
     intro: 'Seu cofre está neste dispositivo. Antes de começar:',
     passkey: 'Configure uma passkey de desbloqueio para abrir o cofre sem digitar a senha local.',
     passkeyAction: 'Configurar uma passkey de desbloqueio',
+    phrase: 'Frase de Recuperação anotada: guarde o papel em um lugar seguro.',
+    importAction: 'Importar de outro gerenciador de senhas',
     checkPhrase:
       'Este cofre foi restaurado com uma senha de exportação: confira se a sua Frase de Recuperação ainda o abre.',
     checkPhraseAction: 'Conferir a Frase de Recuperação',
@@ -2217,6 +2222,7 @@ const ptBR: Messages = {
     confirmTitle: 'Confirme a Frase de Recuperação',
     confirmIntro: 'Pelo que você anotou, digite as palavras nestas posições.',
     confirmSubmit: 'Confirmar',
+    confirmBack: 'Voltar e ver a frase',
     confirmWrong:
       'Essas palavras não conferem. Compare o que você anotou com a frase e confirme de novo.',
     passwordIntro: 'Por último, defina a senha local que desbloqueia o cofre neste dispositivo.',

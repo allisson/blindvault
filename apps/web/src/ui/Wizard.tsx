@@ -11,13 +11,14 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-import { useMessages } from '../i18n/context';
+import { useLanguage, useMessages } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
 import type { Platform } from '../platform/platform';
 import { Button, Message, WizardPlace } from './components';
 import { useLayout } from './hooks';
 import { Icon } from './icons';
+import { bytes } from './StorageState';
 
 /** A step of a wizard: its name, and what to do meanwhile on the other device, if any (D253). */
 export interface WizardStep {
@@ -35,9 +36,9 @@ interface Actions {
 const ActionsContext = createContext<Actions | undefined>(undefined);
 
 /**
- * One step at a time (D253) on a screen of its own (D254): "Step N of M · name" with a bar and the
- * next step's name, the step's content, what to do on the other device, and Cancel while there is
- * something to cancel. There is no Back: a failure says why and starts again from step 1.
+ * One step at a time (D253) on a screen of its own (D254): "Step N of M: name" over a bar of M
+ * segments (D316), the step's content, what to do on the other device, and Cancel while there is
+ * something to cancel. A failure says why and starts again from step 1.
  */
 export function Wizard({
   steps,
@@ -79,7 +80,6 @@ export function Wizard({
     if (!root.current?.contains(document.activeElement)) target.current?.focus();
   }, []);
   const current = steps[step - 1];
-  const next = steps[step];
   const cancel = onCancel ? (
     <Button variant="quiet" onClick={onCancel} data-testid={cancelTestId}>
       {m.wizard.cancel}
@@ -90,14 +90,17 @@ export function Wizard({
   const header = place.header;
   const actions: Actions = {
     cancel: header ? null : cancel,
-    bar: mobile ? 'sticky bottom-0 z-10 border-t border-line bg-raised py-3' : '',
+    // On a phone, at the foot of the screen, its buttons the screen's width (D316).
+    bar: mobile
+      ? 'sticky bottom-0 z-10 mt-auto flex-col border-t border-line bg-raised py-3'
+      : 'flex-wrap items-center',
     claim,
   };
   return (
     <ActionsContext.Provider value={actions}>
       <div
         ref={root}
-        className="flex w-full max-w-[35rem] flex-col gap-3"
+        className="flex w-full max-w-[35rem] flex-col gap-3 max-sm:flex-1 max-sm:[&>form]:flex-1"
         data-testid="wizard"
         data-wizard={screen || undefined}
         data-step={step}
@@ -121,24 +124,15 @@ export function Wizard({
               name: current?.name ?? '',
             })}
           </p>
-          {/* Each step named under its segment, the current one in bold (D315). */}
+          {/* A segment per step, unnamed: the line above names the current one (D316). */}
           <ol className="flex gap-1" aria-hidden="true">
             {steps.map((s, i) => (
-              <li key={s.name} className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className={`h-1 rounded-full ${i < step ? 'bg-accent' : 'bg-line'}`} />
-                <span
-                  className={`text-xs break-words ${i === step - 1 ? 'font-semibold text-fg' : 'text-muted'}`}
-                >
-                  {s.name}
-                </span>
-              </li>
+              <li
+                key={s.name}
+                className={`h-1 min-w-0 flex-1 rounded-full ${i < step ? 'bg-accent' : 'bg-line'}`}
+              />
             ))}
           </ol>
-          {next ? (
-            <p className="text-sm text-muted" data-testid="wizard-next">
-              {format(m.wizard.next, { name: next.name })}
-            </p>
-          ) : null}
         </div>
         {children}
         {current?.other ? (
@@ -166,7 +160,7 @@ export function WizardActions({ children }: { readonly children: ReactNode }) {
   const claim = actions?.claim;
   useLayoutEffect(() => claim?.(), [claim]);
   return (
-    <div className={`flex flex-wrap items-center gap-2 ${actions?.bar ?? ''}`}>
+    <div className={`flex gap-2 ${actions?.bar ?? 'flex-wrap items-center'}`}>
       {children}
       {actions?.cancel}
     </div>
@@ -206,7 +200,7 @@ export function dropHint(m: Messages, kind: Platform['kind'], accept: string): s
 
 /**
  * A file step's drop area over the same file input (D254): a file chosen or dropped is held, and
- * the step's Continue reads it.
+ * the step's Continue reads it. Once chosen, the area becomes the file's card with Change (D316).
  */
 export function FileDrop({
   label,
@@ -225,7 +219,7 @@ export function FileDrop({
   readonly testId: string;
   readonly onFile: (file: File) => void;
 }) {
-  const m = useMessages();
+  const { messages: m, language } = useLanguage();
   const id = useId();
   const [over, setOver] = useState(false);
   return (
@@ -234,7 +228,7 @@ export function FileDrop({
         {label}
       </span>
       <label
-        className={`flex cursor-pointer flex-col items-center gap-1 rounded-card border-2 border-dashed p-6 text-center text-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus ${over ? 'border-accent bg-accent-soft' : 'border-control bg-subtle'}`}
+        className={`flex cursor-pointer rounded-card text-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus ${file && !over ? 'items-center gap-3 border border-accent bg-raised p-4' : `flex-col items-center gap-1 border-2 border-dashed p-6 text-center ${over ? 'border-accent bg-accent-soft' : 'border-control bg-subtle'}`}`}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -249,9 +243,26 @@ export function FileDrop({
           if (dropped && !disabled) onFile(dropped);
         }}
       >
-        <Icon name="upload" className="text-muted" />
-        <span className="font-medium break-all">{file ? file.name : m.wizard.chooseFile}</span>
-        <span className="text-muted">{dropHint(m, platform.kind, accept)}</span>
+        {file && !over ? (
+          <>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-text">
+              <Icon name="file-text" />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="font-semibold break-all">{file.name}</span>
+              <span className="text-muted">{bytes(language, file.size)}</span>
+            </span>
+            <span className="rounded-control px-3 py-2 font-medium" aria-hidden="true">
+              {m.wizard.change}
+            </span>
+          </>
+        ) : (
+          <>
+            <Icon name="upload" className="text-muted" />
+            <span className="font-medium break-all">{m.wizard.chooseFile}</span>
+            <span className="text-muted">{dropHint(m, platform.kind, accept)}</span>
+          </>
+        )}
         <input
           type="file"
           accept={accept}
