@@ -194,33 +194,37 @@ export function OpenBackup({
         });
       }}
     >
-      <p className="text-sm" data-testid="restore-header">
-        {format(m.restore.header, { date, id: phraseLabel(header.phraseId) })}
-      </p>
+      <Notice icon="info">
+        <span data-testid="restore-header">
+          {format(m.restore.header, { date, id: phraseLabel(header.phraseId) })}
+        </span>
+      </Notice>
       {header.hasExportPassword ? (
-        // A segmented control over the two radios (D315).
-        <fieldset className="flex self-start rounded-control bg-subtle p-1 text-sm">
-          <legend className="sr-only">{m.restore.method}</legend>
-          {(['phrase', 'password'] as const).map((value) => (
-            <label
-              key={value}
-              className={`${TARGET} relative flex items-center rounded-control px-3 font-medium text-muted has-checked:bg-raised has-checked:text-fg has-checked:shadow-raised`}
-            >
-              <input
-                className="absolute inset-0 cursor-pointer appearance-none rounded-control"
-                type="radio"
-                aria-label={value === 'phrase' ? m.restore.byPhrase : m.restore.byPassword}
-                name="restore-method"
-                checked={method === value}
-                onChange={() => {
-                  setMethod(value);
-                  setSecret('');
-                  setError(undefined);
-                }}
-              />
-              {value === 'phrase' ? m.restore.byPhrase : m.restore.byPassword}
-            </label>
-          ))}
+        // A segmented control over the two radios (D315), the field's width, under its label (D316).
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-sm font-medium">{m.restore.method}</legend>
+          <div className="flex rounded-control bg-subtle p-1 text-sm">
+            {(['phrase', 'password'] as const).map((value) => (
+              <label
+                key={value}
+                className={`${TARGET} relative flex flex-1 items-center justify-center rounded-control px-3 font-medium text-muted has-checked:bg-raised has-checked:text-fg has-checked:shadow-raised`}
+              >
+                <input
+                  className="absolute inset-0 cursor-pointer appearance-none rounded-control"
+                  type="radio"
+                  aria-label={value === 'phrase' ? m.restore.byPhrase : m.restore.byPassword}
+                  name="restore-method"
+                  checked={method === value}
+                  onChange={() => {
+                    setMethod(value);
+                    setSecret('');
+                    setError(undefined);
+                  }}
+                />
+                {value === 'phrase' ? m.restore.byPhrase : m.restore.byPassword}
+              </label>
+            ))}
+          </div>
         </fieldset>
       ) : null}
       {method === 'phrase' ? (
@@ -295,9 +299,9 @@ function RestorePassword({
         });
       }}
     >
-      <p className="text-sm" data-testid="restore-opened">
-        {format(m.restore.opened, { date })}
-      </p>
+      <Notice icon="check">
+        <span data-testid="restore-opened">{format(m.restore.opened, { date })}</span>
+      </Notice>
       <p className="text-sm">{m.restore.passwordIntro}</p>
       {/* A replacement's warning comes first, so the cursor does not skip it (D183, D234). */}
       <NewPassword

@@ -67,7 +67,7 @@ async function invite(a: Page): Promise<{ offer: string; words: string[] }> {
   await openSettingsPage(a, 'devices');
   await button(a, 'Pair a device…').click();
   // One step at a time, with what to do on the other device (D253).
-  await expect(a.getByTestId('wizard-step')).toHaveText('Step 1 of 4 · Confirm it is you');
+  await expect(a.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Confirm it is you');
   await expect(a.getByTestId('wizard-other')).toContainText('Pair with an existing device');
   await expect(a.getByTestId('pairing-same-network')).toBeHidden();
   await checkSameNetwork(a);
@@ -75,7 +75,7 @@ async function invite(a: Page): Promise<{ offer: string; words: string[] }> {
   await button(a, 'Start pairing').click();
   const text = a.getByTestId('pairing-text');
   await expect(text).not.toHaveValue('', { timeout: 30_000 });
-  await expect(a.getByTestId('wizard-step')).toHaveText('Step 2 of 4 · Exchange the codes');
+  await expect(a.getByTestId('wizard-step')).toHaveText('Step 2 of 4: Exchange the codes');
   // What the code or the text carries shows this device's network addresses (D208).
   await expect(a.getByText(CHANNEL)).toBeVisible();
   return { offer: await text.inputValue(), words };
@@ -93,7 +93,7 @@ async function join(b: Page, offer: string): Promise<string> {
   await button(b, 'Show my answer').click();
   const text = b.getByTestId('pairing-text');
   await expect(text).not.toHaveValue('', { timeout: 30_000 });
-  await expect(b.getByTestId('wizard-step')).toHaveText('Step 3 of 5 · Show the answer');
+  await expect(b.getByTestId('wizard-step')).toHaveText('Step 3 of 5: Show the answer');
   await expect(b.getByText(CHANNEL)).toBeVisible();
   return text.inputValue();
 }
@@ -113,8 +113,8 @@ async function toSas(browser: Browser, clockA = false) {
   await expect(sasB).toHaveText(/^\d{3} \d{3}$/, { timeout: 30_000 });
   const sas = await sasA.textContent();
   expect(await sasB.textContent()).toBe(sas);
-  await expect(a.getByTestId('wizard-step')).toHaveText('Step 3 of 4 · Compare the numbers');
-  await expect(b.getByTestId('wizard-step')).toHaveText('Step 4 of 5 · Compare the numbers');
+  await expect(a.getByTestId('wizard-step')).toHaveText('Step 3 of 4: Compare the numbers');
+  await expect(b.getByTestId('wizard-step')).toHaveText('Step 4 of 5: Compare the numbers');
   return { a, b, words };
 }
 

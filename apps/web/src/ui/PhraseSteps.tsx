@@ -30,22 +30,28 @@ export function PhraseWords({
         </p>
       ) : null}
       <p className="text-sm">{m.create.phraseIntro}</p>
-      {/* No copy or download: the clipboard and downloaded files are outside the app (D179). */}
+      {/* No copy or download: the clipboard and downloaded files are outside the app (D179). Three
+          columns, numbered, in a card, at every width (D316). */}
       <ol
         data-testid="recovery-phrase"
-        className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-card bg-subtle p-4 font-mono text-sm sm:grid-cols-3"
+        className="grid grid-cols-3 gap-x-2 gap-y-3 rounded-card border border-line bg-raised p-4 text-sm"
       >
         {words.map((word, i) => (
-          <li key={i} className="flex gap-2">
-            <span className="w-6 text-right text-muted">{i + 1}.</span>
-            <span data-testid={`phrase-word-${String(i + 1)}`}>{word}</span>
+          <li key={i} className="flex min-w-0 items-baseline gap-2">
+            <span className="w-5 shrink-0 text-end text-xs text-muted">{i + 1}</span>
+            <span
+              className="min-w-0 font-mono font-semibold break-all"
+              data-testid={`phrase-word-${String(i + 1)}`}
+            >
+              {word}
+            </span>
           </li>
         ))}
       </ol>
-      <p className="text-sm">{m.create.phraseOnce}</p>
-      <Notice tone="warning" icon="triangle-alert">
+      <Notice tone="warning" icon="camera">
         {m.create.phraseNoPhoto}
       </Notice>
+      <p className="text-sm text-muted">{m.create.phraseOnce}</p>
       <WizardActions>
         <Button onClick={onWritten}>{m.create.phraseWritten}</Button>
       </WizardActions>
@@ -58,11 +64,14 @@ export function ConfirmWords({
   positions,
   onConfirmed,
   onWrong,
+  onBack,
 }: {
   readonly words: readonly string[];
   readonly positions: readonly number[];
   readonly onConfirmed: () => void;
   readonly onWrong: () => void;
+  /** Back to the words, to read them again (D316). */
+  readonly onBack: () => void;
 }) {
   const m = useMessages();
   const [typed, setTyped] = useState<readonly string[]>(positions.map(() => ''));
@@ -94,6 +103,9 @@ export function ConfirmWords({
           />
         ))}
         <WizardActions>
+          <Button variant="secondary" onClick={onBack}>
+            {m.create.confirmBack}
+          </Button>
           <Button type="submit" disabled={typed.some((t) => t.trim() === '')}>
             {m.create.confirmSubmit}
           </Button>

@@ -211,6 +211,9 @@ export function RegeneratePhrase({
             onWrong={() => {
               setStep({ kind: 'phrase', words: step.words, wrong: true });
             }}
+            onBack={() => {
+              setStep({ kind: 'phrase', words: step.words, wrong: false });
+            }}
           />
         ) : null}
         {step.kind === 'auth' ? (

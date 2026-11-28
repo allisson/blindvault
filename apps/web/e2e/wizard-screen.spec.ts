@@ -2,8 +2,9 @@ import { type Page, expect, test } from '@playwright/test';
 
 import { createVault, openDevices, startScreen } from './create';
 
-// A wizard on a screen of its own: "Next:", Cancel beside the main action or in the header, the
-// main action fixed at the bottom on a phone, and the file drop area with Continue (D254).
+// A wizard on a screen of its own: "Step N of M: name", Cancel beside the main action or in the
+// header, the main action fixed at the foot on a phone, and the file drop area with Continue (D254,
+// D316).
 
 test.setTimeout(120_000);
 
@@ -27,8 +28,7 @@ test('on desktop, a wizard in Devices hides the rest of its screen (D254)', asyn
   await expect(page.getByRole('heading', { name: 'Pair a device', level: 2 })).toBeVisible();
   await expect(page.getByTestId('invite-password')).toBeFocused();
   await expect(page.getByTestId('readmission-start')).toBeHidden();
-  await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 4 · Confirm it is you');
-  await expect(page.getByTestId('wizard-next')).toHaveText('Next: Exchange the codes');
+  await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Confirm it is you');
   // The sidebar stays beside it (D316).
   await expect(page.getByTestId('nav-devices')).toHaveAttribute('aria-current', 'page');
 
@@ -69,7 +69,6 @@ test('a file step holds the file until Continue, with Cancel in the header (D254
   await startScreen(page);
   await button(page, 'Restore from a backup').click();
 
-  await expect(page.getByTestId('wizard-next')).toHaveText('Next: Open the backup');
   await expect(page.locator('header').getByRole('button', { name: 'Cancel' })).toBeVisible();
   await expect(page.getByText('or drop it here · .bvault')).toBeVisible();
   const proceed = page.getByTestId('file-continue');
@@ -82,7 +81,7 @@ test('a file step holds the file until Continue, with Cancel in the header (D254
   });
   // Chosen, not yet read: its name shows, and the step stays.
   await expect(page.getByText('not-a-backup.bvault')).toBeVisible();
-  await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 3 · Choose the backup');
+  await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 3: Choose the backup');
   await proceed.click();
   await expect(page.getByTestId('wizard').getByRole('alert')).toBeVisible();
 

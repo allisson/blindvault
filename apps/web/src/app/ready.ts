@@ -1,5 +1,5 @@
 // The "Vault ready" screen after a creation, a restore or a pairing (overview §13.3, D198): which
-// recommendations it lists, in the order of section 13.3.
+// steps it lists, in the order of section 13.3 as D316 amends it, and which links follow them.
 
 import { type BlobRestore } from '@blindvault/vault';
 
@@ -17,7 +17,10 @@ export type Ready =
   /** Joined a pairing (§13.3, D203). */
   | { readonly start: 'paired' };
 
-export type ReadyAdvice = 'passkey' | 'keystore' | 'check-phrase' | 'readmit' | 'pair' | 'backup';
+export type ReadyAdvice = 'phrase' | 'check-phrase' | 'readmit' | 'pair' | 'backup';
+
+/** What "Vault ready" offers as links under its steps (D316). */
+export type ReadyLink = 'passkey' | 'keystore' | 'import';
 
 export interface ReadyInput {
   readonly ready: Ready;
@@ -31,15 +34,16 @@ export interface ReadyInput {
   readonly exportable: boolean;
 }
 
+/** The steps, in order: after a creation, the phrase written down, a backup, then pairing (D316). */
 export function readyAdvice({
   ready,
   devices,
-  passkeys,
-  keystore = false,
   exportable,
-}: ReadyInput): ReadyAdvice[] {
-  const advice: ReadyAdvice[] = passkeys ? ['passkey'] : keystore ? ['keystore'] : [];
+}: Pick<ReadyInput, 'ready' | 'devices' | 'exportable'>): ReadyAdvice[] {
+  const advice: ReadyAdvice[] = [];
   if (ready.start === 'created') {
+    // Confirmed at its step: shown done.
+    advice.push('phrase');
     if (exportable) advice.push('backup');
     // A vault just created is on its only device.
     advice.push('pair');
@@ -55,4 +59,18 @@ export function readyAdvice({
   else if (devices === 'only-device') advice.push('pair');
   if (exportable) advice.push('backup');
   return advice;
+}
+
+/**
+ * The links under the steps: passkey unlock where the browser has it, biometric unlock in its
+ * place on Android (D292), and after a creation, an import into the new vault (D316).
+ */
+export function readyLinks({
+  ready,
+  passkeys,
+  keystore = false,
+}: Pick<ReadyInput, 'ready' | 'passkeys' | 'keystore'>): ReadyLink[] {
+  const links: ReadyLink[] = passkeys ? ['passkey'] : keystore ? ['keystore'] : [];
+  if (ready.start === 'created') links.push('import');
+  return links;
 }
