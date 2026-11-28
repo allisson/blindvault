@@ -191,7 +191,7 @@ for (const [layout, width] of WIDTHS) {
     `);
     await button(page, 'Discard the changes').click();
 
-    // A wrong password is an alert beside the invalid field.
+    // A wrong password is an alert beside the invalid field, and every way out stays (D316).
     await lock(page);
     await page.getByTestId('unlock-password').fill('wrong-password-0000');
     await page.keyboard.press('Enter');
@@ -203,7 +203,18 @@ for (const [layout, width] of WIDTHS) {
       - heading "Unlock the vault" [level=1]
       - textbox "Local password" [invalid]
       - alert: Wrong password.
-      - button "Forgot the password?"
+      - button "Unlock" [disabled]
+      - region "Can’t unlock?":
+        - heading "Can’t unlock?" [level=2]
+        - list:
+          - listitem:
+            - button "Forgot the password?"
+          - listitem:
+            - button "Replace with a backup…"
+          - listitem:
+            - button "Replace by pairing with another device…"
+          - listitem:
+            - button "Erase this vault from this device…"
     `);
   });
 

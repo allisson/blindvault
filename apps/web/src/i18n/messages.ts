@@ -654,6 +654,8 @@ const en = {
   reset: {
     steps: { phrase: 'Type the Recovery Phrase', password: 'Choose the new password' },
     forgot: 'Forgot the password?',
+    forgotNote: 'Set another one with the Recovery Phrase.',
+    count: '{n} of 24 words',
     title: 'Reset the local password',
     intro:
       'Your Recovery Phrase sets a new local password on this device, keeping everything the vault holds here.',
@@ -670,12 +672,14 @@ const en = {
   },
   replace: {
     choose: 'Replace with a backup…',
+    chooseNote: 'The vault on this device is swapped for the file’s.',
     title: 'Replace this vault with a backup',
     warning:
       'The vault on this device is deleted and replaced by the backup, whether it is of this vault or of another one. Changes that exist only on this device are lost. If you can still unlock the vault, make a backup first, in Settings.',
     retire:
       'Afterwards, retire this device’s Device record from another device of the replaced vault: until then they keep offering it as a sync peer. Its name cannot be shown while the vault is locked.',
     pairChoose: 'Replace by pairing with another device…',
+    pairChooseNote: 'Receives the vault of another of your devices.',
     pairTitle: 'Replace this vault by pairing',
     pairWarning:
       'The vault on this device is deleted and replaced by the vault of the device you pair with, whether it is this vault or another one. Changes that exist only on this device are lost. If you can still unlock the vault, make a backup first, in Settings.',
@@ -829,6 +833,7 @@ const en = {
     working: 'Unlocking…',
     wrong: 'Wrong password.',
     passkey: 'Use the unlock passkey',
+    cantUnlock: 'Can’t unlock?',
     passkeyCancelled: 'The unlock passkey prompt was closed. Try again, or use the password.',
     passkeyRejected: 'This passkey does not unlock this vault. Use the password.',
     passkeyNoVerification:
@@ -2039,6 +2044,8 @@ const ptBR: Messages = {
   reset: {
     steps: { phrase: 'Digitar a Frase de Recuperação', password: 'Escolher a nova senha' },
     forgot: 'Esqueceu a senha?',
+    forgotNote: 'Defina outra com a Frase de Recuperação.',
+    count: '{n} de 24 palavras',
     title: 'Redefinir a senha local',
     intro:
       'A sua Frase de Recuperação define uma nova senha local neste dispositivo, mantendo tudo o que o cofre guarda aqui.',
@@ -2055,12 +2062,14 @@ const ptBR: Messages = {
   },
   replace: {
     choose: 'Substituir por um backup…',
+    chooseNote: 'O cofre deste dispositivo é trocado pelo do arquivo.',
     title: 'Substituir este cofre por um backup',
     warning:
       'O cofre deste dispositivo é apagado e substituído pelo backup, seja ele deste cofre ou de outro. As alterações que só existem neste dispositivo se perdem. Se você ainda consegue desbloquear o cofre, faça um backup antes, em Configurações.',
     retire:
       'Depois, aposente o Registro de dispositivo deste dispositivo a partir de outro dispositivo do cofre substituído: até lá, eles continuam a oferecê-lo para sincronizar. O nome dele não pode ser mostrado com o cofre bloqueado.',
     pairChoose: 'Substituir por pareamento com outro dispositivo…',
+    pairChooseNote: 'Recebe o cofre de outro dispositivo seu.',
     pairTitle: 'Substituir este cofre por pareamento',
     pairWarning:
       'O cofre deste dispositivo é apagado e substituído pelo cofre do dispositivo com que você parear, seja ele este cofre ou outro. As alterações que só existem neste dispositivo se perdem. Se você ainda consegue desbloquear o cofre, faça um backup antes, em Configurações.',
@@ -2219,6 +2228,7 @@ const ptBR: Messages = {
     working: 'Desbloqueando…',
     wrong: 'Senha incorreta.',
     passkey: 'Usar a passkey de desbloqueio',
+    cantUnlock: 'Não consegue entrar?',
     passkeyCancelled:
       'O pedido da passkey de desbloqueio foi fechado. Tente de novo ou use a senha.',
     passkeyRejected: 'Esta passkey não desbloqueia este cofre. Use a senha.',

@@ -353,7 +353,10 @@ every project through the references in the root `tsconfig.json`.
   there the headline, what having no server means and the two points, and the card holds the three
   starts as option cards (`StartOption`), named by their title and described by their note. The
   other window and the framed app (`ui/Framed.tsx`) show an `app-window` mark, in the accent and in
-  the warning tone.
+  the warning tone. The unlock card takes a wrong password as the field's error (`Message`, now
+  with its warning icon in every field), the unlock passkey as a secondary button after Unlock, and
+  the ways out in one "Can't unlock?" card of rows (`WayOut`) that stays after a wrong password;
+  the forgotten-password step counts the words typed without gating Next.
 - **Onboarding (Phase 3, §13.3, D198).** `src/ui/Start.tsx` opens with what having no server
   means, then the three starts; the pair start explains today's path (a backup restored here) until
   Phase 4. On a Safari tab (`safariTab()`) the advice to install first comes before the starts, and

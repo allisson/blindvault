@@ -52,10 +52,11 @@ export function ResetPassword({
             }}
           >
             <p className="text-sm">{m.reset.intro}</p>
+            {/* A count, never a gate: a wrong count is named when the reset runs (D316). */}
             <TextArea
               label={m.restore.phrase}
               mono
-              hint={m.reset.hint}
+              hint={format(m.reset.count, { n: String(wordCount(words)) })}
               autoCapitalize="none"
               autoFocus
               value={words}
@@ -65,6 +66,7 @@ export function ResetPassword({
               }}
               data-testid="reset-phrase"
             />
+            <p className="text-sm text-muted">{m.reset.hint}</p>
             <WizardActions>
               <Button type="submit" disabled={words.trim() === ''}>
                 {m.reset.next}
@@ -123,4 +125,9 @@ export function resetError(m: Messages, outcome: PasswordReset): string | undefi
     case 'locked':
       return m.reset.locked;
   }
+}
+
+/** The words typed so far, however they are spaced. */
+function wordCount(text: string): number {
+  return text.split(/\s+/).filter((w) => w !== '').length;
 }

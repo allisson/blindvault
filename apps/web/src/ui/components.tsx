@@ -483,8 +483,11 @@ export function Message({
 }) {
   if (error) {
     return (
-      <p id={id} role="alert" className="text-sm text-danger">
-        {error}
+      <p role="alert" className="flex gap-1 text-sm text-danger">
+        <span className="flex h-5 items-center">
+          <Icon name="triangle-alert" />
+        </span>
+        <span id={id}>{error}</span>
       </p>
     );
   }
