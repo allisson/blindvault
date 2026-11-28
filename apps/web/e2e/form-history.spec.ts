@@ -80,7 +80,7 @@ test('keeps vault content out of the form history and the spellchecker (D174, D1
   await openVault(page);
 
   // The folder forms: new folder, new subfolder, rename.
-  await button(page, '+ New folder').click();
+  await button(page, 'New folder').click();
   await expectNoneKept(page);
   await page.getByTestId('folder-name').fill('Work');
   await button(page, 'Create').click();

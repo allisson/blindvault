@@ -93,7 +93,7 @@ test('another item chosen while an item is duplicated stays shown (D210)', async
 });
 
 test('the trash chosen while a folder is created stays shown (D210)', async ({ page }) => {
-  await button(page, '+ New folder').click();
+  await button(page, 'New folder').click();
   await page.getByTestId('folder-name').fill('Work');
   await together(button(page, 'Create'), button(page, 'Trash'));
   await expect(button(page, 'Work')).toBeVisible();

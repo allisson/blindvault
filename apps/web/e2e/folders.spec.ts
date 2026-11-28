@@ -50,7 +50,7 @@ async function folders(page: Page, layout: Layout) {
 }
 
 async function newFolder(page: Page, name: string) {
-  await button(page, '+ New folder').click();
+  await button(page, 'New folder').click();
   await page.getByTestId('folder-name').fill(name);
   await button(page, 'Create').click();
 }
@@ -115,8 +115,8 @@ for (const [layout, width] of WIDTHS) {
     await folder(page, 'Clients').click();
     await expect(list.getByRole('button', { name: 'Contract', exact: true })).toBeVisible();
     await button(page, 'Folder actions').click();
-    await expect(button(page, 'Move to trash')).toHaveAttribute(
-      'title',
+    // The menu says what trashing a folder takes with it, as the button's description.
+    await expect(button(page, 'Move to trash')).toHaveAccessibleDescription(
       'Moving a folder to the trash also moves its subfolders and their items.',
     );
     await button(page, 'Move to trash').click();
@@ -128,7 +128,9 @@ for (const [layout, width] of WIDTHS) {
     // On mobile, the Trash is in the bottom navigation (D245).
     if (layout !== 'mobile') await folders(page, layout);
     await button(page, 'Trash').click();
-    await expect(page.getByText('Folder: Clients')).toBeVisible();
+    // A trashed folder's row: its name, "Folder" under it and Restore (D316).
+    await expect(list.getByText('Clients', { exact: true })).toBeVisible();
+    await expect(list.getByText('Folder', { exact: true })).toBeVisible();
     await expect(button(page, 'Contract')).toBeVisible();
     await expect(button(page, 'Restore Clients from the trash')).toHaveAttribute(
       'title',

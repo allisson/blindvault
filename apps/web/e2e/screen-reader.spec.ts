@@ -105,29 +105,43 @@ for (const [layout, width] of WIDTHS) {
     `);
 
     // The folder tree is left out: on a tablet it waits in its drawer, out of the tree (D197). So is
-    // New item, which a phone has in its header (D245).
+    // New item, which a phone has in its header (D245). A phone's list holds the first steps; a
+    // wider screen shows them in the detail beside it (D316).
     await openVault(page);
-    await expect(main).toMatchAriaSnapshot(`
+    const steps = (level: number, indent: string) =>
+      [
+        '- region "First steps":',
+        `  - heading "First steps" [level=${String(level)}]`,
+        '  - paragraph: "Your vault lives only on your devices. To start:"',
+        '  - list:',
+        '    - listitem:',
+        '      - img "Done"',
+        '      - text: Create the vault and keep its Recovery Phrase',
+        '    - listitem:',
+        '      - text: "Add your first item: a login, a card, a secure note…"',
+        '      - button "Add an item"',
+        '    - listitem:',
+        '      - text: Import from another password manager.',
+        '      - button "Import"',
+        '    - listitem:',
+        '      - text: Pair another device, so the vault has a second copy you can sync with.',
+        '      - button "Pair a device"',
+      ]
+        .map((line) => `\n${indent}${line}`)
+        .join('');
+    await expect(main).toMatchAriaSnapshot(
+      layout === 'mobile'
+        ? `
+      - region "Items":
+        - heading "Items" [level=2]
+        - searchbox "Search"${steps(3, '        ')}`
+        : `
       - region "Items":
         - heading "Items" [level=2]
         - searchbox "Search"
-        - region "First steps":
-          - heading "First steps" [level=3]
-          - paragraph: "Your vault lives only on your devices. To start:"
-          - list:
-            - listitem:
-              - img "Done"
-              - text: Create the vault and keep its Recovery Phrase
-            - listitem:
-              - text: "Add your first item: a login, a card, a secure note…"
-              - button "Add an item"
-            - listitem:
-              - text: Import from another password manager.
-              - button "Import"
-            - listitem:
-              - text: Pair another device, so the vault has a second copy you can sync with.
-              - button "Pair a device"
-    `);
+        - paragraph: No items yet.
+      - region "Details":${steps(2, '        ')}`,
+    );
 
     // A refused save: the field is invalid and the reason is an alert, at the field and the button.
     await button(page, 'New item').click();
@@ -288,23 +302,23 @@ for (const [layout, width] of WIDTHS) {
         - paragraph: /^Copied\\. .* not guaranteed\\.$/
     `);
 
-    // A pill expands into its choices, the one in force pressed; on a phone, a bottom sheet.
+    // A pill expands into its choices, the one in force pressed; on a phone, a bottom sheet. A
+    // desktop shows the choices as chips, with no pill (D316).
     await button(page, 'New item').click();
     await button(page, 'Secure note').click();
     await page.getByTestId('item-title').fill('Memo');
     await button(page, 'Save').click();
     await expect(page.getByRole('heading', { name: 'Memo', level: 1 })).toBeVisible();
     await toList(page);
-    await page.getByTestId('type-pill').click();
+    if (layout !== 'desktop') await page.getByTestId('type-pill').click();
     await expect(main).toMatchAriaSnapshot(`
-      - region "Items":
-        - button "All types" [expanded]
+      - region "Items":${layout === 'desktop' ? '' : '\n        - button "All types" [expanded]'}
         - group "Filter by type":
-          - button "All types" [pressed]
-          - button "Login"
-          - button "Secure note"
+          - button ${layout === 'desktop' ? '"All types 2"' : '"All types"'} [pressed]
+          - button ${layout === 'desktop' ? '"Login 1"' : '"Login"'}
+          - button ${layout === 'desktop' ? '"Secure note 1"' : '"Secure note"'}
     `);
-    await page.keyboard.press('Escape');
+    if (layout !== 'desktop') await page.keyboard.press('Escape');
     if (layout === 'mobile') {
       await page.getByTestId('folder-pill').click();
       await expect(main).toMatchAriaSnapshot(`

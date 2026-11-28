@@ -19,7 +19,7 @@ test('searches in memory, never over secrets, and forgets the query on lock (D13
   await page.goto('/');
   await createVault(page, PASSWORD);
 
-  await button(page, '+ New folder').click();
+  await button(page, 'New folder').click();
   await page.getByTestId('folder-name').fill('Finance');
   await button(page, 'Create').click();
   await expect(page.getByRole('heading', { name: 'Finance', level: 2 })).toBeVisible();
@@ -39,8 +39,11 @@ test('searches in memory, never over secrets, and forgets the query on lock (D13
   await expect(page.getByRole('heading', { name: 'Garden plan', level: 1 })).toBeVisible();
 
   const search = page.getByTestId('search');
-  // A mouse or a trackpad: the shortcut shows (D314).
-  await expect(search).toHaveAttribute('placeholder', 'Search (Ctrl/⌘ K)');
+  // A mouse or a trackpad: the shortcut shows at the field's end, seen only (D314, D316).
+  await expect(search).toHaveAttribute('placeholder', 'Search');
+  const hint = page.getByRole('region', { name: 'Items' }).locator('kbd');
+  await expect(hint).toHaveText('Ctrl/⌘ K');
+  await expect(hint).toHaveAttribute('aria-hidden', 'true');
   const results = page.getByRole('region', { name: 'Results' });
   // Ctrl/⌘ + K focuses search.
   await page.keyboard.press('ControlOrMeta+k');
@@ -53,9 +56,9 @@ test('searches in memory, never over secrets, and forgets the query on lock (D13
   // Notes match; the password holding the same word does not.
   await expect(results.getByTestId('row-title')).toHaveText(['Garden plan']);
   await search.fill('5528');
-  await expect(page.getByText('No items match.')).toBeVisible();
+  await expect(page.getByText('Nothing for “5528”')).toBeVisible();
   await search.fill('Orbit-5528');
-  await expect(page.getByText('No items match.')).toBeVisible();
+  await expect(page.getByText('Nothing for “Orbit-5528”')).toBeVisible();
 
   // Nothing of the search is persisted.
   const stored = await page.evaluate(() =>

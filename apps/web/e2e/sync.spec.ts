@@ -584,7 +584,10 @@ test('an edit older than a trash never brings the item back: in the trash on bot
 
   await closed(a, b);
   for (const page of [a, b]) {
-    await expect(page.getByRole('heading', { name: 'First steps' })).toBeVisible();
+    // A still shows the item it edited; the list beside it is empty (D316).
+    await expect(
+      page.getByRole('region', { name: 'Items' }).getByText('No items yet.'),
+    ).toBeVisible();
     await button(page, 'Trash').click();
     await button(page, 'ACME').click();
     // An item in the trash offers only restore (D143): restored, its history shows A's edit.

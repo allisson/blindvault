@@ -25,7 +25,9 @@ import {
   WizardPlace,
 } from './components';
 import { useLayout } from './hooks';
+import { treeItems } from '../app/folders';
 import { hex } from '../app/ids';
+import { FirstSteps } from './FirstSteps';
 import { ItemDetail } from './ItemDetail';
 import { ItemEditor } from './ItemEditor';
 import { ItemHistory } from './ItemHistory';
@@ -58,6 +60,25 @@ function DetailPane({
   // On a phone the whole screen scrolls, so the editor's bar sticks to it (D254).
   const scrolls = useLayout() !== 'mobile';
   const screen = useSyncExternalStore(nav.subscribe, nav.current);
+  const list = useSyncExternalStore(nav.subscribe, nav.list);
+  // An empty vault's first steps fill the detail beside its list; a phone's list holds them (D316).
+  if (
+    !isDetail(screen) &&
+    scrolls &&
+    list.name === 'vault' &&
+    treeItems(session.tree(() => 0)).length === 0
+  ) {
+    return (
+      <section
+        aria-label={m.vault.detail}
+        className="flex min-w-0 flex-1 justify-center overflow-y-auto"
+      >
+        <div className="w-full max-w-2xl px-6 py-10">
+          <FirstSteps session={session} nav={nav} pane />
+        </div>
+      </section>
+    );
+  }
   if (!isDetail(screen)) {
     return (
       <section aria-label={m.vault.detail} className="flex flex-1 items-center justify-center p-4">
@@ -219,6 +240,8 @@ export function VaultShell({
   readonly nav: Navigation;
 }) {
   const layout = useLayout();
+  const tablet = layout === 'tablet';
+  const mobile = layout === 'mobile';
   const screen = useSyncExternalStore(nav.subscribe, nav.current);
   const [drawer, setDrawer] = useState(false);
   // The session holds the state; a write only asks the panes to read it again.
@@ -274,6 +297,14 @@ export function VaultShell({
       query={query}
       onQuery={setQuery}
       searchRef={searchRef}
+      status={
+        mobile && !ready ? (
+          <>
+            <StatusLine controller={controller} session={session} nav={nav} />
+            <UpdateEntry />
+          </>
+        ) : undefined
+      }
     />
   );
   const lock: ComponentProps<'button'> = {
@@ -285,8 +316,6 @@ export function VaultShell({
   };
 
   // The tablet drawer closes on any navigation, and when the layout is no longer tablet (D197).
-  const tablet = layout === 'tablet';
-  const mobile = layout === 'mobile';
   const [wizardHeader, setWizardHeader] = useState<HTMLElement | null>(null);
   useEffect(() => {
     setDrawer(false);
@@ -435,12 +464,6 @@ export function VaultShell({
                   {m.app.back}
                 </Button>
               </div>
-            ) : null}
-            {mobile && isList(screen) && !ready ? (
-              <>
-                <StatusLine controller={controller} session={session} nav={nav} />
-                <UpdateEntry className="mx-4" />
-              </>
             ) : null}
             <main className={`flex flex-col ${fill ? 'min-h-0 flex-1' : 'shrink-0'}`}>
               <WizardPlace.Provider value={{ header: mobile ? wizardHeader : null }}>
