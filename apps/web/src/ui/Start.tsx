@@ -9,7 +9,7 @@ import {
 import { useMessages } from '../i18n/context';
 import { safariTab } from '../app/storage-state';
 import { platform } from '../platform';
-import { Alert, Brand, Button, Card, Field, Notice, TARGET, VaultHeld } from './components';
+import { Brand, Button, Card, Field, Notice, VaultHeld } from './components';
 import { CreateVault } from './CreateVault';
 import { EraseVault, eraseAdviceText, eraseFailureText } from './EraseVault';
 import { JoinVault } from './Pairing';
@@ -130,7 +130,9 @@ function Locked({
     return (
       <Card title={m.replace.pairTitle}>
         <div className="flex flex-col gap-2" data-testid="replace-warning">
-          <Notice>{m.replace.pairWarning}</Notice>
+          <Notice tone="warning" icon="triangle-alert">
+            {m.replace.pairWarning}
+          </Notice>
           <p className="text-sm">{m.replace.retire}</p>
         </div>
         <JoinVault controller={controller} working={status === 'joining'} replace onCancel={back} />
@@ -230,6 +232,7 @@ export function Unlock({
     unavailable: m.unlock.passkeyUnavailable,
   }[passkey];
   const eraseFailure = controller.eraseFailure;
+  const waysId = useId();
   return (
     <Card title={m.unlock.title}>
       {eraseFailure ? (
@@ -277,26 +280,6 @@ export function Unlock({
           ) : null}
         </div>
       ) : null}
-      {supported && controller.hasPasskey ? (
-        <div className="flex flex-col gap-2">
-          <Button
-            disabled={working}
-            onClick={() => {
-              setWrong(false);
-              setPasskey('ok');
-              // Called in the click itself: WebAuthn needs the user activation.
-              void controller.unlockWithPasskey().then(setPasskey);
-            }}
-          >
-            {m.unlock.passkey}
-          </Button>
-          {passkeyError ? (
-            <p role="alert" className="text-sm text-danger">
-              {passkeyError}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -319,42 +302,137 @@ export function Unlock({
             setPasskey('ok');
             setKeystore('ok');
           }}
-          aria-invalid={wrong || undefined}
+          error={wrong ? m.unlock.wrong : undefined}
           data-testid="unlock-password"
         />
-        {/* In a box of its own, not the field's error, so it is not missed (D315). */}
-        {wrong ? <Alert data-testid="unlock-wrong">{m.unlock.wrong}</Alert> : null}
         <Button type="submit" disabled={password === '' || working}>
           {working ? m.unlock.working : m.unlock.submit}
         </Button>
+        {/* After the password, secondary, as the prototype draws it (D316). */}
+        {supported && controller.hasPasskey ? (
+          <div className="flex flex-col gap-2">
+            <Button
+              variant="secondary"
+              disabled={working}
+              className="inline-flex items-center justify-center gap-2"
+              onClick={() => {
+                setWrong(false);
+                setPasskey('ok');
+                // Called in the click itself: WebAuthn needs the user activation.
+                void controller.unlockWithPasskey().then(setPasskey);
+              }}
+            >
+              <Icon name="fingerprint" />
+              {m.unlock.passkey}
+            </Button>
+            {passkeyError ? (
+              <p role="alert" className="text-sm text-danger">
+                {passkeyError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </form>
-      {/* The ways out of a locked vault, as option cards on the unlock screen (D184, D204, D205,
-          D315); erase in the danger tone. */}
+      {/* The ways out of a locked vault in one card, kept after a wrong password (D184, D204, D205,
+          D316); erase in the danger tone. */}
       {onReset || onReplace || onPair || onErase ? (
-        <div className="flex flex-col gap-2" data-testid="unlock-ways-out">
-          {[
-            { on: onReset, label: m.reset.forgot, danger: false },
-            { on: onReplace, label: m.replace.choose, danger: false },
-            { on: onPair, label: m.replace.pairChoose, danger: false },
-            { on: onErase, label: m.erase.choose, danger: true },
-          ].map(({ on, label, danger }) =>
-            on ? (
-              <button
-                key={label}
-                type="button"
-                disabled={working}
-                onClick={on}
-                className={`${TARGET} flex items-center gap-2 rounded-card border bg-raised px-4 py-2 text-left text-sm font-medium enabled:hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-60 ${danger ? 'border-danger text-danger-text' : 'border-line text-fg'}`}
-              >
-                <span className="flex-1">{label}</span>
-                <Icon name="chevron-right" className="text-muted" />
-              </button>
-            ) : null,
-          )}
-        </div>
+        <section
+          aria-labelledby={`${waysId}-title`}
+          className="flex flex-col rounded-card border border-line bg-raised p-1"
+          data-testid="unlock-ways-out"
+        >
+          <h2 id={`${waysId}-title`} className="px-3 pt-3 pb-1 text-sm font-semibold text-muted">
+            {m.unlock.cantUnlock}
+          </h2>
+          <ul className="flex flex-col">
+            {(
+              [
+                { on: onReset, icon: 'key-round', label: m.reset.forgot, note: m.reset.forgotNote },
+                {
+                  on: onReplace,
+                  icon: 'download',
+                  label: m.replace.choose,
+                  note: m.replace.chooseNote,
+                },
+                {
+                  on: onPair,
+                  icon: 'monitor-smartphone',
+                  label: m.replace.pairChoose,
+                  note: m.replace.pairChooseNote,
+                },
+                { on: onErase, icon: 'trash-2', label: m.erase.choose, danger: true },
+              ] as const
+            ).map((way) =>
+              way.on ? (
+                <WayOut
+                  key={way.label}
+                  icon={way.icon}
+                  label={way.label}
+                  note={'note' in way ? way.note : undefined}
+                  danger={'danger' in way}
+                  disabled={working}
+                  onClick={way.on}
+                />
+              ) : null,
+            )}
+          </ul>
+        </section>
       ) : null}
       {children}
     </Card>
+  );
+}
+
+/**
+ * A way out of a locked vault: a row with its icon, its name and, but for erase, what it does. As
+ * on a start's card, the button covers the row and is named by the name alone (D316).
+ */
+function WayOut({
+  icon,
+  label,
+  note,
+  danger,
+  disabled,
+  onClick,
+}: {
+  readonly icon: IconName;
+  readonly label: string;
+  readonly note: string | undefined;
+  readonly danger: boolean;
+  readonly disabled: boolean;
+  readonly onClick: () => void;
+}) {
+  const id = useId();
+  return (
+    <li
+      className={`relative rounded-control before:absolute before:inset-x-3 before:top-0 before:border-t before:border-line first:before:hidden ${danger ? 'text-danger-text' : 'text-fg'} ${disabled ? 'opacity-60' : ''}`}
+    >
+      <button
+        type="button"
+        aria-labelledby={`${id}-label`}
+        aria-describedby={note ? `${id}-note` : undefined}
+        disabled={disabled}
+        onClick={onClick}
+        className="absolute inset-0 rounded-control enabled:hover:bg-subtle disabled:cursor-not-allowed"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none relative flex items-center gap-3 p-3 text-start"
+      >
+        <Icon name={icon} />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span id={`${id}-label`} className="font-semibold">
+            {label}
+          </span>
+          {note ? (
+            <span id={`${id}-note`} className="text-sm text-muted">
+              {note}
+            </span>
+          ) : null}
+        </span>
+        <Icon name="chevron-right" className={danger ? '' : 'text-muted'} />
+      </div>
+    </li>
   );
 }
 
