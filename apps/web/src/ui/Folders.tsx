@@ -225,12 +225,13 @@ export function FolderPane({
         ) : (
           <Button
             variant="quiet"
-            className="text-left"
+            className="flex items-center gap-2 px-2 text-left text-muted"
             onClick={() => {
               setCreating(true);
             }}
           >
-            + {m.folders.new}
+            <Icon name="plus" />
+            {m.folders.new}
           </Button>
         )
       ) : null}
@@ -259,6 +260,7 @@ export function FolderActions({
 }) {
   const { messages: m, language } = useLanguage();
   const moveToLabel = useId();
+  const trashNote = useId();
   const [action, setAction] = useState<Action>('none');
   const [failure, setFailure] = useState<FolderFailure>();
   const [target, setTarget] = useState<string>();
@@ -293,6 +295,16 @@ export function FolderActions({
       {menu
         ? createPortal(
             <Overflow label={m.folders.actions}>
+              <Button
+                variant="quiet"
+                className="text-left"
+                onClick={() => {
+                  nav.select({ name: 'new' });
+                }}
+              >
+                <Icon name="plus" className="me-2" />
+                {m.folders.addHere}
+              </Button>
               {(['subfolder', 'rename', 'move'] as const).map((a) => (
                 <Button
                   key={a}
@@ -306,7 +318,7 @@ export function FolderActions({
                   }}
                 >
                   <Icon
-                    name={a === 'subfolder' ? 'plus' : a === 'rename' ? 'pencil' : 'folder'}
+                    name={a === 'subfolder' ? 'folder' : a === 'rename' ? 'pencil' : 'folder-input'}
                     className="me-2"
                   />
                   {a === 'subfolder'
@@ -316,10 +328,11 @@ export function FolderActions({
                       : m.folders.move}
                 </Button>
               ))}
+              <hr className="my-1 border-line" />
               <Button
                 variant="quiet"
                 className="text-left text-danger!"
-                title={m.folders.trashNote}
+                aria-describedby={trashNote}
                 onClick={() => {
                   run(session.trashFolder(id), () => {
                     nav.closeFolder(id);
@@ -329,6 +342,9 @@ export function FolderActions({
                 <Icon name="trash-2" className="me-2" />
                 {m.items.moveToTrash}
               </Button>
+              <p id={trashNote} className="max-w-64 px-4 pb-2 text-xs text-muted">
+                {m.folders.trashNote}
+              </p>
             </Overflow>,
             menu,
           )
@@ -414,14 +430,21 @@ export function TrashedFolder({
   const restorable = session.writable && folder?.readOnly === undefined;
   return (
     <div className="flex flex-col gap-1 px-2 py-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm">
-          <span className="text-muted">{m.folders.folder}: </span>
-          {name}
+      <div className="flex flex-wrap items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="flex size-9 shrink-0 items-center justify-center rounded-card border border-line bg-subtle text-muted"
+        >
+          <Icon name="folder" />
+        </span>
+        <span className="flex min-w-24 flex-1 flex-col text-sm">
+          <span className="truncate font-medium">{name}</span>
+          <span className="truncate text-xs text-muted">{m.folders.folder}</span>
         </span>
         {restorable ? (
           <Button
-            variant="quiet"
+            variant="secondary"
+            className="shrink-0"
             title={m.folders.restoreNote}
             aria-label={format(m.folders.restoreNamed, { name })}
             onClick={() => {
@@ -431,7 +454,8 @@ export function TrashedFolder({
               });
             }}
           >
-            {m.items.restore}
+            <Icon name="rotate-ccw" className="me-2" />
+            {m.folders.restoreShort}
           </Button>
         ) : null}
       </div>

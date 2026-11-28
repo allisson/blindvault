@@ -439,7 +439,7 @@ export function StatusLine({
     return (
       <button
         type="button"
-        className="mx-4 mt-2 flex min-h-11 items-center gap-2 rounded-card bg-warning-soft px-3 py-2 text-start text-sm font-semibold text-warning-text"
+        className="flex min-h-11 items-center gap-2 rounded-card bg-warning-soft px-3 py-2 text-start text-sm font-semibold text-warning-text"
         onClick={() => {
           nav.openMain({ name: 'notices' });
         }}
@@ -455,13 +455,13 @@ export function StatusLine({
   }
   if (live) {
     return (
-      <div className="mx-4 mt-2 rounded-card bg-subtle px-3 py-2 text-sm">
+      <div className="rounded-card bg-subtle px-3 py-2 text-sm">
         <LiveLine controller={controller} nav={nav} live={live} />
       </div>
     );
   }
   return (
-    <p className="mx-4 mt-2 flex items-center gap-2 text-sm text-muted" data-testid="status-line">
+    <p className="flex items-center gap-2 text-sm text-muted" data-testid="status-line">
       <Icon name="upload" className="size-4 shrink-0" />
       <span>{backup}</span>
     </p>

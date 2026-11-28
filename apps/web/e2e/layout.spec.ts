@@ -334,6 +334,7 @@ test.describe('on a coarse pointer', () => {
   }) => {
     await create(page, 390);
     await expect(page.getByTestId('search')).toHaveAttribute('placeholder', 'Search');
+    await expect(page.locator('kbd')).toHaveCount(0);
     const lock = page.getByTestId('lock-state');
     await expect(lock).toHaveText('Unlocked');
     expect((await lock.boundingBox())?.width).toBeLessThan(40);

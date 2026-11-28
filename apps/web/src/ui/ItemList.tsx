@@ -1,5 +1,12 @@
 import { type Item, type TreeItem, type VaultSession } from '@blindvault/vault';
-import { type RefObject, useId, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import { findNode, treeItems } from '../app/folders';
 import { hex } from '../app/ids';
@@ -8,7 +15,7 @@ import { letter } from '../app/row';
 import { type SearchIndex } from '../app/search';
 import { listMove } from '../app/shortcuts';
 import { useLanguage } from '../i18n/context';
-import { type Messages } from '../i18n/messages';
+import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
 import { Button, INPUT, Pill, ROW, describedBy } from './components';
 import { useFinePointer, useLayout } from './hooks';
@@ -38,6 +45,7 @@ export function ItemList({
   query,
   onQuery,
   searchRef,
+  status,
 }: {
   readonly session: VaultSession;
   readonly nav: Navigation;
@@ -46,6 +54,8 @@ export function ItemList({
   readonly query: string;
   readonly onQuery: (query: string) => void;
   readonly searchRef: RefObject<HTMLInputElement | null>;
+  /** A phone's status line, under the filters (D316). */
+  readonly status?: ReactNode;
 }) {
   const { messages: m, language } = useLanguage();
   const searchLabel = useId();
@@ -82,7 +92,7 @@ export function ItemList({
   if (searching) {
     // Across every item, whatever folder is shown (D132).
     heading = m.vault.results;
-    empty = m.vault.noResults;
+    empty = format(m.vault.noResultsFor, { query: query.trim() });
     index.build(tree);
     const found = new Set(index.search(query).map(hex));
     items = treeItems(tree)
@@ -135,12 +145,19 @@ export function ItemList({
   const nothing = items.length + subfolders.length + trashedFolders.length === 0;
   // On a phone the folders are a pill's sheet, not a screen of their own (D254).
   const folderPill = layout === 'mobile' && list.name !== 'trash';
+  // A desktop shows the types as chips, always in sight; a tablet and a phone as a pill (D316).
+  const chips = layout === 'desktop';
+  const typeName = (t: Template | undefined) =>
+    t === undefined ? m.vault.allTypes : m.templates[t];
+  const typeCount = (t: Template | undefined) => (t === undefined ? all : counts.get(t));
   return (
     <section aria-label={heading} className="flex min-w-0 flex-col gap-2 p-4">
       {/* Stays at the top of its scrolling pane, so New item and search are always at hand. */}
       <div className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-surface px-4 pt-4 pb-2">
         <div className="flex items-center gap-2">
-          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{heading}</h2>
+          <h2 className="min-w-0 flex-1 truncate text-xl font-semibold max-sm:text-3xl max-sm:font-bold">
+            {heading}
+          </h2>
           <span ref={setMenu} className="contents" />
           {/* On mobile, New item is the header's action (D245). */}
           {list.name !== 'trash' && session.writable && layout !== 'mobile' ? (
@@ -162,38 +179,68 @@ export function ItemList({
             <span hidden id={searchLabel}>
               {m.vault.search}
             </span>
-            <input
-              ref={searchRef}
-              type="search"
-              aria-label={m.vault.search}
-              aria-describedby={describedBy(platform.kind, searchLabel)}
-              title={m.vault.searchHint}
-              placeholder={fine ? `${m.vault.search} (Ctrl/⌘ K)` : m.vault.search}
-              aria-keyshortcuts="Control+K Meta+K"
-              autoComplete="off"
-              spellCheck={false}
-              className={INPUT}
-              value={query}
-              onChange={(e) => {
-                onQuery(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                // ↓ moves into the list; Esc clears the search, in every browser (D251).
-                if (e.key === 'ArrowDown' && !e.altKey) {
-                  const first = rows()[0];
-                  if (!first) return;
-                  e.preventDefault();
-                  first.focus();
-                } else if (e.key === 'Escape' && query !== '') {
-                  e.preventDefault();
-                  onQuery('');
-                }
-              }}
-              data-testid="search"
-            />
+            <div className="relative flex items-center">
+              <Icon name="search" className="pointer-events-none absolute start-3 text-muted" />
+              <input
+                ref={searchRef}
+                type="search"
+                aria-label={m.vault.search}
+                aria-describedby={describedBy(platform.kind, searchLabel)}
+                title={m.vault.searchHint}
+                placeholder={m.vault.search}
+                aria-keyshortcuts="Control+K Meta+K"
+                autoComplete="off"
+                spellCheck={false}
+                className={`${INPUT} w-full ps-10 ${fine ? 'pe-24' : ''}`}
+                value={query}
+                onChange={(e) => {
+                  onQuery(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  // ↓ moves into the list; Esc clears the search, in every browser (D251).
+                  if (e.key === 'ArrowDown' && !e.altKey) {
+                    const first = rows()[0];
+                    if (!first) return;
+                    e.preventDefault();
+                    first.focus();
+                  } else if (e.key === 'Escape' && query !== '') {
+                    e.preventDefault();
+                    onQuery('');
+                  }
+                }}
+                data-testid="search"
+              />
+              {/* Seen only: aria-keyshortcuts says it; the field's own clear button takes its place. */}
+              {fine && query === '' ? (
+                <kbd
+                  aria-hidden="true"
+                  className="pointer-events-none absolute end-3 rounded-control bg-subtle px-2 py-1 font-mono text-xs font-semibold text-muted"
+                >
+                  Ctrl/⌘ K
+                </kbd>
+              ) : null}
+            </div>
           </>
         ) : null}
-        {folderPill || types.length > 1 ? (
+        {types.length > 1 && chips ? (
+          <div role="group" aria-label={m.vault.filterType} className="flex flex-wrap gap-2">
+            {[undefined, ...types].map((t) => (
+              <button
+                key={t ?? ''}
+                type="button"
+                aria-pressed={filter === t}
+                className="inline-flex min-h-7 pointer-coarse:min-h-11 items-center gap-1 rounded-full bg-subtle px-3 text-xs font-semibold text-muted hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+                onClick={() => {
+                  setType(t);
+                }}
+              >
+                {/* The count is in the name, as seen, so a chip is never named as a template is. */}
+                {typeName(t)} {typeCount(t)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {folderPill || (types.length > 1 && !chips) ? (
           <div className="flex gap-2">
             {folderPill ? (
               <Pill
@@ -211,7 +258,7 @@ export function ItemList({
                 <FolderPane session={session} nav={nav} onChange={onChange} />
               </Pill>
             ) : null}
-            {types.length > 1 ? (
+            {types.length > 1 && !chips ? (
               <Pill
                 data-testid="type-pill"
                 label={filter === undefined ? m.vault.allTypes : m.templates[filter]}
@@ -221,10 +268,7 @@ export function ItemList({
                 <div role="group" aria-label={m.vault.filterType} className="flex flex-col gap-1">
                   {/* A sheet is titled, as the folders' (D254). */}
                   {layout === 'mobile' ? (
-                    <h2
-                      aria-hidden="true"
-                      className="px-2 py-1 text-label font-semibold text-muted uppercase"
-                    >
+                    <h2 aria-hidden="true" className="px-2 py-2 text-sm font-medium text-muted">
                       {m.vault.filterType}
                     </h2>
                   ) : null}
@@ -233,16 +277,27 @@ export function ItemList({
                       key={t ?? ''}
                       type="button"
                       data-choice
-                      className={`${ROW} flex items-center justify-between gap-4 aria-pressed:bg-accent-soft aria-pressed:font-medium`}
+                      className={`${ROW} flex items-center justify-between gap-4 ${
+                        layout === 'mobile'
+                          ? 'min-h-12 text-base font-medium'
+                          : 'aria-pressed:bg-accent-soft aria-pressed:font-medium'
+                      }`}
                       aria-pressed={filter === t}
                       onClick={() => {
                         setType(t);
                       }}
                     >
-                      {t === undefined ? m.vault.allTypes : m.templates[t]}
-                      <span aria-hidden="true" className="text-xs text-muted">
-                        {t === undefined ? all : counts.get(t)}
-                      </span>
+                      {typeName(t)}
+                      {/* A sheet marks the choice in force with a check, as the prototype. */}
+                      {layout === 'mobile' ? (
+                        filter === t ? (
+                          <Icon name="check" className="text-accent-text" />
+                        ) : null
+                      ) : (
+                        <span aria-hidden="true" className="text-xs text-muted">
+                          {typeCount(t)}
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -251,6 +306,7 @@ export function ItemList({
           </div>
         ) : null}
       </div>
+      {status}
       {list.name === 'folder' && !searching ? (
         <FolderActions
           // Keyed by folder: an open form never carries to another folder.
@@ -263,12 +319,21 @@ export function ItemList({
         />
       ) : null}
       {!nothing ? null : empty === undefined ? (
-        <FirstSteps session={session} nav={nav} />
-      ) : (
-        <div className="flex flex-col items-start gap-2">
-          <p className="text-sm text-muted">{empty}</p>
-          {/* The empty state's way on (D315). */}
-          {searching ? (
+        // A phone's list holds the first steps; a wider screen shows them in the detail (D316).
+        layout === 'mobile' ? (
+          <FirstSteps session={session} nav={nav} />
+        ) : (
+          <p className="py-4 text-center text-sm text-muted">{m.vault.noItems}</p>
+        )
+      ) : searching ? (
+        // The empty state's way on (D315): clear the search, or add the item not found.
+        <div className="flex flex-col items-center gap-2 px-2 py-12 text-center">
+          <span className="mb-2 flex size-14 items-center justify-center rounded-card bg-subtle text-muted">
+            <Icon name="search" className="size-6!" />
+          </span>
+          <p className="text-lg font-semibold">{empty}</p>
+          <p className="text-sm text-muted">{m.vault.noResultsHint}</p>
+          <div className="mt-2 flex flex-wrap justify-center gap-2">
             <Button
               variant="secondary"
               onClick={() => {
@@ -278,7 +343,23 @@ export function ItemList({
             >
               {m.vault.clearSearch}
             </Button>
-          ) : list.name === 'folder' && session.writable ? (
+            {session.writable ? (
+              <Button
+                onClick={() => {
+                  nav.select({ name: 'new' });
+                }}
+              >
+                <Icon name="plus" className="me-2" />
+                {m.items.new}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-sm text-muted">{empty}</p>
+          {/* The empty state's way on (D315). */}
+          {list.name === 'folder' && session.writable ? (
             <Button
               variant="secondary"
               onClick={() => {

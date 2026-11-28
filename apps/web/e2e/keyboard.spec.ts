@@ -173,19 +173,29 @@ for (const [layout, width] of WIDTHS) {
     await press(page, button(page, 'Copy password: Harbor'));
     await expect(page.getByTestId('toast-region')).toContainText('Copied.');
 
-    // The type pill: Esc closes it; a choice applies and closes it.
-    const pill = page.getByTestId('type-pill');
+    // The type filter: a desktop's chips are pressed in place (D316).
     const types = page.getByRole('group', { name: 'Filter by type' });
-    await press(page, pill);
-    await expect(types).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(types).toBeHidden();
-    await expect(pill).toBeFocused();
-    await press(page, pill);
-    await press(page, types.getByRole('button', { name: 'Secure note', exact: true }));
-    await expect(types).toBeHidden();
-    await expect(pill).toHaveText('Secure note');
-    await expect(button(page, 'Harbor')).toHaveCount(0);
+    if (layout === 'desktop') {
+      const chip = types.getByRole('button', { name: /^Secure note \d+$/ });
+      await press(page, chip);
+      await expect(chip).toHaveAttribute('aria-pressed', 'true');
+      await expect(button(page, 'Harbor')).toHaveCount(0);
+      await press(page, types.getByRole('button', { name: /^All types \d+$/ }));
+    }
+    // Elsewhere, the type pill: Esc closes it; a choice applies and closes it.
+    const pill = page.getByTestId('type-pill');
+    if (layout !== 'desktop') {
+      await press(page, pill);
+      await expect(types).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(types).toBeHidden();
+      await expect(pill).toBeFocused();
+      await press(page, pill);
+      await press(page, types.getByRole('button', { name: 'Secure note', exact: true }));
+      await expect(types).toBeHidden();
+      await expect(pill).toHaveText('Secure note');
+      await expect(button(page, 'Harbor')).toHaveCount(0);
+    }
 
     // On a phone, the folders' bottom sheet.
     if (layout === 'mobile') {
@@ -258,7 +268,7 @@ for (const [layout, width] of WIDTHS) {
 
     // Esc clears the search and keeps the focus in it.
     await page.keyboard.type('zzz');
-    await expect(page.getByText('No items match.')).toBeVisible();
+    await expect(page.getByText('Nothing for “zzz”')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(search).toHaveValue('');
     await expect(search).toBeFocused();

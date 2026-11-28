@@ -195,6 +195,8 @@ describe('motion runs only for users who have not asked for reduced motion (D231
       text
         .split('\n')
         .filter((line) => !line.trim().startsWith('//') && !line.trim().startsWith('*'))
+        // An icon's name, as `rotate-ccw`, is not a class: in `name="…"` and in the icon table.
+        .map((line) => line.replace(/name="[\w-]+"|^\s*'[\w-]+': \($/g, ''))
         .flatMap((line) => [...line.matchAll(MOTION)].map(([token]) => token))
         .filter((token) => !token.startsWith('motion-safe:'))
         .map((token) => `${file}: ${token}`),

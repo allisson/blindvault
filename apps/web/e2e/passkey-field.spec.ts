@@ -86,7 +86,7 @@ test('shows a passkey without its key, finds it by site, and removes it with the
   await expect(results.getByTestId('row-title')).toHaveText(['Lantern Mail']);
   for (const query of [hex(USER_HANDLE), base64(USER_HANDLE), hex(PRIVATE_KEY).slice(-16)]) {
     await search.fill(query);
-    await expect(page.getByText('No items match.')).toBeVisible();
+    await expect(page.getByText(`Nothing for “${query}”`)).toBeVisible();
   }
   await search.fill('');
 

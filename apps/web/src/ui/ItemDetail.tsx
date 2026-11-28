@@ -493,7 +493,7 @@ export function ItemDetail({
       {view.readOnly === 'newer-content' ? <Notice>{m.items.readOnlyNewer}</Notice> : null}
       {view.readOnly === 'future-clock' ? <Notice>{m.items.readOnlyClock}</Notice> : null}
       {view.inTrash && view.purgeAt !== undefined ? (
-        <Notice>
+        <Notice icon="trash-2">
           {format(m.items.inTrash, {
             date: new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(view.purgeAt),
           })}

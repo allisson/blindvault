@@ -49,7 +49,7 @@ async function device(browser: Browser, viewport = DESKTOP): Promise<Page> {
 }
 
 async function folder(page: Page, name: string) {
-  await button(page, '+ New folder').click();
+  await button(page, 'New folder').click();
   await page.getByTestId('folder-name').fill(name);
   await button(page, 'Create').click();
   await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible();

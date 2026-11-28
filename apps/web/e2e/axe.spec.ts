@@ -129,10 +129,13 @@ for (const [layout, width] of WIDTHS) {
       await expect(page.getByRole('heading', { name: 'Memo', level: 1 })).toBeVisible();
       await toList(page);
       await audit(page, 'the item list');
-      await page.getByTestId('type-pill').click();
-      await expect(page.getByRole('group', { name: 'Filter by type' })).toBeVisible();
-      await audit(page, 'the type filter');
-      await page.keyboard.press('Escape');
+      // A desktop's chips are in the list already (D316).
+      if (layout !== 'desktop') {
+        await page.getByTestId('type-pill').click();
+        await expect(page.getByRole('group', { name: 'Filter by type' })).toBeVisible();
+        await audit(page, 'the type filter');
+        await page.keyboard.press('Escape');
+      }
       if (layout === 'mobile') {
         await page.getByTestId('folder-pill').click();
         await expect(page.getByRole('navigation', { name: 'Folders' })).toBeVisible();
