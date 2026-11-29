@@ -47,15 +47,19 @@ test('re-founds the vault: warnings, proof, new phrase and password, and only th
   await backButton(page).click();
   await page.getByTestId('settings-refound').click();
 
-  // The warnings, and the confirmation they need (D46, D72).
-  const refound = page.getByTestId('refound');
+  // The row opens the Risk zone with the cursor on its card (D317).
+  const card = page.getByTestId('risk-refound');
+  await expect(card.getByRole('heading', { name: 'Re-found the vault' })).toBeFocused();
   await expect(
-    refound.getByText(
+    card.getByText(
       'If someone else may hold the Master Key (an exposed Recovery Phrase or export password, a retirement you did not make, a device you did not pair), re-found the vault: what this device holds moves to a new vault under entirely new keys.',
       { exact: true },
     ),
   ).toBeVisible();
-  await refound.getByTestId('refound-start').click();
+  await card.getByTestId('refound-start').click();
+
+  // The warnings, and the confirmation they need (D46, D72), on a page over the Risk zone.
+  const refound = page.getByTestId('refound');
   const warnings = refound.getByTestId('refound-warnings');
   // The warnings are the wizard's step 1, as in every destructive flow (D253).
   await expect(refound.getByTestId('wizard-step')).toHaveText('Step 1 of 5: Read the warnings');

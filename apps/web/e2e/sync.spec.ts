@@ -689,6 +689,8 @@ async function regenerate(page: Page, password: string): Promise<string> {
   await page.getByTestId('regenerate-password').fill(password);
   await button(page, 'Regenerate').click();
   await expect(page.getByTestId('regenerate-done')).toBeVisible({ timeout: 30_000 });
+  // Close returns to Recovery Phrase, which names the current phrase.
+  await page.getByTestId('wizard-close').click();
   return currentId(page);
 }
 

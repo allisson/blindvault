@@ -105,10 +105,9 @@ test('regenerates the Recovery Phrase, keeping the vault, and asks for a new bac
   await button(page, 'Regenerate').click();
   const done = page.getByTestId('regenerate-done');
   await expect(done).toBeVisible({ timeout: 30_000 });
-  const newId = await currentId(page);
+  const newId = /regenerated: ([0-9a-f]{8})/.exec((await done.textContent()) ?? '')?.[1] ?? '';
   expect(newId).toMatch(/^[0-9a-f]{8}$/);
   expect(newId).not.toBe(oldId);
-  await expect(done).toContainText(`The Recovery Phrase was regenerated: ${newId}`);
   await expect(
     done.getByText(
       'The new phrase is not on your other devices yet: they receive it when they sync with this one, and until then their backups open only with the previous phrase.',
@@ -121,14 +120,19 @@ test('regenerates the Recovery Phrase, keeping the vault, and asks for a new bac
       { exact: true },
     ),
   ).toBeVisible();
-  // The backup made before opens only with the previous phrase.
+  // "Make a backup now" leads to the export.
+  await button(page, 'Make a backup now').click();
+  await expect(page.getByTestId('backup-password')).toBeFocused();
+  // Recovery Phrase names the new phrase, which the backup made before does not open.
+  await backButton(page).click();
+  await page.getByTestId('settings-recovery').click();
+  expect(await currentId(page)).toBe(newId);
   await expect(page.getByTestId('recovery-no-backup')).toHaveText(
     'No backup made on this device opens with the current Recovery Phrase yet: make one in Settings → Backup.',
   );
-
-  // "Make a backup now" leads to the export, which names the new phrase.
-  await button(page, 'Make a backup now').click();
-  await expect(page.getByTestId('backup-password')).toBeFocused();
+  // The export names the new phrase.
+  await backButton(page).click();
+  await page.getByTestId('settings-backup').click();
   await exportBackup(page);
   await expect(page.getByText(`It opens with the Recovery Phrase ${newId}`)).toBeVisible();
   await backButton(page).click();
@@ -167,7 +171,9 @@ test('pauses the inactivity lock while the new phrase is shown, and resumes it o
   await answerConfirmation(page, words);
   await page.clock.runFor(5 * 60_000);
   await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+  // Cancel returns to Recovery Phrase (D317).
   await button(page, 'Cancel').click();
+  await expect(page.getByTestId('regenerate-start')).toBeVisible();
   await page.clock.runFor(61_000);
   await expect(page.getByTestId('lock-state')).toHaveText('Locked');
 });

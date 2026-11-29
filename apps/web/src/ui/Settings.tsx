@@ -67,7 +67,13 @@ import { NewPassword } from './NewPassword';
 import { InviteDevice, OpenStun, ReadmitDevice, StunPage } from './Pairing';
 import { SyncDevice } from './Sync';
 import { RefoundVault } from './RefoundVault';
-import { OpenBackup, RegeneratePhrase, focusBackup, useOpenBackup } from './RegeneratePhrase';
+import {
+  OpenBackup,
+  RegenerateCard,
+  RegeneratePhrase,
+  focusBackup,
+  useOpenBackup,
+} from './RegeneratePhrase';
 import { Icon, type IconName } from './icons';
 import { keystoreError } from './keystore';
 import { DeviceStorage, bytes } from './StorageState';
@@ -92,10 +98,12 @@ const PAGE_ICON: Readonly<Record<SettingsPage, IconName>> = {
   passkey: 'fingerprint',
   sitePasskeys: 'globe',
   recovery: 'shield-check',
+  regenerate: 'refresh-cw',
   backup: 'upload',
   merge: 'git-merge',
   import: 'download',
   storage: 'hard-drive',
+  risk: 'triangle-alert',
   refound: 'history',
   erase: 'trash-2',
   about: 'info',
@@ -111,10 +119,13 @@ const BARE: ReadonlySet<SettingsPage> = new Set([
   'locking',
   'passkey',
   'recovery',
+  'regenerate',
   'backup',
   'merge',
   'import',
   'storage',
+  'risk',
+  'refound',
   'about',
 ]);
 
@@ -228,7 +239,12 @@ function SettingsIndex({
                   type="button"
                   className={`${TARGET} flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-subtle ${group === 'danger' ? 'text-danger' : ''}`}
                   onClick={() => {
-                    nav.open({ name: 'settings', page });
+                    // Both rows of the Risk zone open its page, at the row's card (D317).
+                    nav.open(
+                      page === 'refound' || page === 'erase'
+                        ? { name: 'settings', page: 'risk', focus: page }
+                        : { name: 'settings', page },
+                    );
                   }}
                   data-testid={`settings-${page}`}
                 >
@@ -296,7 +312,8 @@ function SettingsPageView({
   useEffect(() => {
     if (focus === 'backup') focusBackup();
     // The passkey page shows once support is known: it focuses itself.
-    else if (focus === 'recovery' || focus === 'refound') focusPage();
+    else if (focus === 'recovery') focusPage();
+    else if (focus === 'refound' || focus === 'erase') focusCard(focus);
     else if (focus !== 'passkey') focusHeading();
   }, [focus]);
   const leave = () => {
@@ -333,13 +350,19 @@ function SettingsPageView({
         <PasskeySettings controller={controller} session={session} focus={focus === 'passkey'} />
       ),
     sitePasskeys: () => <SitePasskeySettings />,
-    recovery: () => <RecoveryPhraseSettings controller={controller} session={session} />,
+    recovery: () => <RecoveryPhraseSettings controller={controller} session={session} nav={nav} />,
+    regenerate: () => (
+      <RegeneratePhrase controller={controller} session={session} onClose={leave} />
+    ),
     backup: () => <BackupSettings controller={controller} session={session} nav={nav} />,
     merge: () => <MergeBackup controller={controller} session={session} onClose={leave} />,
     import: () => <ImportItems controller={controller} session={session} onClose={leave} />,
     storage: () => <DeviceStorage controller={controller} session={session} />,
-    refound: () => <RefoundVault controller={controller} session={session} nav={nav} />,
-    erase: () => <EraseSettings controller={controller} session={session} />,
+    risk: () => <RiskZone session={session} nav={nav} />,
+    refound: () => (
+      <RefoundVault controller={controller} session={session} nav={nav} onClose={leave} />
+    ),
+    erase: () => <EraseSettings controller={controller} session={session} onClose={leave} />,
     about: () => <AboutBuild />,
   };
   const intro: Partial<Record<SettingsPage, string>> = {
@@ -691,40 +714,82 @@ type PasskeyState =
  * Passkey unlock (§5.5): says what then protects a lost device (D75) and, for a synced passkey,
  * what it then depends on (D84). Setup asks for the local password (D172).
  */
+/**
+ * The Risk zone (D317): a card for Re-found the vault and one for Erase from this device, each
+ * opening its flow on a page over this one.
+ */
+function RiskZone({ session, nav }: { readonly session: VaultSession; readonly nav: Navigation }) {
+  const m = useLanguage().messages;
+  const r = m.refound;
+  const refound = useId();
+  const erase = useId();
+  return (
+    <div className="flex flex-col gap-6">
+      <section
+        aria-labelledby={refound}
+        className="flex flex-col gap-4 rounded-card border border-danger bg-raised p-4"
+        data-testid="risk-refound"
+      >
+        <h2 id={refound} tabIndex={-1} className="font-semibold">
+          {m.settings.pages.refound}
+        </h2>
+        <p className="text-sm">{r.intro}</p>
+        <div className="flex flex-col gap-1 rounded-control bg-subtle p-4 text-sm">
+          <h3 className="font-semibold">{r.before}</h3>
+          <p>{session.retired ? r.warnRetired : r.warnSync}</p>
+        </div>
+        <Button
+          variant="secondary"
+          className="self-start text-danger-text!"
+          data-testid="refound-start"
+          onClick={() => {
+            nav.open({ name: 'settings', page: 'refound' });
+          }}
+        >
+          {r.start}
+        </Button>
+      </section>
+      <section aria-labelledby={erase} className={CARD} data-testid="risk-erase">
+        <h2 id={erase} tabIndex={-1} className="font-semibold">
+          {m.settings.pages.erase}
+        </h2>
+        <p className="text-sm">{m.erase.intro}</p>
+        <Button
+          variant="secondary"
+          className="self-start text-danger-text!"
+          data-testid="erase-start"
+          onClick={() => {
+            nav.open({ name: 'settings', page: 'erase' });
+          }}
+        >
+          <Icon name="trash-2" className="me-2" />
+          {m.erase.choose}
+        </Button>
+      </section>
+    </div>
+  );
+}
+
 /** Erase, while unlocked: it names this device's Device record (§7, D41, D205). */
 function EraseSettings({
   controller,
   session,
+  onClose,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
+  /** Leaves the page: Cancel. */
+  readonly onClose: () => void;
 }) {
-  const m = useLanguage().messages;
   const openBackup = useOpenBackup();
-  const [open, setOpen] = useState(false);
   return (
     <section className="flex flex-col gap-4" data-section="erase">
-      <p className="text-sm">{m.erase.intro}</p>
-      {open ? (
-        <EraseVault
-          controller={controller}
-          advice={eraseAdvice(devicesOf(session))}
-          onBackup={openBackup}
-          onCancel={() => {
-            setOpen(false);
-          }}
-        />
-      ) : (
-        <Button
-          variant="quiet"
-          className="self-start"
-          onClick={() => {
-            setOpen(true);
-          }}
-        >
-          {m.erase.choose}
-        </Button>
-      )}
+      <EraseVault
+        controller={controller}
+        advice={eraseAdvice(devicesOf(session))}
+        onBackup={openBackup}
+        onCancel={onClose}
+      />
     </section>
   );
 }
@@ -732,6 +797,13 @@ function EraseSettings({
 /** The open page's heading takes the cursor, as a new screen (D252). */
 function focusHeading(): void {
   document.querySelector<HTMLElement>('[data-settings-page] h1')?.focus();
+}
+
+/** Puts the cursor on a Risk zone card's heading, the card of the row chosen (D317). */
+function focusCard(card: 'refound' | 'erase'): void {
+  const heading = document.querySelector<HTMLElement>(`[data-testid="risk-${card}"] h2`);
+  heading?.scrollIntoView({ block: 'center' });
+  heading?.focus();
 }
 
 /** Puts the cursor in the open page's first field, or on its heading (D198, D252). */
@@ -1086,9 +1158,11 @@ export function phraseResult(
 function RecoveryPhraseSettings({
   controller,
   session,
+  nav,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
+  readonly nav: Navigation;
 }) {
   const { messages: m, language } = useLanguage();
   const [input, setInput] = useState('');
@@ -1152,9 +1226,16 @@ function RecoveryPhraseSettings({
           </form>
         ) : null}
       </div>
-      <div className={CARD}>
-        <RegeneratePhrase controller={controller} session={session} />
-      </div>
+      {session.regenerationBlock?.reason === 'no-envelope' ? null : (
+        <div className={CARD}>
+          <RegenerateCard
+            session={session}
+            onStart={() => {
+              nav.open({ name: 'settings', page: 'regenerate' });
+            }}
+          />
+        </div>
+      )}
     </section>
   );
 }

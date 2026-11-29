@@ -19,10 +19,10 @@ import { Wizard, WizardActions } from './Wizard';
 // Re-founding (§14, D28, D46, D47, D72, D116, D187): warnings and their confirmation → local
 // password or passkey → new phrase → confirmation → new local password → commit. Nothing is written
 // before the last step; the inactivity lock pauses while the controller holds the phrase (D104),
-// and leaving this screen or a lock drops it (D93). One step at a time, the warnings first (D253).
+// and leaving this screen or a lock drops it (D93). One step at a time, the warnings first (D253),
+// on a page of its own over the Risk zone that opens at them (D317).
 
 type Step =
-  | { readonly kind: 'idle' }
   | { readonly kind: 'warn' }
   | { readonly kind: 'auth' }
   | { readonly kind: 'phrase'; readonly words: readonly string[]; readonly wrong: boolean }
@@ -66,14 +66,17 @@ export function RefoundVault({
   controller,
   session,
   nav,
+  onClose,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
   readonly nav: Navigation;
+  /** Leaves the page: Cancel, and a re-founding that cannot go on. */
+  readonly onClose: () => void;
 }) {
   const m = useLanguage().messages;
   const r = m.refound;
-  const [step, setStep] = useState<Step>({ kind: 'idle' });
+  const [step, setStep] = useState<Step>({ kind: 'warn' });
   const [understood, setUnderstood] = useState(false);
   const [understoodRejected, setUnderstoodRejected] = useState(false);
   const [current, setCurrent] = useState('');
@@ -92,10 +95,7 @@ export function RefoundVault({
   );
   const cancel = () => {
     controller.cancelRefounding();
-    setStep({ kind: 'idle' });
-    setUnderstood(false);
-    setUnderstoodRejected(false);
-    setError(undefined);
+    onClose();
   };
   const rejected = session.rejectedPeers.length > 0 ? rejectedNames(session) : undefined;
   const corrupt = session.corrupt().length;
@@ -108,11 +108,10 @@ export function RefoundVault({
       setWorking(false);
       if (outcome === 'ok') {
         const words = controller.newRefoundingPhrase();
-        setStep(
-          words ? { kind: 'phrase', words: words.split(' '), wrong: false } : { kind: 'idle' },
-        );
+        if (words) setStep({ kind: 'phrase', words: words.split(' '), wrong: false });
+        else onClose();
       } else if (outcome === 'locked') {
-        setStep({ kind: 'idle' });
+        onClose();
       } else {
         setError(authError(m, outcome, controller.keystoreSupported));
       }
@@ -126,204 +125,188 @@ export function RefoundVault({
     { name: g.confirm },
     { name: g.password },
   ];
-  const index = { idle: 1, warn: 1, auth: 2, phrase: 3, confirm: 4, password: 5 }[step.kind];
+  const index = { warn: 1, auth: 2, phrase: 3, confirm: 4, password: 5 }[step.kind];
   return (
     <section className="flex flex-col gap-4" data-testid="refound" data-section="refound">
-      {step.kind === 'idle' ? (
-        <>
-          <p className="text-sm">{r.intro}</p>
-          <Button
-            variant="danger"
-            className="self-start"
-            data-testid="refound-start"
-            onClick={() => {
-              setStep({ kind: 'warn' });
-            }}
-          >
-            {r.start}
-          </Button>
-        </>
-      ) : (
-        <Wizard steps={steps} step={index} onCancel={working ? undefined : cancel}>
-          {step.kind === 'warn' ? (
-            <div className="flex flex-col gap-3" data-testid="refound-warnings">
-              <Notice>{session.retired ? r.warnRetired : r.warnSync}</Notice>
-              <Notice>{r.warnTrash}</Notice>
-              <Button
-                variant="quiet"
-                className="self-start"
-                onClick={() => {
-                  cancel();
-                  nav.showList({ name: 'trash' });
+      <Wizard steps={steps} step={index} onCancel={working ? undefined : cancel}>
+        {step.kind === 'warn' ? (
+          <div className="flex flex-col gap-3" data-testid="refound-warnings">
+            <Notice>{session.retired ? r.warnRetired : r.warnSync}</Notice>
+            <Notice>{r.warnTrash}</Notice>
+            <Button
+              variant="quiet"
+              className="self-start"
+              onClick={() => {
+                controller.cancelRefounding();
+                nav.showList({ name: 'trash' });
+              }}
+            >
+              {r.openTrash}
+            </Button>
+            {corrupt > 0 ? (
+              <Notice>
+                <span data-testid="refound-corrupt">
+                  {format(r.warnCorrupt, { n: String(corrupt) })}
+                </span>
+              </Notice>
+            ) : null}
+            {rejected ? (
+              <Notice>
+                <span data-testid="refound-rejected">
+                  {format(r.warnRejected, { names: rejected })}
+                </span>
+              </Notice>
+            ) : null}
+            <p className="text-sm">{r.warnCopied}</p>
+            <label className={`${TARGET} flex items-start gap-2 text-sm`}>
+              <input
+                type="checkbox"
+                aria-label={r.understand}
+                checked={understood}
+                onChange={(e) => {
+                  setUnderstood(e.target.checked);
                 }}
-              >
-                {r.openTrash}
-              </Button>
-              {corrupt > 0 ? (
-                <Notice>
-                  <span data-testid="refound-corrupt">
-                    {format(r.warnCorrupt, { n: String(corrupt) })}
-                  </span>
-                </Notice>
-              ) : null}
-              {rejected ? (
-                <Notice>
-                  <span data-testid="refound-rejected">
-                    {format(r.warnRejected, { names: rejected })}
-                  </span>
-                </Notice>
-              ) : null}
-              <p className="text-sm">{r.warnCopied}</p>
+                data-testid="refound-understand"
+              />
+              {r.understand}
+            </label>
+            {rejected ? (
               <label className={`${TARGET} flex items-start gap-2 text-sm`}>
                 <input
                   type="checkbox"
-                  aria-label={r.understand}
-                  checked={understood}
+                  aria-label={format(r.understandRejected, { names: rejected })}
+                  checked={understoodRejected}
                   onChange={(e) => {
-                    setUnderstood(e.target.checked);
+                    setUnderstoodRejected(e.target.checked);
                   }}
-                  data-testid="refound-understand"
+                  data-testid="refound-understand-rejected"
                 />
-                {r.understand}
+                {format(r.understandRejected, { names: rejected })}
               </label>
-              {rejected ? (
-                <label className={`${TARGET} flex items-start gap-2 text-sm`}>
-                  <input
-                    type="checkbox"
-                    aria-label={format(r.understandRejected, { names: rejected })}
-                    checked={understoodRejected}
-                    onChange={(e) => {
-                      setUnderstoodRejected(e.target.checked);
-                    }}
-                    data-testid="refound-understand-rejected"
-                  />
-                  {format(r.understandRejected, { names: rejected })}
-                </label>
-              ) : null}
-              <WizardActions>
-                <Button
-                  disabled={!understood || (rejected !== undefined && !understoodRejected)}
-                  onClick={() => {
-                    setStep({ kind: 'auth' });
-                  }}
-                >
-                  {r.continue}
-                </Button>
-              </WizardActions>
-            </div>
-          ) : null}
-          {step.kind === 'auth' ? (
-            <form
-              className="flex flex-col gap-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                auth({ kind: 'password', password: current });
-              }}
-            >
-              <p className="text-sm">{r.authIntro}</p>
-              <Field
-                label={r.auth}
-                type="password"
-                autoComplete="current-password"
-                value={current}
-                onChange={(e) => {
-                  setCurrent(e.target.value);
-                  setError(undefined);
+            ) : null}
+            <WizardActions>
+              <Button
+                disabled={!understood || (rejected !== undefined && !understoodRejected)}
+                onClick={() => {
+                  setStep({ kind: 'auth' });
                 }}
-                error={error}
-                data-testid="refound-password"
-              />
-              <WizardActions>
-                <Button type="submit" disabled={working || current === ''}>
-                  {r.authSubmit}
-                </Button>
-              </WizardActions>
-              {controller.hasPasskey ? (
-                <Button
-                  variant="quiet"
-                  className="self-start"
-                  disabled={working}
-                  onClick={() => {
-                    auth({ kind: 'passkey' });
-                  }}
-                >
-                  {r.authPasskey}
-                </Button>
-              ) : null}
-              {controller.hasKeystore ? (
-                <Button
-                  variant="quiet"
-                  className="self-start"
-                  disabled={working}
-                  onClick={() => {
-                    auth({ kind: 'keystore' });
-                  }}
-                >
-                  {m.keystore.reauth}
-                </Button>
-              ) : null}
-            </form>
-          ) : null}
-          {step.kind === 'phrase' ? (
-            <PhraseWords
-              title={r.phraseTitle}
-              words={step.words}
-              wrong={step.wrong}
-              onWritten={() => {
-                setStep({ kind: 'confirm', words: step.words, positions: drawPositions() });
-              }}
-            />
-          ) : null}
-          {step.kind === 'confirm' ? (
-            <ConfirmWords
-              words={step.words}
-              positions={step.positions}
-              onConfirmed={() => {
-                // The words are no longer needed: only the controller's entropy remains.
-                setStep({ kind: 'password' });
-              }}
-              onWrong={() => {
-                setStep({ kind: 'phrase', words: step.words, wrong: true });
-              }}
-              onBack={() => {
-                setStep({ kind: 'phrase', words: step.words, wrong: false });
-              }}
-            />
-          ) : null}
-          {step.kind === 'password' ? (
-            <form
-              className="flex flex-col gap-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!next) return;
-                setWorking(true);
+              >
+                {r.continue}
+              </Button>
+            </WizardActions>
+          </div>
+        ) : null}
+        {step.kind === 'auth' ? (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              auth({ kind: 'password', password: current });
+            }}
+          >
+            <p className="text-sm">{r.authIntro}</p>
+            <Field
+              label={r.auth}
+              type="password"
+              autoComplete="current-password"
+              value={current}
+              onChange={(e) => {
+                setCurrent(e.target.value);
                 setError(undefined);
-                void controller
-                  .refound(next, deviceName(navigator.userAgent, platform.kind))
-                  .then((outcome) => {
-                    setWorking(false);
-                    // `ok`: the new vault's session replaces this screen.
-                    if (outcome.kind === 'busy') setError(r.busy);
-                    else if (outcome.kind !== 'ok') setStep({ kind: 'idle' });
-                  });
               }}
-            >
-              <p className="text-sm">{r.passwordIntro}</p>
-              <NewPassword label={r.password} confirmLabel={r.confirmPassword} onChange={onNext} />
-              <WizardActions>
-                <Button type="submit" disabled={working || !next}>
-                  {working ? r.working : r.submit}
-                </Button>
-              </WizardActions>
-              {error ? (
-                <p role="alert" className="text-sm text-danger">
-                  {error}
-                </p>
-              ) : null}
-            </form>
-          ) : null}
-        </Wizard>
-      )}
+              error={error}
+              data-testid="refound-password"
+            />
+            <WizardActions>
+              <Button type="submit" disabled={working || current === ''}>
+                {r.authSubmit}
+              </Button>
+            </WizardActions>
+            {controller.hasPasskey ? (
+              <Button
+                variant="quiet"
+                className="self-start"
+                disabled={working}
+                onClick={() => {
+                  auth({ kind: 'passkey' });
+                }}
+              >
+                {r.authPasskey}
+              </Button>
+            ) : null}
+            {controller.hasKeystore ? (
+              <Button
+                variant="quiet"
+                className="self-start"
+                disabled={working}
+                onClick={() => {
+                  auth({ kind: 'keystore' });
+                }}
+              >
+                {m.keystore.reauth}
+              </Button>
+            ) : null}
+          </form>
+        ) : null}
+        {step.kind === 'phrase' ? (
+          <PhraseWords
+            title={r.phraseTitle}
+            words={step.words}
+            wrong={step.wrong}
+            onWritten={() => {
+              setStep({ kind: 'confirm', words: step.words, positions: drawPositions() });
+            }}
+          />
+        ) : null}
+        {step.kind === 'confirm' ? (
+          <ConfirmWords
+            words={step.words}
+            positions={step.positions}
+            onConfirmed={() => {
+              // The words are no longer needed: only the controller's entropy remains.
+              setStep({ kind: 'password' });
+            }}
+            onWrong={() => {
+              setStep({ kind: 'phrase', words: step.words, wrong: true });
+            }}
+            onBack={() => {
+              setStep({ kind: 'phrase', words: step.words, wrong: false });
+            }}
+          />
+        ) : null}
+        {step.kind === 'password' ? (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!next) return;
+              setWorking(true);
+              setError(undefined);
+              void controller
+                .refound(next, deviceName(navigator.userAgent, platform.kind))
+                .then((outcome) => {
+                  setWorking(false);
+                  // `ok`: the new vault's session replaces this screen.
+                  if (outcome.kind === 'busy') setError(r.busy);
+                  else if (outcome.kind !== 'ok') onClose();
+                });
+            }}
+          >
+            <p className="text-sm">{r.passwordIntro}</p>
+            <NewPassword label={r.password} confirmLabel={r.confirmPassword} onChange={onNext} />
+            <WizardActions>
+              <Button type="submit" disabled={working || !next}>
+                {working ? r.working : r.submit}
+              </Button>
+            </WizardActions>
+            {error ? (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            ) : null}
+          </form>
+        ) : null}
+      </Wizard>
     </section>
   );
 }

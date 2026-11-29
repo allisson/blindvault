@@ -54,8 +54,8 @@ test('records kept aside at unlock block pairing and re-admission, a damaged Rec
   ).toBeVisible();
 
   await switchSettingsPage(page, 'refound');
+  await page.getByTestId('refound-start').click();
   const refound = page.getByTestId('refound');
-  await refound.getByTestId('refound-start').click();
   await expect(refound.getByTestId('refound-corrupt')).toHaveText(
     `Records this device cannot read, which are not carried over: ${String(items + envelopes)}.`,
   );
