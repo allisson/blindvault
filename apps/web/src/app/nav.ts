@@ -116,6 +116,9 @@ export class Navigation {
 
   current = (): Screen => this.#stack.at(-1) ?? ROOT_SCREEN;
 
+  /** The screen back returns to, if any: a desktop's Back names it over a Settings page (D317). */
+  below = (): Screen | undefined => this.#stack.at(-2);
+
   /** Whether a screen sits above the vault root, which the system's back can leave (D197). */
   deeper = (): boolean => this.#stack.length > 1;
 

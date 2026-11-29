@@ -7,6 +7,7 @@ import { type Page, expect, test } from '@playwright/test';
 import { THEMES, WIDTHS, audit } from './axe';
 import {
   answerConfirmation,
+  backButton,
   openDevices,
   openSettings,
   openSettingsPage,
@@ -56,7 +57,7 @@ for (const [layout, width] of WIDTHS) {
       await button(page, 'About').click();
       await expect(page.getByRole('heading', { name: 'About BlindVault' })).toBeVisible();
       await audit(page, 'About');
-      await button(page, 'Back').click();
+      await backButton(page).click();
 
       await button(page, 'Pair with an existing device').click();
       await audit(page, 'joining a vault');
@@ -153,7 +154,7 @@ for (const [layout, width] of WIDTHS) {
       await openSettingsPage(page, 'backup');
       await expect(page.getByRole('heading', { name: 'Backup', level: 1 })).toBeVisible();
       await audit(page, 'Settings, Backup');
-      await button(page, 'Back').click();
+      await backButton(page).click();
 
       // Locked: unlock, and the forgotten password.
       await lock(page);

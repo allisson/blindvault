@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import { type Browser, type Page, expect, test } from '@playwright/test';
 
-import { checkSameNetwork, createVault, openSettingsPage, startScreen } from './create';
+import { backButton, checkSameNetwork, createVault, openSettingsPage, startScreen } from './create';
 import { fillPassword } from './password';
 import { PAIRING_URL } from '../playwright.config';
 
@@ -166,8 +166,8 @@ async function pair(browser: Browser, a: Page) {
   });
   await button(a, 'Finish').click();
   await b.context().close();
-  await button(a, 'Back').click();
-  await button(a, 'Back').click();
+  await backButton(a).click();
+  await backButton(a).click();
 }
 
 test('README screenshots', async ({ browser }) => {

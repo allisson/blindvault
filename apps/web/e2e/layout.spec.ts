@@ -4,7 +4,7 @@
 
 import { type Page, expect, test } from '@playwright/test';
 
-import { createVault, openDevices, openSettings, startScreen, toList } from './create';
+import { backButton, createVault, openDevices, openSettings, startScreen, toList } from './create';
 
 // Creating a vault calibrates Argon2id at about 1 s (D9).
 test.setTimeout(120_000);
@@ -82,7 +82,7 @@ for (const [layout, width] of WIDTHS) {
       // The detail alone, then back to the list, its folders in the sheet of its pill (D254).
       await expect(folders(page)).toBeHidden();
       await expect(search).toBeHidden();
-      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await backButton(page).click();
       await expect(heading).toBeHidden();
       await expect(folders(page)).toBeHidden();
       await expect(search).toBeVisible();
@@ -100,7 +100,7 @@ for (const [layout, width] of WIDTHS) {
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     // Mobile has Settings in its bottom navigation, below the lists; a tablet, in Menu's drawer.
-    if (layout === 'mobile') await page.getByRole('button', { name: 'Back', exact: true }).click();
+    if (layout === 'mobile') await backButton(page).click();
     await openSettings(page);
     await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
     await noOverflow(page, 'Settings');
@@ -108,7 +108,7 @@ for (const [layout, width] of WIDTHS) {
     for (const row of ['backup', 'storage'] as const) {
       await page.getByTestId(`settings-${row}`).click();
       await noOverflow(page, `Settings, ${row}`);
-      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await backButton(page).click();
     }
     await openDevices(page);
     await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
@@ -131,7 +131,7 @@ test('keeps a draft, a revealed secret, the selection and the search across both
     await expect(secret).toHaveText(SECRET);
   }
   // Mobile shows the detail alone; the list behind it kept the search.
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await backButton(page).click();
   await expect(page.getByTestId('search')).toHaveValue('Harbor');
   await expect(page.getByRole('button', { name: TITLE, exact: true })).toBeVisible();
 
@@ -244,7 +244,7 @@ test('asks before leaving an editor with changes, by Cancel, Back or the browser
   const confirm = page.getByTestId('discard-confirm');
   for (const leave of [
     () => page.getByRole('button', { name: 'Cancel', exact: true }).click(),
-    () => page.getByRole('button', { name: 'Back', exact: true }).click(),
+    () => backButton(page).click(),
     () => page.goBack(),
   ]) {
     await leave();
@@ -353,7 +353,7 @@ test.describe('on a coarse pointer', () => {
       await resize(page, width);
       if (layout === 'mobile') {
         expect(await smallTargets(page), `${layout}: an item`).toEqual([]);
-        await page.getByRole('button', { name: 'Back', exact: true }).click();
+        await backButton(page).click();
       } else if (layout === 'tablet') {
         await page.getByRole('button', { name: 'Menu', exact: true }).click();
         await expect(folders(page)).toBeVisible();
@@ -373,7 +373,7 @@ test.describe('on a coarse pointer', () => {
       for (const row of ['backup', 'storage'] as const) {
         await page.getByTestId(`settings-${row}`).click();
         expect(await smallTargets(page), `${layout}: Settings, ${row}`).toEqual([]);
-        await page.getByRole('button', { name: 'Back', exact: true }).click();
+        await backButton(page).click();
       }
       await openDevices(page);
       expect(await smallTargets(page), `${layout}: Devices`).toEqual([]);

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { type CDPSession, type Page, expect, test } from '@playwright/test';
 
-import { createVault, openNotices, openSettingsPage } from './create';
+import { backButton, createVault, openNotices, openSettingsPage } from './create';
 
 // Calibrating Argon2id targets about 1 s per derivation (D9), on every browser.
 test.setTimeout(120_000);
@@ -197,7 +197,7 @@ test('with no way to ask the manager, removing, replacing or erasing says to del
 
   // Replaced with its own backup while a passkey is set up.
   await setUpAgain(page);
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await backButton(page).click();
   await page.getByTestId('settings-backup').click();
   await page.getByTestId('backup-password').fill(PASSWORD);
   const [download] = await Promise.all([
@@ -233,7 +233,7 @@ test('with no way to ask the manager, removing, replacing or erasing says to del
   // Erased while a passkey is set up.
   await openSettingsPage(page, 'passkey');
   await setUpAgain(page);
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await backButton(page).click();
   await page.getByTestId('settings-erase').click();
   await page
     .getByRole('button', { name: 'Erase this vault from this device…', exact: true })

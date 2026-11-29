@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { createVault } from './create';
+import { backButton, createVault } from './create';
 
 // Feedback (D250): the toast region, the confirmation as a bottom sheet on a phone, the empty
 // vault's first steps, and the error boundary that locks the vault before its failure screen.
@@ -51,8 +51,8 @@ test('the empty vault shows its first steps, each opening where it is done (D250
 
   await steps.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Import', exact: true, level: 1 })).toBeFocused();
-  await button(page, 'Back').click();
-  await button(page, 'Back').click();
+  await backButton(page).click();
+  await backButton(page).click();
 
   await steps.getByRole('button', { name: 'Add an item', exact: true }).click();
   await button(page, 'Login').click();

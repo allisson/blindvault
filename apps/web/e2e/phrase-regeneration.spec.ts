@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { type Page, expect, test } from '@playwright/test';
 
-import { answerConfirmation, createVault, openSettingsPage, toList } from './create';
+import { answerConfirmation, backButton, createVault, openSettingsPage, toList } from './create';
 
 // Calibrating Argon2id targets about 1 s per derivation (D9); exports and the regeneration derive
 // again.
@@ -70,10 +70,10 @@ test('regenerates the Recovery Phrase, keeping the vault, and asks for a new bac
   await openSettingsPage(page, 'recovery');
   const oldId = await currentId(page);
   expect(oldId).toMatch(/^[0-9a-f]{8}$/);
-  await button(page, 'Back').click();
+  await backButton(page).click();
   await page.getByTestId('settings-backup').click();
   await exportBackup(page);
-  await button(page, 'Back').click();
+  await backButton(page).click();
   await page.getByTestId('settings-recovery').click();
   await expect(page.getByTestId('recovery-no-backup')).toHaveCount(0);
   await expect(
@@ -131,7 +131,7 @@ test('regenerates the Recovery Phrase, keeping the vault, and asks for a new bac
   await expect(page.getByTestId('backup-password')).toBeFocused();
   await exportBackup(page);
   await expect(page.getByText(`It opens with the Recovery Phrase ${newId}`)).toBeVisible();
-  await button(page, 'Back').click();
+  await backButton(page).click();
   await page.getByTestId('settings-recovery').click();
   await expect(page.getByTestId('recovery-no-backup')).toHaveCount(0);
 
@@ -158,7 +158,7 @@ test('pauses the inactivity lock while the new phrase is shown, and resumes it o
   await page.getByTestId('autoLockMinutes').fill('1');
   await button(page, 'Save').first().click();
   await expect(page.getByText('Saved.')).toBeVisible();
-  await button(page, 'Back').click();
+  await backButton(page).click();
   await page.getByTestId('settings-recovery').click();
   const words = await newPhrase(page);
   await page.clock.install();

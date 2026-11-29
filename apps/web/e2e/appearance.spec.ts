@@ -11,7 +11,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/');
     await createVault(page, 'quartz-lantern-velvet-harbor-9214');
     await openSettingsPage(page, 'appearance');
-    const swatches = page.locator('fieldset span[data-accent]');
+    const swatches = page.getByTestId('accent-swatch');
     await expect(swatches).toHaveCount(6);
     const colors = await swatches.evaluateAll((spans) =>
       spans.map((s) => getComputedStyle(s).backgroundColor),

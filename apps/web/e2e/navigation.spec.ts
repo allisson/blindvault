@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { createVault } from './create';
+import { backButton, createVault } from './create';
 
 // Icons and navigation (D245, D316): the phone's bottom navigation, New item and Lock in its
 // header; the type filter and the counts on every layout.
@@ -37,7 +37,7 @@ test('the phone has New item and Lock in its header, and four tabs below (D245, 
   await expect(button(page, 'New item')).toHaveAttribute('aria-keyshortcuts', 'N');
 
   await newNote(page, 'Garden plan');
-  await button(page, 'Back').click();
+  await backButton(page).click();
 
   await button(page, 'Trash').click();
   await expect(page.getByRole('heading', { name: 'Trash', level: 2 })).toBeVisible();
@@ -119,7 +119,7 @@ test('Settings is an index of pages in groups; a page opens over it and Back ret
   await button(page, 'Settings').click();
 
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
-  for (const group of ['Preferences', 'Security', 'Data', 'Danger zone']) {
+  for (const group of ['Preferences', 'Security', 'Data', 'Risk zone']) {
     await expect(page.getByRole('heading', { name: group, level: 2 })).toBeVisible();
   }
   // Devices is a main destination of its own, not a group of Settings (D316).
@@ -152,7 +152,7 @@ test('Settings is an index of pages in groups; a page opens over it and Back ret
   await expect(page.getByTestId('autoLockMinutes')).toBeVisible();
   await expect(page.getByTestId('settings-locking')).toHaveCount(0);
 
-  await button(page, 'Back').click();
+  await backButton(page).click();
   await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByTestId('settings-locking')).toBeVisible();
 

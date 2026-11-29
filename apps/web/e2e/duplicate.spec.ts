@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { createVault } from './create';
+import { backButton, createVault } from './create';
 
 // Calibrating Argon2id targets about 1 s per derivation (D9), on every browser.
 test.setTimeout(120_000);
@@ -69,7 +69,7 @@ for (const [layout, width] of WIDTHS) {
     await button(page, 'Back to the item').click();
 
     // The original in the trash: only restore, no Duplicate (D140).
-    if (layout === 'mobile') await button(page, 'Back').click();
+    if (layout === 'mobile') await backButton(page).click();
     await button(page, 'Harbor').click();
     await button(page, 'More actions').click();
     await page

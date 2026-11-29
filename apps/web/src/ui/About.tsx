@@ -5,6 +5,7 @@ import { useMessages } from '../i18n/context';
 import type { Messages } from '../i18n/messages';
 import { platform } from '../platform';
 import type { Platform } from '../platform/platform';
+import { Icon } from './icons';
 
 export const RELEASES_URL = 'https://github.com/allisson/blindvault/releases';
 
@@ -44,28 +45,32 @@ export function AboutBuild() {
   const hash = useRead(manifestHash);
   const certificate = useRead(platform.signingCertificate);
   return (
-    <div data-testid="about" className="@container flex flex-col gap-3 text-sm">
-      {/* Two columns when there is room for them (D315). */}
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 @md:grid-cols-[10rem_1fr] @md:gap-y-2">
-        <dt className="text-muted not-first:mt-2 @md:not-first:mt-0">{m.about.version}</dt>
-        <dd data-testid="about-version" className="font-mono">
-          {__APP_VERSION__}
-        </dd>
-        <dt className="text-muted not-first:mt-2 @md:not-first:mt-0">{m.about.hash}</dt>
-        <dd>
-          {hash === null ? (
-            m.start.starting
-          ) : hash === undefined ? (
-            m.about.unavailable
-          ) : (
-            <code data-testid="about-hash" className="text-xs break-all select-all">
-              {hash}
-            </code>
-          )}
-        </dd>
+    <div data-testid="about" className="flex flex-col gap-4 text-sm">
+      {/* The version beside its name, each hash under its own (D317). */}
+      <dl className="divide-y divide-line rounded-card border border-line bg-raised px-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+          <dt className="text-muted">{m.about.version}</dt>
+          <dd data-testid="about-version" className="font-mono text-base">
+            {__APP_VERSION__}
+          </dd>
+        </div>
+        <div className="flex flex-col gap-1 py-3">
+          <dt className="text-muted">{m.about.hash}</dt>
+          <dd>
+            {hash === null ? (
+              m.start.starting
+            ) : hash === undefined ? (
+              m.about.unavailable
+            ) : (
+              <code data-testid="about-hash" className="text-xs break-all select-all">
+                {hash}
+              </code>
+            )}
+          </dd>
+        </div>
         {platform.signingCertificate && (
-          <>
-            <dt className="text-muted not-first:mt-2 @md:not-first:mt-0">{m.about.certificate}</dt>
+          <div className="flex flex-col gap-1 py-3">
+            <dt className="text-muted">{m.about.certificate}</dt>
             <dd>
               {certificate === null ? (
                 m.start.starting
@@ -77,20 +82,23 @@ export function AboutBuild() {
                 </code>
               )}
             </dd>
-          </>
+          </div>
         )}
       </dl>
-      <p>{m.about.informational}</p>
-      <p>
-        {aboutVerify(m, platform.kind)}{' '}
-        <code className="whitespace-nowrap">shasum -a 256 -c asset-manifest.txt</code>
-      </p>
+      <div className="flex flex-col gap-2 rounded-card bg-subtle p-4">
+        <p>{m.about.informational}</p>
+        <p>
+          {aboutVerify(m, platform.kind)}{' '}
+          <code className="whitespace-nowrap">shasum -a 256 -c asset-manifest.txt</code>
+        </p>
+      </div>
       <a
         href={RELEASES_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className="self-start underline"
+        className="flex items-center gap-2 self-start font-medium text-accent-text underline"
       >
+        <Icon name="globe" />
         {m.about.releases}
       </a>
     </div>

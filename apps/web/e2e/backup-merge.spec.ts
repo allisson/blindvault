@@ -6,6 +6,7 @@ import { FUTURE_CLOCK_BOUND_MS } from '@blindvault/vault';
 
 import {
   askRetire,
+  backButton,
   checkSameNetwork,
   confirmRetire,
   createVault,
@@ -248,7 +249,7 @@ test('a merge of a backup opened by its export password recommends Check Recover
   await expect(a.getByTestId('after-restore')).toHaveCount(0);
 
   // Its own backup merges with nothing to change; the export password opened it.
-  await button(a, 'Back').click();
+  await backButton(a).click();
   await a.getByTestId('settings-merge').click();
   await a.getByTestId('merge-start').click();
   await a.getByTestId('restore-file').setInputFiles({

@@ -70,7 +70,7 @@ import { RefoundVault } from './RefoundVault';
 import { OpenBackup, RegeneratePhrase, focusBackup, useOpenBackup } from './RegeneratePhrase';
 import { Icon, type IconName } from './icons';
 import { keystoreError } from './keystore';
-import { DeviceStorage } from './StorageState';
+import { DeviceStorage, bytes } from './StorageState';
 
 /** The index's groups, in order; the last has no title (D252). */
 const GROUPS: readonly (readonly [
@@ -96,13 +96,24 @@ const PAGE_ICON: Readonly<Record<SettingsPage, IconName>> = {
   merge: 'git-merge',
   import: 'download',
   storage: 'hard-drive',
-  refound: 'refresh-cw',
+  refound: 'history',
   erase: 'trash-2',
   about: 'info',
 };
 
 /** A page's content, grouped in a card (D315). */
 const CARD = 'flex flex-col gap-4 rounded-card border border-line bg-raised p-4';
+
+/** The pages that lay out their own cards, under the page's heading (D317). */
+const BARE: ReadonlySet<SettingsPage> = new Set([
+  'appearance',
+  'language',
+  'locking',
+  'passkey',
+  'recovery',
+  'storage',
+  'about',
+]);
 
 const LANGUAGE_NAME: Readonly<Record<Language, string>> = {
   en: 'English',
@@ -120,10 +131,6 @@ function shown(page: SettingsPage): boolean {
 }
 
 /**
- * Settings (D252): an index of pages in groups, each row with its current value where one helps;
- * a row opens its page over the index, and back returns to it.
- */
-/**
  * Whether to warn that the app hidden by the browser's save dialog locks the vault mid-export: with
  * the immediate hidden-app lock, not in the Android app, whose picker does not lock it (D294, D298).
  */
@@ -131,13 +138,16 @@ export function warnsHiddenExport(kind: Platform['kind'], hiddenLockSeconds: num
   return hiddenLockSeconds === 0 && kind !== 'android';
 }
 
+/**
+ * Settings (D252, D317): an index of pages in groups, each row with its current value where one
+ * helps; a row opens its page in place of the index, and back returns to it.
+ */
 export function Settings({
   controller,
   session,
   nav,
   page,
   focus,
-  framed = false,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
@@ -148,163 +158,123 @@ export function Settings({
    * the cursor goes on `page`.
    */
   readonly focus?: SettingsFocus | undefined;
-  /**
-   * Tablet and desktop: inside the vault frame, beside the sidebar, the index on the left and the
-   * open page on the right (D254, D316). A phone drills down from the index.
-   */
-  readonly framed?: boolean;
 }) {
-  const m = useLanguage().messages;
   const openBackup = useCallback(() => {
     nav.openSettings('backup');
   }, [nav]);
-  const view = page ? (
-    <SettingsPageView
-      key={page}
-      controller={controller}
-      session={session}
-      nav={nav}
-      page={page}
-      focus={focus}
-    />
-  ) : null;
-  if (!framed) {
-    return (
-      <OpenBackup.Provider value={openBackup}>
-        {view ?? (
-          <SettingsIndex session={session} nav={nav} keystore={controller.keystoreSupported} />
-        )}
-      </OpenBackup.Provider>
-    );
-  }
   return (
     <OpenBackup.Provider value={openBackup}>
-      <div className="grid min-h-0 flex-1 grid-cols-[16rem_1fr] grid-rows-[minmax(0,1fr)]">
-        <div className="flex flex-col gap-4 overflow-y-auto border-r border-line p-2">
-          <SettingsIndex
-            session={session}
-            nav={nav}
-            framed
-            current={page}
-            keystore={controller.keystoreSupported}
-          />
-        </div>
-        <div className="flex min-w-0 justify-center overflow-y-auto">
-          {view ?? <p className="p-4 text-sm text-muted">{m.settings.choose}</p>}
-        </div>
-      </div>
+      {page ? (
+        <SettingsPageView
+          key={page}
+          controller={controller}
+          session={session}
+          nav={nav}
+          page={page}
+          focus={focus}
+        />
+      ) : (
+        <SettingsIndex controller={controller} session={session} nav={nav} />
+      )}
     </OpenBackup.Provider>
   );
 }
 
 function SettingsIndex({
+  controller,
   session,
   nav,
-  framed = false,
-  current,
-  keystore = false,
 }: {
+  readonly controller: VaultController;
   readonly session: VaultSession;
   readonly nav: Navigation;
-  /** The Android app: the unlock passkey's row is biometric unlock's (android.md §5). */
-  readonly keystore?: boolean;
-  /** In the vault frame, beside the open page: its row is marked, and a row swaps the page. */
-  readonly framed?: boolean;
-  readonly current?: SettingsPage | undefined;
 }) {
   const { messages: m, language } = useLanguage();
   const s = m.settings;
+  // The Android app: the unlock passkey's row is biometric unlock's (android.md §5).
+  const keystore = controller.keystoreSupported;
+  const storage = useSyncExternalStore(controller.storage.subscribe, controller.storage.getState);
+  const usage = storage?.usage ?? null;
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
   const last = session.lastBackupAt;
+  const appearance = currentAppearance();
   const hint: Partial<Record<SettingsPage, string | undefined>> = {
-    appearance: s.themes[currentAppearance().theme],
+    appearance: `${s.themes[appearance.theme]}, ${s.accents[appearance.accent]}`,
     language: LANGUAGE_NAME[language],
     locking: format(s.hintMinutes, { n: String(session.preferences.autoLockMinutes) }),
     passkey: (keystore ? session.keystoreSetUp : session.passkeyCredentialId !== undefined)
       ? s.hintOn
       : s.hintOff,
-    backup:
-      last === undefined
-        ? s.hintNever
-        : new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(last),
+    recovery: session.recovery
+      ? format(s.hintCreated, { date: date.format(session.recovery.phraseCreatedAt) })
+      : undefined,
+    backup: last === undefined ? s.hintNever : date.format(last),
+    storage: usage === null ? undefined : bytes(language, usage),
+    about: __APP_VERSION__,
   };
-  const Title = framed ? 'h2' : 'h1';
   return (
-    <div className={`flex w-full max-w-md flex-col p-4 ${framed ? 'gap-4 px-2' : 'gap-6'}`}>
-      <Title
-        className={framed ? 'px-2 text-label font-semibold text-muted uppercase' : 'text-title'}
-      >
-        {s.title}
-      </Title>
-      {GROUPS.map(([group, pages]) => (
-        <SettingsGroup
-          key={group ?? 'other'}
-          title={group ? s.groups[group] : undefined}
-          framed={framed}
-        >
-          {pages.filter(shown).map((page) => (
-            <li key={page}>
-              <button
-                type="button"
-                aria-current={page === current ? 'page' : undefined}
-                className={`${TARGET} flex w-full items-center gap-3 text-start hover:bg-subtle aria-[current]:font-medium ${framed ? 'rounded-control px-2' : 'px-4 py-2'} ${group === 'danger' ? 'text-danger aria-[current]:bg-danger-soft aria-[current]:text-danger-text' : 'aria-[current]:bg-accent-soft'}`}
-                onClick={() => {
-                  // Beside a page, a row swaps it, so back still leads to the index (D252, D254).
-                  if (current) nav.replace({ name: 'settings', page });
-                  else nav.open({ name: 'settings', page });
-                }}
-                data-testid={`settings-${page}`}
-              >
-                <Icon name={PAGE_ICON[page]} />
-                <span className="min-w-0 flex-1">{pageTitle(m, page, keystore)}</span>
-                {hint[page] ? (
-                  <span
-                    className={`min-w-0 truncate text-sm ${page === 'backup' && last === undefined ? 'text-danger' : 'text-muted'}`}
-                  >
-                    {hint[page]}
-                  </span>
-                ) : null}
-                {framed ? null : <Icon name="chevron-right" className="text-muted" />}
-              </button>
-            </li>
-          ))}
-        </SettingsGroup>
-      ))}
+    <div className="@container flex w-full max-w-5xl flex-col gap-6 p-4">
+      <h1 className="text-title">{s.title}</h1>
+      {/* Two columns where there is room, read in rows (D317). */}
+      <div className="grid items-start gap-6 @3xl:grid-cols-2">
+        {GROUPS.map(([group, pages]) => (
+          <SettingsGroup key={group ?? 'other'} title={group ? s.groups[group] : undefined}>
+            {pages.filter(shown).map((page) => (
+              <li key={page}>
+                <button
+                  type="button"
+                  className={`${TARGET} flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-subtle ${group === 'danger' ? 'text-danger' : ''}`}
+                  onClick={() => {
+                    nav.open({ name: 'settings', page });
+                  }}
+                  data-testid={`settings-${page}`}
+                >
+                  <Icon name={PAGE_ICON[page]} />
+                  <span className="min-w-0 flex-1 font-medium">{pageTitle(m, page, keystore)}</span>
+                  {hint[page] ? (
+                    <span
+                      className={`min-w-0 truncate text-sm ${page === 'backup' && last === undefined ? 'text-danger' : 'text-muted'}`}
+                    >
+                      {hint[page]}
+                    </span>
+                  ) : null}
+                  <Icon name="chevron-right" className="text-muted" />
+                </button>
+              </li>
+            ))}
+          </SettingsGroup>
+        ))}
+      </div>
     </div>
   );
 }
 
 function SettingsGroup({
   title,
-  framed,
   children,
 }: {
   readonly title: string | undefined;
-  readonly framed: boolean;
   readonly children: ReactNode;
 }) {
   const id = useId();
-  const Heading = framed ? 'h3' : 'h2';
   return (
     <section {...(title ? { 'aria-labelledby': id } : {})} className="flex flex-col gap-2">
       {title ? (
-        <Heading id={id} className="px-2 text-label font-semibold text-muted uppercase">
+        <h2 id={id} className="px-2 text-label font-semibold text-muted uppercase">
           {title}
-        </Heading>
+        </h2>
       ) : null}
-      <ul
-        className={
-          framed
-            ? 'flex flex-col'
-            : 'divide-y divide-line overflow-hidden rounded-card border border-line bg-raised'
-        }
-      >
+      <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-raised">
         {children}
       </ul>
     </section>
   );
 }
 
-/** One page of Settings, under its heading. Opened without a focus, the heading takes the cursor. */
+/**
+ * One page of Settings, under its heading and a line on what it does (D317). Opened without a
+ * focus, the heading takes the cursor.
+ */
 function SettingsPageView({
   controller,
   session,
@@ -329,7 +299,7 @@ function SettingsPageView({
   const content: Record<SettingsPage, () => ReactNode> = {
     appearance: () => <AppearanceSettings />,
     language: () => (
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className="flex max-w-md flex-col gap-1 text-sm font-medium">
         <span id={languageLabel}>{m.settings.language}</span>
         <select
           className={INPUT}
@@ -366,13 +336,20 @@ function SettingsPageView({
     erase: () => <EraseSettings controller={controller} session={session} />,
     about: () => <AboutBuild />,
   };
+  const intro: Partial<Record<SettingsPage, string>> = {
+    locking: m.settings.lockingIntro,
+    password: m.settings.passwordIntro,
+    passkey: controller.keystoreSupported ? m.keystore.intro : m.settings.passkeyIntro,
+  };
   return (
-    <div className="flex w-full max-w-md flex-col gap-6 p-4" data-settings-page={page}>
-      <h1 tabIndex={-1} className="text-title">
-        {pageTitle(m, page, controller.keystoreSupported)}
-      </h1>
-      {/* The Recovery Phrase lays out its own cards. */}
-      {page === 'recovery' ? content[page]() : <div className={CARD}>{content[page]()}</div>}
+    <div className="flex w-full max-w-2xl flex-col gap-6 p-4" data-settings-page={page}>
+      <div className="flex flex-col gap-2">
+        <h1 tabIndex={-1} className="text-title">
+          {pageTitle(m, page, controller.keystoreSupported)}
+        </h1>
+        {intro[page] ? <p className="text-muted">{intro[page]}</p> : null}
+      </div>
+      {BARE.has(page) ? content[page]() : <div className={CARD}>{content[page]()}</div>}
     </div>
   );
 }
@@ -442,6 +419,41 @@ export function DevicesScreen({
   );
 }
 
+/** A choice of the Appearance page: a card holding a radio, marked while chosen (D317). */
+const CHOICE =
+  'flex cursor-pointer flex-col gap-2 rounded-card border border-line bg-raised p-3 text-sm font-medium has-checked:border-accent has-checked:ring-1 has-checked:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus';
+
+/** A theme's look in small: its ground, a raised card and a line of the accent (D317). */
+function ThemePreview({
+  theme,
+  accent,
+}: {
+  readonly theme: Appearance['theme'];
+  readonly accent: Appearance['accent'];
+}) {
+  const halves = theme === 'system' ? (['light', 'dark'] as const) : [theme];
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-16 overflow-hidden rounded-control border border-line"
+    >
+      {halves.map((half) => (
+        <span
+          key={half}
+          data-theme={half}
+          data-accent={accent}
+          className="flex flex-1 bg-surface p-2"
+        >
+          <span className="flex flex-1 flex-col gap-2 rounded-control bg-raised p-2">
+            <span className="h-1.5 w-3/4 rounded-full bg-muted" />
+            <span className="h-1.5 w-1/3 rounded-full bg-accent" />
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** Theme and accent (D231): applied at once and kept for the installation, never synchronized. */
 function AppearanceSettings() {
   const m = useLanguage().messages;
@@ -451,46 +463,54 @@ function AppearanceSettings() {
     setState(next);
   };
   return (
-    <section className="flex flex-col gap-4" data-section="appearance">
-      <fieldset className="flex flex-col">
-        <legend className="text-sm font-medium">{m.settings.theme}</legend>
-        {THEMES.map((theme) => (
-          <label key={theme} className={`${TARGET} flex items-center gap-2`}>
-            <input
-              type="radio"
-              aria-label={m.settings.themes[theme]}
-              name="appearance-theme"
-              checked={appearance.theme === theme}
-              onChange={() => {
-                choose({ ...appearance, theme });
-              }}
-            />
-            {m.settings.themes[theme]}
-          </label>
-        ))}
+    <section className="flex flex-col gap-6" data-section="appearance">
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-3 font-semibold">{m.settings.theme}</legend>
+        <div className="grid gap-3 sm:grid-cols-3">
+          {THEMES.map((theme) => (
+            <label key={theme} className={CHOICE}>
+              <input
+                type="radio"
+                className="sr-only"
+                aria-label={m.settings.themes[theme]}
+                name="appearance-theme"
+                checked={appearance.theme === theme}
+                onChange={() => {
+                  choose({ ...appearance, theme });
+                }}
+              />
+              <ThemePreview theme={theme} accent={appearance.accent} />
+              {m.settings.themes[theme]}
+            </label>
+          ))}
+        </div>
       </fieldset>
-      <fieldset className="flex flex-col">
-        <legend className="text-sm font-medium">{m.settings.accent}</legend>
-        {ACCENTS.map((accent) => (
-          <label key={accent} className={`${TARGET} flex items-center gap-2`}>
-            <input
-              type="radio"
-              aria-label={m.settings.accents[accent]}
-              name="appearance-accent"
-              checked={appearance.accent === accent}
-              onChange={() => {
-                choose({ ...appearance, accent });
-              }}
-            />
-            {/* Scoped by `data-accent`, the swatch shows its own accent in the current theme. */}
-            <span
-              aria-hidden="true"
-              data-accent={accent}
-              className="size-4 rounded-full bg-accent"
-            />
-            {m.settings.accents[accent]}
-          </label>
-        ))}
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-3 font-semibold">{m.settings.accent}</legend>
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+          {ACCENTS.map((accent) => (
+            <label key={accent} className={`${CHOICE} items-center text-center`}>
+              <input
+                type="radio"
+                className="sr-only"
+                aria-label={m.settings.accents[accent]}
+                name="appearance-accent"
+                checked={appearance.accent === accent}
+                onChange={() => {
+                  choose({ ...appearance, accent });
+                }}
+              />
+              {/* Scoped by `data-accent`, the swatch shows its own accent in the current theme. */}
+              <span
+                aria-hidden="true"
+                data-accent={accent}
+                data-testid="accent-swatch"
+                className="size-8 rounded-full bg-accent"
+              />
+              {m.settings.accents[accent]}
+            </label>
+          ))}
+        </div>
       </fieldset>
     </section>
   );
@@ -570,7 +590,13 @@ function LockSettings({
     clipboardClearSeconds: String(preferences.clipboardClearSeconds),
   }));
   const [state, setState] = useState<'idle' | 'saved' | 'invalid'>('idle');
-  const field = (key: keyof typeof values, label: string, min: number, max: number) => (
+  const field = (
+    key: keyof typeof values,
+    label: string,
+    unit: string,
+    min: number,
+    max: number,
+  ) => (
     <Field
       label={label}
       type="number"
@@ -583,9 +609,18 @@ function LockSettings({
         setValues({ ...values, [key]: e.target.value });
         setState('idle');
       }}
+      after={
+        <>
+          <span className="flex-1">{unit}</span>
+          <span className="text-sm">
+            {format(m.settings.range, { min: String(min), max: String(max) })}
+          </span>
+        </>
+      }
       data-testid={key}
     />
   );
+  const rule = 'border-t border-line pt-4';
   return (
     <form
       noValidate
@@ -609,12 +644,18 @@ function LockSettings({
           );
       }}
     >
-      {field('autoLockMinutes', m.settings.autoLock, 1, 60)}
-      {field('hiddenLockSeconds', m.settings.hiddenLock, 0, 900)}
-      {values.hiddenLockSeconds === '0' ? (
-        <p className="text-sm text-muted">{m.settings.hiddenImmediate}</p>
-      ) : null}
-      {field('clipboardClearSeconds', m.settings.clipboard, 10, 120)}
+      <div className={CARD}>
+        {field('autoLockMinutes', m.settings.autoLock, m.settings.minutes, 1, 60)}
+        <div className={`flex flex-col gap-2 ${rule}`}>
+          {field('hiddenLockSeconds', m.settings.hiddenLock, m.settings.seconds, 0, 900)}
+          {values.hiddenLockSeconds === '0' ? (
+            <p className="text-sm text-muted">{m.settings.hiddenImmediate}</p>
+          ) : null}
+        </div>
+        <div className={rule}>
+          {field('clipboardClearSeconds', m.settings.clipboard, m.settings.seconds, 10, 120)}
+        </div>
+      </div>
       <Button type="submit" className="self-start">
         {m.settings.save}
       </Button>
@@ -752,7 +793,7 @@ function PasskeySettings({
         <p role="status">{m.settings.passkeyRemovedByHand}</p>
       ) : null}
       {on ? (
-        <>
+        <div className={CARD}>
           <p className="text-sm">{m.settings.passkeyOn}</p>
           <Button
             variant="quiet"
@@ -767,11 +808,16 @@ function PasskeySettings({
           >
             {m.settings.passkeyRemove}
           </Button>
-        </>
+        </div>
+      ) : null}
+      {!on && supported ? (
+        <Notice tone="warning" icon="triangle-alert">
+          {m.settings.passkeyLostDevice}
+        </Notice>
       ) : null}
       {!on && supported ? (
         <form
-          className="flex flex-col gap-4"
+          className={CARD}
           onSubmit={(e) => {
             e.preventDefault();
             setState({ kind: 'working' });
@@ -786,8 +832,6 @@ function PasskeySettings({
             });
           }}
         >
-          <p className="text-sm">{m.settings.passkeyIntro}</p>
-          <Notice>{m.settings.passkeyLostDevice}</Notice>
           <Field
             label={m.settings.passkeyPassword}
             type="password"
@@ -802,9 +846,10 @@ function PasskeySettings({
           />
           <Button
             type="submit"
-            className="self-start"
+            className="flex items-center self-start"
             disabled={password === '' || state.kind === 'working'}
           >
+            <Icon name="fingerprint" className="me-2" />
             {state.kind === 'working' ? m.settings.passkeySettingUp : m.settings.passkeySetUp}
           </Button>
         </form>
@@ -861,7 +906,7 @@ function KeystoreSettings({
       {state.kind === 'done' ? <p role="status">{k.done}</p> : null}
       {state.kind === 'removed' ? <p role="status">{k.removed}</p> : null}
       {on ? (
-        <>
+        <div className={CARD}>
           <p className="text-sm">{k.on}</p>
           {status.strongBox === undefined ? null : (
             <p className="text-sm text-muted" data-testid="keystore-holder">
@@ -881,12 +926,17 @@ function KeystoreSettings({
           >
             {k.remove}
           </Button>
-        </>
+        </div>
       ) : null}
       {!on && !status.available ? <p className="text-sm text-muted">{k.noBiometric}</p> : null}
       {!on && status.available ? (
+        <Notice tone="warning" icon="triangle-alert">
+          {k.lostDevice}
+        </Notice>
+      ) : null}
+      {!on && status.available ? (
         <form
-          className="flex flex-col gap-4"
+          className={CARD}
           onSubmit={(e) => {
             e.preventDefault();
             setState({ kind: 'working' });
@@ -896,8 +946,6 @@ function KeystoreSettings({
             });
           }}
         >
-          <p className="text-sm">{k.intro}</p>
-          <Notice>{k.lostDevice}</Notice>
           <Field
             label={k.password}
             type="password"
@@ -912,9 +960,10 @@ function KeystoreSettings({
           />
           <Button
             type="submit"
-            className="self-start"
+            className="flex items-center self-start"
             disabled={password === '' || state.kind === 'working'}
           >
+            <Icon name="fingerprint" className="me-2" />
             {state.kind === 'working' ? k.settingUp : k.setUp}
           </Button>
         </form>
@@ -1037,6 +1086,17 @@ function RecoveryPhraseSettings({
   const last = session.lastBackupAt;
   return (
     <section className="flex flex-col gap-4" data-section="recovery">
+      {/* The page's line: when the current phrase was created (D317). */}
+      {envelope === 'held' && recovery ? (
+        <p className="-mt-4 text-muted" data-testid="recovery-current">
+          {format(m.settings.recoveryCreated, {
+            date: new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(
+              recovery.phraseCreatedAt,
+            ),
+            id: phraseLabel(recovery.phraseId),
+          })}
+        </p>
+      ) : null}
       <div className={`${CARD} empty:hidden`}>
         {envelope === 'none' ? <Notice>{m.settings.recoveryNone}</Notice> : null}
         {envelope === 'corrupt' ? <Notice>{m.settings.recoveryCorrupt}</Notice> : null}
@@ -1049,14 +1109,7 @@ function RecoveryPhraseSettings({
               setInput('');
             }}
           >
-            <p className="text-sm" data-testid="recovery-current">
-              {format(m.settings.recoveryCreated, {
-                date: new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(
-                  recovery.phraseCreatedAt,
-                ),
-                id: phraseLabel(recovery.phraseId),
-              })}
-            </p>
+            <h2 className="font-semibold">{m.settings.recoveryCheckTitle}</h2>
             {last !== undefined && last < recovery.phraseCreatedAt ? (
               <Notice>
                 <span data-testid="recovery-no-backup">{m.settings.recoveryNoBackup}</span>

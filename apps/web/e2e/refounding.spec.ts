@@ -1,6 +1,13 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { answerConfirmation, createVault, openNotices, openSettingsPage, toList } from './create';
+import {
+  answerConfirmation,
+  backButton,
+  createVault,
+  openNotices,
+  openSettingsPage,
+  toList,
+} from './create';
 
 // Creation, the proof of the user and the new password each derive Argon2id at about 1 s (D9).
 test.setTimeout(240_000);
@@ -37,7 +44,7 @@ test('re-founds the vault: warnings, proof, new phrase and password, and only th
   await button(page, 'Move to trash').click();
   await openSettingsPage(page, 'recovery');
   const before = (await page.getByTestId('recovery-current').textContent()) ?? '';
-  await button(page, 'Back').click();
+  await backButton(page).click();
   await page.getByTestId('settings-refound').click();
 
   // The warnings, and the confirmation they need (D46, D72).
@@ -124,7 +131,7 @@ test('re-founds the vault: warnings, proof, new phrase and password, and only th
   await expect(page.getByTestId('devices').getByTestId('device-this')).toHaveCount(1);
   await openSettingsPage(page, 'recovery');
   await expect(page.getByTestId('recovery-current')).not.toHaveText(before);
-  await button(page, 'Back').click();
+  await backButton(page).click();
   await page.getByTestId('settings-backup').click();
   await expect(page.getByTestId('last-backup')).toHaveText(
     'No backup has been made on this device yet.',

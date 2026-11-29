@@ -86,12 +86,8 @@ test('shows the storage state in Settings and no warning while storage is kept w
   await expect(section.getByTestId('storage-persistence')).toHaveText(
     'The browser keeps this vault’s storage, even when space runs low.',
   );
-  await expect(section.getByTestId('storage-usage')).toHaveText(
-    'Storage used by BlindVault on this device: 50 kB of 1 MB available (5%).',
-  );
-  await expect(section.getByTestId('device-last-backup')).toHaveText(
-    'No backup has been made on this device yet.',
-  );
+  await expect(section.getByTestId('storage-usage')).toHaveText('50 kB of 1 MB available (5%)');
+  await expect(section.getByTestId('device-last-backup')).toHaveText('Never');
   await expect(
     section.getByRole('button', { name: 'Ask the browser to keep the storage' }),
   ).toHaveCount(0);

@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { createVault } from './create';
+import { backButton, createVault } from './create';
 import { lock } from './lock';
 import { storedPlaintext } from './stored';
 
@@ -43,7 +43,7 @@ async function showList(page: Page, layout: Layout, name: 'All items' | 'Trash')
     layout === 'mobile' &&
     (await page.getByRole('button', { name: 'Back', exact: true }).isVisible())
   ) {
-    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await backButton(page).click();
   }
   if (layout === 'tablet' && !(await page.getByRole('button', { name, exact: true }).isVisible())) {
     await page.getByRole('button', { name: 'Menu', exact: true }).click();

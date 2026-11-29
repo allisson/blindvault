@@ -109,8 +109,10 @@
   }
 }
 
-/* Neutrals, statuses and the default accent (blue), light. */
-:root {
+/* Neutrals, statuses and the default accent (blue), light; also under `data-theme='light'`, for
+   Appearance's light preview inside the dark theme (D317). */
+:root,
+[data-theme='light'] {
   color-scheme: light;
   --bv-surface: #eef1f4;
   --bv-raised: #ffffff;
