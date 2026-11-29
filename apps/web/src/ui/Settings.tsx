@@ -688,9 +688,13 @@ function focusPage(): void {
   target?.focus();
 }
 
-/** The pairing or re-admission "Vault ready" opened: its first control, or Devices if blocked. */
+/**
+ * The pairing or re-admission "Vault ready" opened: its first control, a card's radio for a card,
+ * or Devices if blocked.
+ */
 function focusField(testId: string): void {
-  const target = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  const found = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  const target = found?.querySelector<HTMLElement>('input') ?? found;
   if (!target) {
     focusPage();
     return;
