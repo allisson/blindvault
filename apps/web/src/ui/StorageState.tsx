@@ -15,6 +15,7 @@ import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
 import type { Platform } from '../platform/platform';
 import { Button, Notice } from './components';
+import { Icon } from './icons';
 
 const KB = 1000;
 
@@ -134,43 +135,29 @@ export function DeviceStorage({
   const usage = status?.usage ?? null;
   const quota = status?.quota ?? null;
   const texts = storageTexts(m, platform.kind);
+  const known = usage !== null && quota !== null && quota > 0;
   return (
     <section className="flex flex-col gap-4" data-testid="device-storage">
-      <p className="text-sm" data-testid="storage-persistence">
+      {/* The page's line: whether the browser keeps this vault's storage (D317). */}
+      <p className="-mt-4 text-muted" data-testid="storage-persistence">
         {texts.persistence(persisted)}
       </p>
-      {persisted === false && texts.canAsk ? (
-        <Button
-          variant="quiet"
-          className="self-start"
-          disabled={asking}
-          onClick={() => {
-            setAsking(true);
-            setRefused(false);
-            // Called in the click itself: Firefox may prompt, and wants the user activation.
-            void controller.storage.keep().then((kept) => {
-              setAsking(false);
-              setRefused(!kept);
-            });
-          }}
-        >
-          {m.storage.ask}
-        </Button>
-      ) : null}
-      {refused && persisted === false ? <Notice>{m.storage.refused}</Notice> : null}
-      <div className="flex flex-col gap-2">
-        <p className="text-sm" data-testid="storage-usage">
-          {usage !== null && quota !== null && quota > 0
-            ? format(m.storage.usage, {
-                used: bytes(language, usage),
-                quota: bytes(language, quota),
-                percent: percent(language, usage, quota),
-              })
-            : m.storage.usageUnknown}
+      <div className="flex flex-col gap-3 rounded-card border border-line bg-raised p-4">
+        <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <span className="font-semibold">{m.storage.usageTitle}</span>
+          <span className="text-sm text-muted" data-testid="storage-usage">
+            {known
+              ? format(m.storage.usageValue, {
+                  used: bytes(language, usage),
+                  quota: bytes(language, quota),
+                  percent: percent(language, usage, quota),
+                })
+              : m.storage.usageUnknown}
+          </span>
         </p>
         {/* The text above says it; the bar only shows it (D315). */}
-        {usage !== null && quota !== null && quota > 0 ? (
-          <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-line">
+        {known ? (
+          <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-subtle">
             <div
               data-testid="storage-bar"
               className={`h-full rounded-full ${warnings.includes('nearly-full') ? 'bg-warning' : 'bg-accent'}`}
@@ -178,19 +165,53 @@ export function DeviceStorage({
             />
           </div>
         ) : null}
+        {persisted === false && texts.canAsk ? (
+          <Button
+            variant="secondary"
+            className="self-start"
+            disabled={asking}
+            onClick={() => {
+              setAsking(true);
+              setRefused(false);
+              // Called in the click itself: Firefox may prompt, and wants the user activation.
+              void controller.storage.keep().then((kept) => {
+                setAsking(false);
+                setRefused(!kept);
+              });
+            }}
+          >
+            {m.storage.ask}
+          </Button>
+        ) : null}
+        {refused && persisted === false ? <Notice>{m.storage.refused}</Notice> : null}
       </div>
-      <p className="text-sm" data-testid="device-last-backup">
-        {last === undefined
-          ? m.settings.backupNever
-          : format(m.settings.backupLast, { date: when.format(last) })}
-      </p>
-      <p className="text-sm" data-testid="device-last-sync-any">
-        {lastSync === undefined
-          ? m.storage.syncNever
-          : lastSync.name === undefined
-            ? format(m.storage.syncLastUnnamed, { date: when.format(lastSync.at) })
-            : format(m.storage.syncLast, { date: when.format(lastSync.at), name: lastSync.name })}
-      </p>
+      <dl className="divide-y divide-line rounded-card border border-line bg-raised px-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+          <dt className="flex flex-1 items-center gap-3">
+            <Icon name="upload" className="text-muted" />
+            {m.storage.lastBackup}
+          </dt>
+          <dd className="text-sm text-muted" data-testid="device-last-backup">
+            {last === undefined ? m.settings.hintNever : when.format(last)}
+          </dd>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+          <dt className="flex flex-1 items-center gap-3">
+            <Icon name="refresh-cw" className="text-muted" />
+            {m.storage.lastSync}
+          </dt>
+          <dd className="text-sm text-muted" data-testid="device-last-sync-any">
+            {lastSync === undefined
+              ? m.settings.hintNever
+              : lastSync.name === undefined
+                ? when.format(lastSync.at)
+                : format(m.storage.lastSyncWith, {
+                    date: when.format(lastSync.at),
+                    name: lastSync.name,
+                  })}
+          </dd>
+        </div>
+      </dl>
       {warnings.length > 0 ? (
         <div className="flex flex-col gap-2" data-testid="storage-warnings">
           {warnings.map((w) => (

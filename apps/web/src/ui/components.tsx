@@ -473,11 +473,14 @@ export function Field({
   error,
   type,
   revealed = false,
+  after,
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & {
   readonly label: string;
   readonly hint?: ReactNode;
   readonly error?: string | undefined;
+  /** Beside a short input, part of its description: a unit, a range (D317). */
+  readonly after?: ReactNode;
   /** A password field shown when it appears, as a generated passphrase to write down (D155). */
   readonly revealed?: boolean;
 }) {
@@ -503,19 +506,21 @@ export function Field({
       <label id={`${id}-label`} htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      <div className="relative flex">
+      <div className={`relative flex ${after ? 'items-center gap-3' : ''}`}>
         {/* Off by default: the form history keeps typed values on disk in cleartext (D174), and a
             spellchecker can send them to a remote service (D176). */}
         <input
           ref={ref}
           id={id}
           type={password && shown ? 'text' : type}
-          className={`${INPUT} min-w-0 flex-1 ${password ? 'pe-11' : ''}`}
+          className={`${INPUT} ${after ? 'w-36' : 'min-w-0 flex-1'} ${password ? 'pe-11' : ''}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(
             platform.kind,
             `${id}-label`,
-            error || hint ? `${id}-message` : undefined,
+            [error || hint ? `${id}-message` : undefined, after ? `${id}-after` : undefined]
+              .filter((x) => x !== undefined)
+              .join(' ') || undefined,
           )}
           autoComplete="off"
           spellCheck={false}
@@ -535,6 +540,11 @@ export function Field({
             <Icon name={shown ? 'eye-off' : 'eye'} />
             <span className="sr-only">{shown ? m.items.hidePassword : m.items.showPassword}</span>
           </button>
+        ) : null}
+        {after ? (
+          <span id={`${id}-after`} className="flex min-w-0 flex-1 items-center gap-3 text-muted">
+            {after}
+          </span>
         ) : null}
       </div>
       <Message id={`${id}-message`} error={error} hint={hint} />

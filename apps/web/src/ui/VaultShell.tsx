@@ -15,6 +15,7 @@ import { type Navigation, type Screen, isDetail, isList, isMain } from '../app/n
 import { SearchIndex } from '../app/search';
 import { newItemShortcut } from '../app/shortcuts';
 import { useMessages } from '../i18n/context';
+import { format } from '../i18n/messages';
 import {
   Brand,
   Button,
@@ -347,6 +348,14 @@ export function VaultShell({
   // One tree for every layout, so a resize remounts nothing (D197): each pane keeps its place and
   // the layout only styles or hides it. A main destination hides the panes without unmounting them.
   const main = isMain(screen);
+  // Over a Settings page, Back names the Settings screen below it (D317).
+  const below = screen.name === 'settings' && screen.page ? nav.below() : undefined;
+  const backTo =
+    below?.name === 'settings'
+      ? below.page
+        ? m.settings.pages[below.page]
+        : m.settings.title
+      : undefined;
   const detailShown = isDetail(screen);
   // Mobile drills down: a list, then the detail; its folders are the list's pill (D254).
   const shown = {
@@ -379,14 +388,16 @@ export function VaultShell({
         <div className={`flex min-w-0 flex-1 ${shown.detail ? '' : 'hidden'}`}>{detail}</div>
       </div>
       {screen.name === 'settings' ? (
-        <Settings
-          controller={controller}
-          session={session}
-          nav={nav}
-          page={screen.page}
-          focus={screen.focus}
-          framed={!mobile}
-        />
+        // Settings keeps its pages at the left, under Back, as the prototype does (D317).
+        <div className={`${place} justify-start!`}>
+          <Settings
+            controller={controller}
+            session={session}
+            nav={nav}
+            page={screen.page}
+            focus={screen.focus}
+          />
+        </div>
       ) : screen.name === 'devices' ? (
         <div className={place}>
           <DevicesScreen
@@ -458,18 +469,20 @@ export function VaultShell({
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-testid="scroller">
             <SharedOriginWarning />
             <UpdateDialog />
-            {/* A desktop has no header: a main destination's Back sits above it (D316). */}
+            {/* A desktop has no header: a main destination's Back sits above it (D316), naming
+                the Settings screen it returns to (D317). */}
             {layout === 'desktop' && main ? (
               <div className="px-2 pt-2">
                 <Button
                   variant="quiet"
                   className="ps-2"
+                  aria-label={backTo ? format(m.app.backTo, { name: backTo }) : undefined}
                   onClick={() => {
                     nav.back();
                   }}
                 >
-                  <Icon name="chevron-left" className="me-1" />
-                  {m.app.back}
+                  <Icon name={backTo ? 'arrow-left' : 'chevron-left'} className="me-1" />
+                  {backTo ?? m.app.back}
                 </Button>
               </div>
             ) : null}

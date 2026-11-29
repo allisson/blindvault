@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { type Browser, type BrowserContext, type Page, expect, test } from '@playwright/test';
 
-import { createVault, openVault, openSettingsPage } from './create';
+import { backButton, createVault, openSettingsPage, openVault } from './create';
 
 // Creation, export and replacement each derive Argon2id at about 1 s (D9).
 test.setTimeout(300_000);
@@ -50,8 +50,8 @@ async function exportBackup(page: Page): Promise<Buffer> {
     button(page, 'Export').click(),
   ]);
   const bytes = await readFile(await download.path());
-  await button(page, 'Back').click();
-  await button(page, 'Back').click();
+  await backButton(page).click();
+  await backButton(page).click();
   return bytes;
 }
 

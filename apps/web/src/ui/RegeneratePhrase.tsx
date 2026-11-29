@@ -139,7 +139,7 @@ export function RegeneratePhrase({
   if (step.kind === 'idle') {
     return (
       <div className="flex flex-col gap-4" data-testid="regenerate">
-        <h3 className="font-semibold">{m.settings.regenTitle}</h3>
+        <h2 className="font-semibold">{m.settings.regenTitle}</h2>
         {blockNotices}
         {block ? null : (
           <>

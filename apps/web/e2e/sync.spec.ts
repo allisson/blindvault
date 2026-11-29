@@ -795,7 +795,7 @@ test('Settings shows the sync on the row of its peer while it runs, and the last
   for (const page of [a, b]) {
     await expect(page.getByTestId('device-sync-state')).toHaveCount(0);
     await switchSettingsPage(page, 'storage');
-    await expect(page.getByTestId('device-last-sync-any')).toHaveText(/^Last sync: .+, with .+\.$/);
+    await expect(page.getByTestId('device-last-sync-any')).toHaveText(/^.+, with .+$/);
     await switchSettingsPage(page, 'devices');
   }
   const before = await a.getByTestId('device-last-sync').innerText();
@@ -812,7 +812,7 @@ test('Settings shows the sync on the row of its peer while it runs, and the last
     await expect(page.getByTestId('device-end')).toBeVisible();
     await switchSettingsPage(page, 'storage');
     await expect(page.getByTestId('device-last-sync-any')).toHaveText(
-      /^Last sync: .+\d{1,2}:\d{2}.*, with .+\.$/,
+      /^.+\d{1,2}:\d{2}.*, with .+$/,
     );
     await switchSettingsPage(page, 'devices');
   }

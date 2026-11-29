@@ -1,6 +1,6 @@
 import { type Request, expect, test } from '@playwright/test';
 
-import { createVault, openSettingsPage } from './create';
+import { backButton, createVault, openSettingsPage } from './create';
 
 // Calibrating Argon2id targets about 1 s per derivation (D9); this test derives five times.
 test.setTimeout(180_000);
@@ -39,7 +39,7 @@ test('loads no script, worker or WebAssembly after the first unlock (D142)', asy
   await page.getByTestId('confirm-password').fill(NEXT);
   await page.getByRole('button', { name: 'Change password' }).click();
   await expect(page.getByText('Password changed.')).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await backButton(page).click();
   await page.getByTestId('settings-backup').click();
 
   // An export under an export password: its strength check and two more derivations.

@@ -2,7 +2,7 @@ import { type CborMap, type CborValue, decodeCbor } from '@blindvault/crypto';
 import { type Page, expect, test } from '@playwright/test';
 
 import { formAlert } from './alerts';
-import { confirmPhrase, createVault, openSettingsPage } from './create';
+import { backButton, confirmPhrase, createVault, openSettingsPage } from './create';
 
 // Calibrating Argon2id targets about 1 s per derivation (D9), on every browser.
 test.setTimeout(90_000);
@@ -53,7 +53,7 @@ test('creates, locks, refuses a wrong password and unlocks, keeping the URL and 
   await expect(page.getByTestId('preview-badge')).toHaveText('Preview');
   const before = await page.evaluate(() => window.history.length);
   await page.getByRole('button', { name: 'Settings' }).first().click();
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await backButton(page).click();
   await page.getByRole('button', { name: /^Lock( now)?$/ }).click();
   await expect(page.getByTestId('lock-state')).toHaveText('Locked');
   await unlock(page, 'not the password at all');

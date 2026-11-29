@@ -127,7 +127,7 @@ export async function openSettings(page: Page): Promise<void> {
  * then the phone's Items tab for the Settings index and Devices, which have none (D316).
  */
 export async function toList(page: Page): Promise<void> {
-  const back = page.getByRole('button', { name: 'Back', exact: true });
+  const back = backButton(page);
   while (await back.isVisible()) await back.click();
   const items = page.getByRole('contentinfo').getByRole('button', { name: 'Items', exact: true });
   if ((await items.isVisible()) && (await items.getAttribute('aria-current')) === null) {
@@ -181,8 +181,13 @@ export async function switchSettingsPage(page: Page, name: SettingsPageName): Pr
     await openSettingsPage(page, name);
     return;
   }
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await backButton(page).click();
   await page.getByTestId(`settings-${name}`).click();
+}
+
+/** Back: on desktop, over a page of Settings, it names the screen it returns to (D317). */
+export function backButton(page: Page): Locator {
+  return page.getByRole('button', { name: /^Back( to Settings)?$/ });
 }
 
 /**

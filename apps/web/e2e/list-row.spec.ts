@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { createVault, openSettingsPage, toList } from './create';
+import { backButton, createVault, openSettingsPage, toList } from './create';
 
 // The list row (D246): avatar, a subtitle of non-secret fields, Copy for the password, and the
 // phone's letter groups.
@@ -87,7 +87,7 @@ test('on a phone, items fall under their first letter, seen only (D246)', async 
     await newLogin(page, title);
     await button(page, 'Save').click();
     await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
-    await button(page, 'Back').click();
+    await backButton(page).click();
   }
   const list = page.getByRole('region', { name: 'Items' }).getByRole('list');
   // The letters are hidden from the accessibility tree: the list still has four items.

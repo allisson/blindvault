@@ -1,7 +1,7 @@
 import { INSTALLATION_GUARD } from '@blindvault/storage';
 import { type Page, expect, test } from '@playwright/test';
 
-import { createVault, startScreen, openSettingsPage } from './create';
+import { backButton, createVault, openSettingsPage, startScreen } from './create';
 
 // Erase (§7, D41, D154, D183, D205): the warning, the Device record advice, the confirmation, then
 // no vault. Creation derives Argon2id at about 1 s (D9).
@@ -55,7 +55,7 @@ test('erases the unlocked vault from Settings, saying it is the only device (D11
   // The backup is one click away: the export password field takes the cursor.
   await button(page, 'Make a backup now').click();
   await expect(page.getByTestId('backup-password')).toBeFocused();
-  await button(page, 'Back').click();
+  await backButton(page).click();
   await page.getByTestId('settings-erase').click();
   await button(page, 'Erase this vault from this device…').click();
   await confirmErase(page);
