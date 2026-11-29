@@ -161,6 +161,7 @@ export function SecretInput({
   shown: shownOutside,
   onShownChange,
   action,
+  placeholder,
 }: {
   readonly label: string;
   readonly value: string;
@@ -171,6 +172,7 @@ export function SecretInput({
   readonly onShownChange?: (shown: boolean) => void;
   /** A button after Show, as the generator's (D254). */
   readonly action?: ReactNode;
+  readonly placeholder?: string | undefined;
 }) {
   const m = useMessages();
   const id = useId();
@@ -188,6 +190,7 @@ export function SecretInput({
     ),
     autoComplete: 'off',
     spellCheck: false,
+    placeholder,
     'data-testid': `input-${label}`,
   } as const;
   return (
@@ -195,26 +198,29 @@ export function SecretInput({
       <label id={`${id}-label`} htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      <div className="flex items-start gap-2">
+      {/* With an action, a phone puts the buttons under the field, so the field keeps its width. */}
+      <div className={`flex items-start gap-2 ${action ? 'max-sm:flex-wrap' : ''}`}>
         {shown ? (
           <textarea
             {...common}
             rows={multiLine ? 4 : 1}
-            className={`${INPUT} min-w-0 flex-1 py-2 font-mono`}
+            className={`${INPUT} min-w-0 flex-1 py-2 font-mono ${action ? 'max-sm:basis-full' : ''}`}
             value={value}
             onChange={(e) => {
               onChange(e.target.value);
             }}
           />
         ) : multiLine ? (
-          <span className={`${INPUT} flex min-w-0 flex-1 items-center font-mono`}>
+          <span
+            className={`${INPUT} flex min-w-0 flex-1 items-center font-mono ${action ? 'max-sm:basis-full' : ''}`}
+          >
             <Mask />
           </span>
         ) : (
           <input
             {...common}
             type="password"
-            className={`${INPUT} min-w-0 flex-1 font-mono`}
+            className={`${INPUT} min-w-0 flex-1 font-mono ${action ? 'max-sm:basis-full' : ''}`}
             value={value}
             onChange={(e) => {
               onChange(e.target.value);

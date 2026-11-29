@@ -108,11 +108,15 @@ test('shows a passkey without its key, finds it by site, and removes it with the
   await expectNoKey(page);
   await field.getByRole('button', { name: 'Remove', exact: true }).click();
   const dialog = page.getByTestId('passkey-remove-confirm');
-  await expect(dialog).toContainText(
-    `The passkey for ${RP_ID} leaves this item when you save, but it stays in the item’s history`,
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(
+    `Remove the passkey for ${RP_ID}?`,
   );
-  await expect(dialog).toContainText(`Remove the passkey on ${RP_ID} too`);
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toContainText('It leaves this item when you save.');
+  await expect(dialog).toContainText(
+    'The passkey stays in the item’s history, with its private key, until that history is purged.',
+  );
+  await expect(dialog).toContainText(`Remove it on ${RP_ID} too`);
+  await dialog.getByRole('button', { name: 'Keep', exact: true }).click();
   await expect(field).toBeVisible();
   await field.getByRole('button', { name: 'Remove', exact: true }).click();
   await dialog.getByRole('button', { name: 'Remove the passkey', exact: true }).click();

@@ -153,7 +153,8 @@ export function Modal({
 
 /**
  * A destructive or security confirmation in a `Modal`; its text is the caller's, unchanged from the
- * inline confirmation it replaces. On a phone its buttons are full width with the action first.
+ * inline confirmation it replaces. On a phone its buttons are full width with the action first. A
+ * `title` heads it and names it (D316); without one, the action names it.
  */
 export function ConfirmDialog({
   confirm,
@@ -162,20 +163,24 @@ export function ConfirmDialog({
   onCancel,
   busy = false,
   tone = 'danger',
+  title,
   children,
   ...props
-}: Omit<ComponentProps<'dialog'>, 'onCancel'> & {
+}: Omit<ComponentProps<'dialog'>, 'onCancel' | 'title'> & {
   readonly confirm: string;
   readonly cancel: string;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   readonly busy?: boolean;
   readonly tone?: 'danger' | 'primary';
+  readonly title?: string;
 }) {
   const sheet = useLayout() === 'mobile';
+  const id = useId();
   return (
     <Modal
-      aria-label={confirm}
+      aria-label={title === undefined ? confirm : undefined}
+      aria-labelledby={title === undefined ? undefined : id}
       onCancel={() => {
         // Not once the work started.
         if (!busy) onCancel();
@@ -183,6 +188,11 @@ export function ConfirmDialog({
       {...props}
     >
       <div className="flex flex-col gap-4">
+        {title === undefined ? null : (
+          <h2 id={id} className="text-lg font-semibold break-words">
+            {title}
+          </h2>
+        )}
         {children}
         {sheet ? (
           <div className="flex flex-col gap-2">
@@ -212,13 +222,16 @@ export function ConfirmDialog({
  * A "…" button whose actions open below it in a native popover (D245): the browser closes it on
  * Escape or a click outside, and Tab moves through its buttons, a disclosure rather than an ARIA
  * menu. Choosing an action closes it. With `sheet`, a phone shows them as a bottom sheet titled
- * by `label`, with Cancel at its foot (D316).
+ * by `label`, with Cancel at its foot (D316). With `text`, the button shows `label` and a chevron,
+ * and its actions open from its start, as the editor's "Add a field" (D316).
  */
 export function Overflow({
   label,
   className = '',
   bordered = false,
   sheet: sheetAsked = false,
+  text = false,
+  testId,
   children,
 }: {
   readonly label: string;
@@ -226,6 +239,8 @@ export function Overflow({
   /** Drawn as a secondary button, beside one (D316). */
   readonly bordered?: boolean;
   readonly sheet?: boolean;
+  readonly text?: boolean;
+  readonly testId?: string;
   readonly children: ReactNode;
 }) {
   const m = useMessages();
@@ -240,26 +255,57 @@ export function Overflow({
     const place = (e: Event) => {
       const at = button.current?.getBoundingClientRect();
       if (!at || (e as ToggleEvent).newState !== 'open') return;
-      // A sheet sits at the bottom; a popover under its button.
+      // A sheet sits at the bottom; a popover under its button, from its end or, with text, its
+      // start.
+      const width = document.documentElement.clientWidth;
       pop.style.top = sheet ? '' : `${String(at.bottom + 4)}px`;
-      pop.style.right = sheet ? '' : `${String(document.documentElement.clientWidth - at.right)}px`;
+      pop.style.right = sheet || text ? '' : `${String(width - at.right)}px`;
+      pop.style.left = sheet || !text ? '' : `${String(Math.max(16, at.left))}px`;
+      pop.style.maxHeight = '';
+    };
+    // Opened, it is measured: one that would end below the viewport goes to the side with more
+    // room, and scrolls if it still does not fit.
+    const flip = (e: Event) => {
+      const at = button.current?.getBoundingClientRect();
+      if (sheet || !at || (e as ToggleEvent).newState !== 'open') return;
+      const height = pop.getBoundingClientRect().height;
+      const below = window.innerHeight - at.bottom - 12;
+      const above = at.top - 12;
+      if (height <= below) return;
+      if (above > below) {
+        pop.style.maxHeight = `${String(above)}px`;
+        pop.style.top = `${String(at.top - 4 - Math.min(height, above))}px`;
+      } else {
+        pop.style.maxHeight = `${String(below)}px`;
+      }
     };
     pop.addEventListener('beforetoggle', place);
+    pop.addEventListener('toggle', flip);
     return () => {
       pop.removeEventListener('beforetoggle', place);
+      pop.removeEventListener('toggle', flip);
     };
-  }, [sheet]);
+  }, [sheet, text]);
   return (
     <>
       <Button
         ref={button}
         variant={bordered ? 'secondary' : 'quiet'}
-        className={`${bordered ? 'px-3' : ''} ${className}`}
-        aria-label={label}
-        title={label}
+        className={`${bordered && !text ? 'px-3' : ''} ${text ? 'inline-flex items-center gap-2' : ''} ${className}`}
+        aria-label={text ? undefined : label}
+        title={text ? undefined : label}
         popoverTarget={id}
+        data-testid={testId}
       >
-        <Icon name="ellipsis" />
+        {text ? (
+          <>
+            <Icon name="plus" />
+            {label}
+            <Icon name="chevron-down" />
+          </>
+        ) : (
+          <Icon name="ellipsis" />
+        )}
       </Button>
       <div
         ref={popover}
@@ -268,7 +314,7 @@ export function Overflow({
         className={`fixed m-0 flex-col gap-1 bg-raised text-fg shadow-raised [&:popover-open]:flex ${
           sheet
             ? 'inset-x-0 top-auto bottom-0 max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-card p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop:bg-scrim [&>button]:min-h-12 [&>button]:text-base'
-            : 'inset-auto min-w-48 rounded-card border border-line p-1'
+            : 'inset-auto max-h-[60dvh] min-w-48 overflow-y-auto rounded-card border border-line p-1'
         }`}
         onClick={(e) => {
           if (e.target instanceof Element && e.target.closest('button')) {

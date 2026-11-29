@@ -188,22 +188,20 @@ for (const [layout, width] of WIDTHS) {
         - paragraph: /clear the clipboard in \\d+ s .* not guaranteed/
     `);
 
-    // The discard confirmation is a dialog named by its action.
+    // The discard confirmation is a dialog named by its title (D316).
     await button(page, 'Edit').click();
     await page.getByTestId('item-title').fill('Harbor Bank');
     await button(page, 'Cancel').click();
     // On a phone, a bottom sheet with the action first (D250).
-    const buttons =
-      layout === 'mobile'
-        ? ['Discard the changes', 'Keep editing']
-        : ['Keep editing', 'Discard the changes'];
+    const buttons = layout === 'mobile' ? ['Discard', 'Keep editing'] : ['Keep editing', 'Discard'];
     await expect(page.getByRole('dialog')).toMatchAriaSnapshot(`
-      - dialog "Discard the changes":
-        - note: The changes made to this item are not saved and will be lost.
+      - dialog "Discard the changes?":
+        - heading "Discard the changes?" [level=2]
+        - paragraph: What you changed in Harbor is not saved yet and will be lost.
         - button "${buttons[0] ?? ''}"
         - button "${buttons[1] ?? ''}"
     `);
-    await button(page, 'Discard the changes').click();
+    await button(page, 'Discard').click();
 
     // A wrong password is an alert beside the invalid field, and every way out stays (D316).
     await lock(page);
@@ -258,8 +256,8 @@ for (const [layout, width] of WIDTHS) {
     await button(page, 'Login').click();
     await page.getByTestId('item-title').fill('Harbor');
     await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
-    await page.getByTestId('add-field-type').selectOption('totp');
-    await button(page, 'Add').click();
+    await page.getByTestId('add-field').click();
+    await page.getByTestId('add-field-totp').click();
     await page.getByTestId('custom-label').fill('2FA');
     await page.getByTestId('input-2FA').fill(TOTP);
     await button(page, 'Save').click();

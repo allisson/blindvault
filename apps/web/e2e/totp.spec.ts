@@ -57,8 +57,8 @@ test('adds a TOTP field from an otpauth:// link, masks its TOTP secret and shows
   await page.getByRole('button', { name: 'New item', exact: true }).click();
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   await page.getByTestId('item-title').fill('ACME');
-  await page.getByTestId('add-field-type').selectOption('totp');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByTestId('add-field').click();
+  await page.getByTestId('add-field-totp').click();
   await page.getByTestId('custom-label').fill('2FA');
   // The link holds the TOTP secret: typed into a masked input.
   await expect(page.getByTestId('input-2FA')).toHaveAttribute('type', 'password');
@@ -116,8 +116,8 @@ test('copies a TOTP code and a secret, then clears the clipboard after the timeo
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   await page.getByTestId('item-title').fill('ACME');
   await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
-  await page.getByTestId('add-field-type').selectOption('totp');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByTestId('add-field').click();
+  await page.getByTestId('add-field-totp').click();
   await page.getByTestId('custom-label').fill('2FA');
   await page.getByTestId('input-2FA').fill(SECRET.toLowerCase());
   await page.getByRole('button', { name: 'Save', exact: true }).click();

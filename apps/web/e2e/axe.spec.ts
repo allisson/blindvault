@@ -95,8 +95,8 @@ for (const [layout, width] of WIDTHS) {
       await audit(page, 'the item editor with an error');
       await page.getByTestId('item-title').fill('Harbor');
       await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
-      await page.getByTestId('add-field-type').selectOption('totp');
-      await button(page, 'Add').click();
+      await page.getByTestId('add-field').click();
+      await page.getByTestId('add-field-totp').click();
       await page.getByTestId('custom-label').fill('2FA');
       await page.getByTestId('input-2FA').fill(TOTP);
       await button(page, 'Save').click();
@@ -115,7 +115,7 @@ for (const [layout, width] of WIDTHS) {
       await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Basalt');
       await button(page, 'Cancel').click();
       await audit(page, 'the discard confirmation');
-      await button(page, 'Discard the changes').click();
+      await button(page, 'Discard').click();
       await button(page, 'History').click();
       await audit(page, 'an item history');
 

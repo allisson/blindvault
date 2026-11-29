@@ -118,8 +118,8 @@ async function item(page: Page, i: Item) {
   for (const [label, value] of Object.entries(i.fields ?? {}))
     await page.getByTestId(`input-${label}`).fill(value);
   if (i.totp) {
-    await page.getByTestId('add-field-type').selectOption('totp');
-    await button(page, 'Add').click();
+    await page.getByTestId('add-field').click();
+    await page.getByTestId('add-field-totp').click();
     await page.getByTestId('custom-label').fill('2FA');
     await page.getByTestId('input-2FA').fill(i.totp);
   }
@@ -198,7 +198,7 @@ test('README screenshots', async ({ browser }) => {
     .getByRole('button', { name: 'Cancel' })
     .click();
   await button(a, 'Cancel').click();
-  await button(a, 'Discard the changes').click();
+  await button(a, 'Discard').click();
 
   // The mobile layout: the list of a folder, then an item.
   await a.setViewportSize(MOBILE);

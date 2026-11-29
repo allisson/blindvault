@@ -108,7 +108,7 @@ for (const [layout, width] of WIDTHS) {
     await type(page, page.getByTestId('item-title'), ' Bank');
     await press(page, button(page, 'Cancel'));
     await expect(page.getByTestId('discard-confirm')).toBeVisible();
-    await press(page, button(page, 'Discard the changes'));
+    await press(page, button(page, 'Discard'));
     await expect(page.getByRole('heading', { name: 'Harbor', level: 1 })).toBeVisible();
     await press(page, button(page, 'History'));
     await expect(page.getByRole('heading', { name: 'History' }).first()).toBeVisible();

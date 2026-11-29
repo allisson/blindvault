@@ -25,8 +25,8 @@ test('names the generator, describes a field by its error, and reads a mask and 
   // A refused value: the field's error is its description.
   await page.getByTestId('item-title').fill('ACME');
   await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
-  await page.getByTestId('add-field-type').selectOption('totp');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByTestId('add-field').click();
+  await page.getByTestId('add-field-totp').click();
   await page.getByTestId('custom-label').fill('2FA');
   const totp = page.getByTestId('input-2FA');
   await totp.fill(`otpauth://totp/x?secret=${TOTP}&digits=4`);
