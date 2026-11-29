@@ -782,7 +782,8 @@ const en = {
     title: 'Merge a backup',
     intro:
       'Brings the records of a backup of this vault into it, as a sync would: the newer copy of each record wins, and the older version of an item goes to its history. A merge cannot be undone.',
-    choose: 'Merge a backup…',
+    card: 'Brings the records of a backup of this vault, as a sync would. It cannot be undone.',
+    open: 'Merge…',
     confirm: 'Backup made on {date}, verified. Merge it into this vault?',
     submit: 'Merge',
     merging: 'Merging…',
@@ -822,7 +823,6 @@ const en = {
     title: 'Import',
     intro:
       'Brings the items of another password manager’s export into a new folder of this vault, with no history. Nothing is merged into your folders, and importing the same file again makes a second folder.',
-    choose: 'Import from a file…',
     source: 'Exported from',
     plaintext:
       'An export file other than an encrypted .blindpass holds every secret in plaintext: anyone who reads it reads them all. Delete it once the import is done.',
@@ -838,6 +838,7 @@ const en = {
     attachments: '{count} attachments dropped: each item names its own in its notes.',
     notes: '{count} items of a category with no template, imported as Secure notes.',
     nothing: 'This file holds no item to import.',
+    newFolder: 'New folder',
     submit: 'Import',
     importing: 'Importing…',
     done: 'Imported {count} items into {folder}.',
@@ -2282,7 +2283,8 @@ const ptBR: Messages = {
     title: 'Mesclar um backup',
     intro:
       'Traz para este cofre os registros de um backup dele, como uma sincronização faria: a cópia mais nova de cada registro vence, e a versão mais antiga de um item vai para o histórico dele. Uma mesclagem não pode ser desfeita.',
-    choose: 'Mesclar um backup…',
+    card: 'Traz os registros de um backup deste cofre, como uma sincronização. Não dá para desfazer.',
+    open: 'Mesclar…',
     confirm: 'Backup feito em {date}, verificado. Mesclá-lo neste cofre?',
     submit: 'Mesclar',
     merging: 'Mesclando…',
@@ -2323,7 +2325,6 @@ const ptBR: Messages = {
     title: 'Importar',
     intro:
       'Traz os itens da exportação de outro gerenciador de senhas para uma pasta nova deste cofre, sem histórico. Nada se mistura às suas pastas, e importar o mesmo arquivo de novo cria uma segunda pasta.',
-    choose: 'Importar de um arquivo…',
     source: 'Exportado de',
     plaintext:
       'Um arquivo de exportação que não seja um .blindpass criptografado guarda todos os segredos em texto puro: quem o lê, lê todos. Apague-o assim que a importação terminar.',
@@ -2339,6 +2340,7 @@ const ptBR: Messages = {
     attachments: '{count} anexos descartados: cada item cita os seus nas notas.',
     notes: '{count} itens de uma categoria sem modelo, importados como Notas seguras.',
     nothing: 'Este arquivo não tem nenhum item a importar.',
+    newFolder: 'Pasta nova',
     submit: 'Importar',
     importing: 'Importando…',
     done: '{count} itens importados para {folder}.',

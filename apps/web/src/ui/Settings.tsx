@@ -111,6 +111,9 @@ const BARE: ReadonlySet<SettingsPage> = new Set([
   'locking',
   'passkey',
   'recovery',
+  'backup',
+  'merge',
+  'import',
   'storage',
   'about',
 ]);
@@ -293,9 +296,12 @@ function SettingsPageView({
   useEffect(() => {
     if (focus === 'backup') focusBackup();
     // The passkey page shows once support is known: it focuses itself.
-    else if (focus === 'recovery' || focus === 'refound' || focus === 'import') focusPage();
+    else if (focus === 'recovery' || focus === 'refound') focusPage();
     else if (focus !== 'passkey') focusHeading();
   }, [focus]);
+  const leave = () => {
+    nav.back();
+  };
   const content: Record<SettingsPage, () => ReactNode> = {
     appearance: () => <AppearanceSettings />,
     language: () => (
@@ -328,9 +334,9 @@ function SettingsPageView({
       ),
     sitePasskeys: () => <SitePasskeySettings />,
     recovery: () => <RecoveryPhraseSettings controller={controller} session={session} />,
-    backup: () => <BackupSettings controller={controller} session={session} />,
-    merge: () => <MergeBackup controller={controller} session={session} />,
-    import: () => <ImportItems controller={controller} session={session} />,
+    backup: () => <BackupSettings controller={controller} session={session} nav={nav} />,
+    merge: () => <MergeBackup controller={controller} session={session} onClose={leave} />,
+    import: () => <ImportItems controller={controller} session={session} onClose={leave} />,
     storage: () => <DeviceStorage controller={controller} session={session} />,
     refound: () => <RefoundVault controller={controller} session={session} nav={nav} />,
     erase: () => <EraseSettings controller={controller} session={session} />,
@@ -339,6 +345,9 @@ function SettingsPageView({
   const intro: Partial<Record<SettingsPage, string>> = {
     locking: m.settings.lockingIntro,
     password: m.settings.passwordIntro,
+    backup: m.settings.backupIntro,
+    merge: m.merge.intro,
+    import: m.import.intro,
     passkey: controller.keystoreSupported ? m.keystore.intro : m.settings.passkeyIntro,
   };
   return (
@@ -347,7 +356,11 @@ function SettingsPageView({
         <h1 tabIndex={-1} className="text-title">
           {pageTitle(m, page, controller.keystoreSupported)}
         </h1>
-        {intro[page] ? <p className="text-muted">{intro[page]}</p> : null}
+        {intro[page] ? (
+          <p className="text-muted" data-page-intro>
+            {intro[page]}
+          </p>
+        ) : null}
       </div>
       {BARE.has(page) ? content[page]() : <div className={CARD}>{content[page]()}</div>}
     </div>
@@ -1869,12 +1882,18 @@ function IncompleteBackup({
   );
 }
 
+/**
+ * Backup (D317): the last backup made here, the export in a card, then a card that opens Merge a
+ * backup over this page.
+ */
 function BackupSettings({
   controller,
   session,
+  nav,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
+  readonly nav: Navigation;
 }) {
   const { messages: m, language } = useLanguage();
   const [protect, setProtect] = useState(false);
@@ -1888,8 +1907,32 @@ function BackupSettings({
   const onExportPassword = useCallback((p: string | null) => {
     setExportPassword(p);
   }, []);
+  const merge = (
+    <div className="flex items-center gap-3 rounded-card border border-line bg-raised p-4">
+      <Tile icon="git-merge" tone="neutral" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="font-semibold">{m.merge.title}</span>
+        <span className="text-sm text-muted">{m.merge.card}</span>
+      </span>
+      <Button
+        variant="secondary"
+        className="shrink-0"
+        data-testid="merge-open"
+        onClick={() => {
+          nav.open({ name: 'settings', page: 'merge' });
+        }}
+      >
+        {m.merge.open}
+      </Button>
+    </div>
+  );
   if (!session.recovery) {
-    return <Notice>{m.settings.backupNone}</Notice>;
+    return (
+      <>
+        <Notice>{m.settings.backupNone}</Notice>
+        {merge}
+      </>
+    );
   }
   const last = session.lastBackupAt;
   const { phraseId, phraseCreatedAt } = session.recovery;
@@ -1930,16 +1973,10 @@ function BackupSettings({
   const ready = !working && (!protect || exportPassword !== null);
   const error = outcome ? exportError(m, outcome, controller.keystoreSupported) : undefined;
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        run({ kind: 'password', password });
-      }}
-    >
+    <>
       <Notice
-        tone={last === undefined ? 'warning' : 'neutral'}
-        icon={last === undefined ? 'triangle-alert' : 'history'}
+        tone={last === undefined ? 'warning' : 'accent'}
+        icon={last === undefined ? 'triangle-alert' : 'check'}
       >
         <span data-testid="last-backup">
           {last === undefined
@@ -1952,99 +1989,110 @@ function BackupSettings({
               })}
         </span>
       </Notice>
-      <p className="text-sm">{m.settings.backupIntro}</p>
       {session.backupMayBeIncomplete ? (
         <IncompleteBackup controller={controller} session={session} />
       ) : null}
-      <label className={`${TARGET} flex items-center gap-2 text-sm`}>
-        <input
-          type="checkbox"
-          aria-label={m.settings.backupProtect}
-          checked={protect}
-          onChange={(e) => {
-            setProtect(e.target.checked);
-          }}
-          data-testid="backup-protect"
-        />
-        {m.settings.backupProtect}
-      </label>
-      {protect ? (
-        <>
-          <Notice>
-            <span data-testid="backup-master-key">{m.settings.backupMasterKey}</span>
-          </Notice>
-          <ExportPassword key={form} onChange={onExportPassword} />
-        </>
-      ) : null}
-      <Field
-        label={m.settings.backupAuth}
-        hint={m.settings.backupAuthIntro}
-        type="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={(e) => {
-          setPassword(e.target.value);
-          setOutcome(undefined);
+      <form
+        className={CARD}
+        onSubmit={(e) => {
+          e.preventDefault();
+          run({ kind: 'password', password });
         }}
-        data-testid="backup-password"
-      />
-      {warnsHiddenExport(platform.kind, session.preferences.hiddenLockSeconds) ? (
-        <p className="text-sm text-muted">{m.settings.backupHidden}</p>
-      ) : null}
-      <Button type="submit" className="self-start" disabled={!ready || password === ''}>
-        {working ? m.settings.backupExporting : m.settings.backupExport}
-      </Button>
-      {controller.hasPasskey ? (
-        <Button
-          variant="quiet"
-          className="self-start"
-          disabled={!ready}
-          onClick={() => {
-            run({ kind: 'passkey' });
+      >
+        <label className={`${TARGET} flex items-center gap-2 text-sm`}>
+          <input
+            type="checkbox"
+            aria-label={m.settings.backupProtect}
+            checked={protect}
+            onChange={(e) => {
+              setProtect(e.target.checked);
+            }}
+            data-testid="backup-protect"
+          />
+          {m.settings.backupProtect}
+        </label>
+        {protect ? (
+          <>
+            <Notice>
+              <span data-testid="backup-master-key">{m.settings.backupMasterKey}</span>
+            </Notice>
+            <ExportPassword key={form} onChange={onExportPassword} />
+          </>
+        ) : null}
+        <Field
+          label={m.settings.backupAuth}
+          hint={m.settings.backupAuthIntro}
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setOutcome(undefined);
           }}
-        >
-          {m.settings.backupPasskey}
+          data-testid="backup-password"
+        />
+        {warnsHiddenExport(platform.kind, session.preferences.hiddenLockSeconds) ? (
+          <p className="text-sm text-muted">{m.settings.backupHidden}</p>
+        ) : null}
+        <Button type="submit" className="self-start" disabled={!ready || password === ''}>
+          {working ? null : <Icon name="upload" className="me-2" />}
+          {working ? m.settings.backupExporting : m.settings.backupExport}
         </Button>
-      ) : null}
-      {controller.hasKeystore ? (
-        <Button
-          variant="quiet"
-          className="self-start"
-          disabled={!ready}
-          onClick={() => {
-            run({ kind: 'keystore' });
-          }}
-        >
-          {m.keystore.reauth}
-        </Button>
-      ) : null}
-      {saved === false ? (
-        <p role="alert" className="text-sm text-danger">
-          {m.settings.backupNotSaved}
-        </p>
-      ) : null}
-      {outcome?.kind === 'ok' && saved === true ? (
-        <p role="status">
-          {format(m.settings.backupDone, {
-            id: phraseLabel(phraseId),
-            date: new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(phraseCreatedAt),
-          })}
-        </p>
-      ) : null}
-      {outcome?.kind === 'ok' && outcome.missing.length > 0 ? (
-        <Notice>
-          <span data-testid="backup-missing">
-            {format(m.settings.backupMissing, {
-              titles: itemTitles(m, session, outcome.missing),
+        {controller.hasPasskey ? (
+          <Button
+            variant="quiet"
+            className="self-start"
+            disabled={!ready}
+            onClick={() => {
+              run({ kind: 'passkey' });
+            }}
+          >
+            {m.settings.backupPasskey}
+          </Button>
+        ) : null}
+        {controller.hasKeystore ? (
+          <Button
+            variant="quiet"
+            className="self-start"
+            disabled={!ready}
+            onClick={() => {
+              run({ kind: 'keystore' });
+            }}
+          >
+            {m.keystore.reauth}
+          </Button>
+        ) : null}
+        {saved === false ? (
+          <p role="alert" className="text-sm text-danger">
+            {m.settings.backupNotSaved}
+          </p>
+        ) : null}
+        {outcome?.kind === 'ok' && saved === true ? (
+          <p role="status">
+            {format(m.settings.backupDone, {
+              id: phraseLabel(phraseId),
+              date: new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(
+                phraseCreatedAt,
+              ),
             })}
-          </span>
-        </Notice>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-    </form>
+          </p>
+        ) : null}
+        {outcome?.kind === 'ok' && outcome.missing.length > 0 ? (
+          <Notice>
+            <span data-testid="backup-missing">
+              {format(m.settings.backupMissing, {
+                titles: itemTitles(m, session, outcome.missing),
+              })}
+            </span>
+          </Notice>
+        ) : null}
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+      </form>
+      {merge}
+    </>
   );
 }

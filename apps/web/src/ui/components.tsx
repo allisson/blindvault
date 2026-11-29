@@ -619,6 +619,8 @@ export function TextArea({
 
 const NOTICE = {
   neutral: 'bg-subtle text-fg',
+  /** Something done that still holds, such as the last backup (D317). */
+  accent: 'bg-accent-soft text-accent-text',
   warning: TONES.warning,
   danger: TONES.danger,
 } as const;
