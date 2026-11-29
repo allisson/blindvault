@@ -11,6 +11,7 @@ import { type BackupHeaderInfo, type MergeOutcome, type VaultController } from '
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { Button, Notice } from './components';
+import { Icon } from './icons';
 import { useOpenBackup } from './RegeneratePhrase';
 import { BlobNotices, ChooseFile, OpenBackup, fileError } from './RestoreVault';
 import { recordTypeName } from './Settings';
@@ -18,10 +19,9 @@ import { Wizard, WizardActions } from './Wizard';
 
 // Backup merge (overview §10, sync-protocol.md §1, D182): file → secret → confirmation → result.
 // The file is validated in full before the confirmation, and a merge writes nothing until then. One
-// step at a time (D253).
+// step at a time (D253), on a page of its own that opens at the first step (D317).
 
 type Step =
-  | { readonly kind: 'idle' }
   | { readonly kind: 'file' }
   | { readonly kind: 'secret'; readonly header: BackupHeaderInfo }
   | { readonly kind: 'confirm'; readonly exportedAt: number }
@@ -30,12 +30,15 @@ type Step =
 export function MergeBackup({
   controller,
   session,
+  onClose,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
+  /** Leaves the page: Cancel, and Close once merged. */
+  readonly onClose: () => void;
 }) {
   const { messages: m, language } = useLanguage();
-  const [step, setStep] = useState<Step>({ kind: 'idle' });
+  const [step, setStep] = useState<Step>({ kind: 'file' });
   const [error, setError] = useState<string | undefined>();
   const [merging, setMerging] = useState(false);
   const back = (message: string | undefined) => {
@@ -44,8 +47,7 @@ export function MergeBackup({
   };
   const cancel = () => {
     controller.cancelRestore();
-    setError(undefined);
-    setStep({ kind: 'idle' });
+    onClose();
   };
   const date = (at: number, time: boolean) =>
     new Intl.DateTimeFormat(language, {
@@ -53,101 +55,81 @@ export function MergeBackup({
       ...(time ? { timeStyle: 'short' as const } : {}),
     }).format(at);
   const g = m.merge.steps;
-  const index = { idle: 1, file: 1, secret: 2, confirm: 3, done: 4 }[step.kind];
+  const index = { file: 1, secret: 2, confirm: 3, done: 4 }[step.kind];
   return (
     <section className="flex flex-col gap-4">
-      <p className="text-sm">{m.merge.intro}</p>
-      {step.kind === 'idle' ? null : (
-        <Wizard
-          steps={[{ name: g.file }, { name: g.secret }, { name: g.confirm }, { name: g.done }]}
-          step={index}
-          onCancel={step.kind === 'done' || merging ? undefined : cancel}
-        >
-          {step.kind === 'file' ? (
-            <ChooseFile
-              controller={controller}
-              error={error}
-              onFile={(check) => {
-                if (check.kind === 'ok') {
-                  setError(undefined);
-                  setStep({ kind: 'secret', header: check.header });
-                } else {
-                  setError(fileError(m, check));
-                }
-              }}
-            />
-          ) : null}
-          {step.kind === 'secret' ? (
-            <OpenBackup
-              controller={controller}
-              header={step.header}
-              onOpened={(exportedAt) => {
+      <Wizard
+        steps={[{ name: g.file }, { name: g.secret }, { name: g.confirm }, { name: g.done }]}
+        step={index}
+        onCancel={step.kind === 'done' || merging ? undefined : cancel}
+      >
+        {step.kind === 'file' ? (
+          <ChooseFile
+            controller={controller}
+            error={error}
+            onFile={(check) => {
+              if (check.kind === 'ok') {
                 setError(undefined);
-                setStep({ kind: 'confirm', exportedAt });
-              }}
-              onDropped={back}
+                setStep({ kind: 'secret', header: check.header });
+              } else {
+                setError(fileError(m, check));
+              }
+            }}
+          />
+        ) : null}
+        {step.kind === 'secret' ? (
+          <OpenBackup
+            controller={controller}
+            header={step.header}
+            onOpened={(exportedAt) => {
+              setError(undefined);
+              setStep({ kind: 'confirm', exportedAt });
+            }}
+            onDropped={back}
+          />
+        ) : null}
+        {step.kind === 'confirm' ? (
+          <div className="flex flex-col gap-4" data-testid="merge-confirm">
+            <p className="text-sm">
+              {format(m.merge.confirm, { date: date(step.exportedAt, true) })}
+            </p>
+            <WizardActions>
+              <Button
+                busy={merging}
+                onClick={() => {
+                  setMerging(true);
+                  void controller.mergeBackup().then((outcome) => {
+                    setMerging(false);
+                    if (outcome.kind === 'ok') {
+                      setStep({ kind: 'done', result: outcome.result, blobs: outcome.blobs });
+                    } else {
+                      back(mergeError(m, outcome, (at) => date(at, true)));
+                    }
+                  });
+                }}
+              >
+                {merging ? null : <Icon name="git-merge" className="me-2" />}
+                {merging ? m.merge.merging : m.merge.submit}
+              </Button>
+            </WizardActions>
+          </div>
+        ) : null}
+        {step.kind === 'done' ? (
+          <>
+            <MergeNotices
+              result={step.result}
+              recovery={session.recovery}
+              date={(at) => date(at, false)}
             />
-          ) : null}
-          {step.kind === 'confirm' ? (
-            <div className="flex flex-col gap-4" data-testid="merge-confirm">
-              <p className="text-sm">
-                {format(m.merge.confirm, { date: date(step.exportedAt, true) })}
-              </p>
-              <WizardActions>
-                <Button
-                  busy={merging}
-                  onClick={() => {
-                    setMerging(true);
-                    void controller.mergeBackup().then((outcome) => {
-                      setMerging(false);
-                      if (outcome.kind === 'ok') {
-                        setStep({ kind: 'done', result: outcome.result, blobs: outcome.blobs });
-                      } else {
-                        back(mergeError(m, outcome, (at) => date(at, true)));
-                      }
-                    });
-                  }}
-                >
-                  {merging ? m.merge.merging : m.merge.submit}
-                </Button>
-              </WizardActions>
-            </div>
-          ) : null}
-          {step.kind === 'done' ? (
-            <>
-              <MergeNotices
-                result={step.result}
-                recovery={session.recovery}
-                date={(at) => date(at, false)}
-              />
-              <BlobNotices session={session} blobs={step.blobs} />
-              <WizardActions>
-                <Button
-                  onClick={() => {
-                    setStep({ kind: 'idle' });
-                  }}
-                  data-testid="wizard-close"
-                >
-                  {m.wizard.close}
-                </Button>
-              </WizardActions>
-            </>
-          ) : null}
-        </Wizard>
-      )}
-      {step.kind === 'idle' ? (
-        <Button
-          variant="secondary"
-          className="self-start"
-          data-testid="merge-start"
-          onClick={() => {
-            setError(undefined);
-            setStep({ kind: 'file' });
-          }}
-        >
-          {m.merge.choose}
-        </Button>
-      ) : null}
+            <BlobNotices session={session} blobs={step.blobs} />
+            <WizardActions>
+              <Button onClick={onClose} data-testid="wizard-close">
+                {m.wizard.close}
+              </Button>
+            </WizardActions>
+          </>
+        ) : null}
+      </Wizard>
     </section>
   );
 }
@@ -174,7 +156,10 @@ export function MergeNotices({
       .join(', ');
   return (
     <div className="flex flex-col gap-2" data-testid="merge-result">
-      <p role="status" className="text-sm">
+      <p role="status" className="flex gap-2 rounded-control bg-subtle px-3 py-2 text-sm">
+        <span className="flex h-5 items-center">
+          <Icon name="check" />
+        </span>
         {format(m.merge.done, {
           added: String(result.added),
           replaced: String(result.replaced),
@@ -182,7 +167,7 @@ export function MergeNotices({
       </p>
       {result.phraseSuperseded ? (
         <div className="flex flex-col gap-2" data-testid="phrase-superseded">
-          <Notice>
+          <Notice tone="warning" icon="triangle-alert">
             {format(m.merge.phraseSuperseded, {
               id: phraseLabel(result.phraseSuperseded.phraseId),
               date: date(result.phraseSuperseded.phraseCreatedAt),
@@ -194,7 +179,7 @@ export function MergeNotices({
         </div>
       ) : null}
       {result.phraseChanged && recovery ? (
-        <Notice>
+        <Notice tone="warning" icon="triangle-alert">
           {format(m.merge.phraseChanged, {
             id: phraseLabel(recovery.phraseId),
             date: date(recovery.phraseCreatedAt),
@@ -202,15 +187,17 @@ export function MergeNotices({
         </Notice>
       ) : null}
       {result.newDevices.length > 0 ? (
-        <Notice>{format(m.merge.newDevices, { names: names(result.newDevices, true) })}</Notice>
+        <Notice tone="warning" icon="triangle-alert">
+          {format(m.merge.newDevices, { names: names(result.newDevices, true) })}
+        </Notice>
       ) : null}
       {result.retiredDevices.length > 0 ? (
-        <Notice>
+        <Notice tone="warning" icon="triangle-alert">
           {format(m.merge.retiredDevices, { names: names(result.retiredDevices, false) })}
         </Notice>
       ) : null}
       {result.droppedLosers.length > 0 ? (
-        <Notice>
+        <Notice tone="warning" icon="triangle-alert">
           {format(m.merge.droppedLosers, {
             titles: result.droppedLosers.map((d) => d.title).join(', '),
           })}

@@ -6,7 +6,6 @@ import { FUTURE_CLOCK_BOUND_MS } from '@blindvault/vault';
 
 import {
   askRetire,
-  backButton,
   checkSameNetwork,
   confirmRetire,
   createVault,
@@ -76,11 +75,10 @@ async function setPassword(page: Page, value: string) {
 
 /** Settings › Merge a backup: the file, the Recovery Phrase, then the confirmation. */
 async function openForMerge(page: Page, file: Buffer, words: readonly string[]) {
-  // After a merge, Settings still shows its result until Close (D254).
+  // After a merge, the page shows its result until Close, which leaves it (D317).
   const close = page.getByTestId('wizard-close');
   if (await close.isVisible()) await close.click();
-  if (!(await page.getByTestId('merge-start').isVisible())) await openSettingsPage(page, 'merge');
-  await page.getByTestId('merge-start').click();
+  if (!(await page.getByTestId('restore-file').isVisible())) await openSettingsPage(page, 'merge');
   await page.getByTestId('restore-file').setInputFiles({
     name: 'blindvault-backup.bvault',
     mimeType: 'application/octet-stream',
@@ -249,9 +247,8 @@ test('a merge of a backup opened by its export password recommends Check Recover
   await expect(a.getByTestId('after-restore')).toHaveCount(0);
 
   // Its own backup merges with nothing to change; the export password opened it.
-  await backButton(a).click();
-  await a.getByTestId('settings-merge').click();
-  await a.getByTestId('merge-start').click();
+  // From Backup's card, Merge a backup opens over it (D317).
+  await a.getByTestId('merge-open').click();
   await a.getByTestId('restore-file').setInputFiles({
     name: 'blindvault-backup.bvault',
     mimeType: 'application/octet-stream',

@@ -10,18 +10,18 @@ import { type VaultController } from '../app/controller';
 import { IMPORT_SOURCES, type ImportRead, type ImportSource, MAX_IMPORT_SIZE } from '../app/import';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
-import { platform } from '../platform';
-import { Button, Field, INPUT, Notice, describedBy } from './components';
+import { Button, Field, Notice, TARGET } from './components';
 import { writeError } from './errors';
+import { Icon } from './icons';
 import { FileDrop, Wizard, WizardActions } from './Wizard';
 
 // Import (overview §15, D123, D125): source → file → passphrase for a `.blindpass` → preview →
 // one commit into a new landing folder. Nothing is written before the confirmation, and a lock
 // unmounts this screen, dropping what was read. One step at a time; the file's password is a step
-// only when the file has one, so the count is set once it is read (D253).
+// only when the file has one, so the count is set once it is read (D253). On a page of its own
+// that opens at the first step, the source a chip per format (D317).
 
 type Step =
-  | { readonly kind: 'idle' }
   | { readonly kind: 'file' }
   | { readonly kind: 'passphrase'; readonly bytes: Uint8Array; readonly fileName: string }
   | {
@@ -42,13 +42,16 @@ const SOURCES = Object.keys(IMPORT_SOURCES) as ImportSource[];
 export function ImportItems({
   controller,
   session,
+  onClose,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
+  /** Leaves the page: Cancel, and Close once imported. */
+  readonly onClose: () => void;
 }) {
   const { messages: m, language } = useLanguage();
   const sourceLabel = useId();
-  const [step, setStep] = useState<Step>({ kind: 'idle' });
+  const [step, setStep] = useState<Step>({ kind: 'file' });
   const [source, setSource] = useState<ImportSource>('bitwarden');
   const [passphrase, setPassphrase] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -58,11 +61,8 @@ export function ImportItems({
   const name = IMPORT_SOURCES[source].name;
 
   const cancel = () => {
-    setError(undefined);
-    setFile(undefined);
     setPassphrase('');
-    setWithPassphrase(false);
-    setStep({ kind: 'idle' });
+    onClose();
   };
   const read = async (bytes: Uint8Array, fileName: string, secret?: string) => {
     setBusy(true);
@@ -99,11 +99,12 @@ export function ImportItems({
     { name: g.done },
   ];
   const later = withPassphrase ? 1 : 0;
-  const index = { idle: 1, file: 1, passphrase: 2, preview: 2 + later, done: 3 + later }[step.kind];
+  const index = { file: 1, passphrase: 2, preview: 2 + later, done: 3 + later }[step.kind];
   return (
     <section className="flex flex-col gap-4" data-section="import">
-      <p className="text-sm">{m.import.intro}</p>
-      {step.kind === 'idle' ? null : (
+      {!session.writable ? (
+        <Notice>{m.import.readOnly}</Notice>
+      ) : (
         <Wizard
           steps={steps}
           step={index}
@@ -111,28 +112,42 @@ export function ImportItems({
         >
           {step.kind === 'file' ? (
             <>
-              <label className="flex flex-col gap-1 text-sm font-medium">
-                <span id={sourceLabel}>{m.import.source}</span>
-                <select
-                  className={INPUT}
-                  aria-describedby={describedBy(platform.kind, sourceLabel)}
-                  value={source}
-                  disabled={busy}
-                  data-testid="import-source"
-                  onChange={(e) => {
-                    const next = SOURCES.find((s) => s === e.target.value);
-                    if (next) setSource(next);
-                    setError(undefined);
-                  }}
-                >
+              <div
+                role="radiogroup"
+                aria-labelledby={sourceLabel}
+                className="flex flex-col gap-2"
+                data-testid="import-source"
+              >
+                <span id={sourceLabel} className="text-sm font-medium">
+                  {m.import.source}
+                </span>
+                <div className="flex flex-wrap gap-2">
                   {SOURCES.map((s) => (
-                    <option key={s} value={s}>
+                    <label
+                      key={s}
+                      className={`${TARGET} flex cursor-pointer items-center rounded-full border px-3 py-2 text-sm font-medium has-checked:border-accent has-checked:bg-accent-soft has-checked:text-accent-text has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus ${busy ? 'opacity-60' : ''} border-line bg-raised`}
+                    >
+                      <input
+                        type="radio"
+                        name={sourceLabel}
+                        className="sr-only"
+                        aria-label={IMPORT_SOURCES[s].name}
+                        value={s}
+                        checked={source === s}
+                        disabled={busy}
+                        onChange={() => {
+                          setSource(s);
+                          setError(undefined);
+                        }}
+                      />
                       {IMPORT_SOURCES[s].name}
-                    </option>
+                    </label>
                   ))}
-                </select>
-              </label>
-              <Notice>{m.import.plaintext}</Notice>
+                </div>
+              </div>
+              <Notice tone="warning" icon="triangle-alert">
+                {m.import.plaintext}
+              </Notice>
               <FileDrop
                 label={m.import.file}
                 accept={IMPORT_SOURCES[source].accept}
@@ -198,17 +213,36 @@ export function ImportItems({
           ) : null}
           {step.kind === 'preview' ? (
             <div className="flex flex-col gap-4" data-testid="import-preview">
-              <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-                <li>
+              <div className="flex flex-col gap-4 rounded-card border border-line bg-raised p-4">
+                <div className="flex items-center gap-3 border-b border-line pb-4">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-text"
+                  >
+                    <Icon name="folder" />
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-semibold break-words">{step.folder}</span>
+                    <span className="text-sm text-muted">{m.import.newFolder}</span>
+                  </span>
+                </div>
+                <p>
                   {format(m.import.found, {
                     count: String(step.mapped.items.length),
                     folder: step.folder,
                   })}
-                </li>
-                <li>{format(m.import.skipped, { count: String(step.mapped.skipped) })}</li>
-                <li>{format(m.import.attachments, { count: String(step.mapped.attachments) })}</li>
-                <li>{format(m.import.notes, { count: String(step.mapped.notes) })}</li>
-              </ul>
+                </p>
+                <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
+                  <li>{format(m.import.skipped, { count: String(step.mapped.skipped) })}</li>
+                  <li>
+                    {format(m.import.attachments, { count: String(step.mapped.attachments) })}
+                  </li>
+                  <li>{format(m.import.notes, { count: String(step.mapped.notes) })}</li>
+                </ul>
+              </div>
+              <Notice tone="warning" icon="triangle-alert">
+                {m.import.plaintext}
+              </Notice>
               {error ? (
                 <p role="alert" className="text-sm text-danger">
                   {error}
@@ -243,6 +277,7 @@ export function ImportItems({
                       );
                     }}
                   >
+                    {busy ? null : <Icon name="download" className="me-2" />}
                     {busy ? m.import.importing : m.import.submit}
                   </Button>
                 </WizardActions>
@@ -253,17 +288,17 @@ export function ImportItems({
           ) : null}
           {step.kind === 'done' ? (
             <div className="flex flex-col gap-2" data-testid="import-result">
-              <p role="status" className="text-sm">
+              <p role="status" className="flex gap-2 rounded-control bg-subtle px-3 py-2 text-sm">
+                <span className="flex h-5 items-center">
+                  <Icon name="check" />
+                </span>
                 {format(m.import.done, { count: String(step.count), folder: step.folder })}
               </p>
-              <Notice>{format(m.import.deleteFile, { file: step.fileName })}</Notice>
+              <Notice tone="warning" icon="triangle-alert">
+                {format(m.import.deleteFile, { file: step.fileName })}
+              </Notice>
               <WizardActions>
-                <Button
-                  onClick={() => {
-                    setStep({ kind: 'idle' });
-                  }}
-                  data-testid="wizard-close"
-                >
+                <Button onClick={onClose} data-testid="wizard-close">
                   {m.wizard.close}
                 </Button>
               </WizardActions>
@@ -271,22 +306,6 @@ export function ImportItems({
           ) : null}
         </Wizard>
       )}
-      {!session.writable ? (
-        <Notice>{m.import.readOnly}</Notice>
-      ) : step.kind === 'idle' ? (
-        <Button
-          className="self-start"
-          data-testid="import-start"
-          onClick={() => {
-            setError(undefined);
-            setFile(undefined);
-            setWithPassphrase(false);
-            setStep({ kind: 'file' });
-          }}
-        >
-          {m.import.choose}
-        </Button>
-      ) : null}
     </section>
   );
 }

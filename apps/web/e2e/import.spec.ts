@@ -40,8 +40,7 @@ function exportFile(encrypted: boolean) {
 
 async function preview(page: Page) {
   await openSettingsPage(page, 'import');
-  await page.getByTestId('import-start').click();
-  await page.getByTestId('import-source').selectOption('bitwarden');
+  await page.getByRole('radio', { name: 'Bitwarden' }).check();
   await expect(page.getByText('holds every secret in plaintext')).toBeVisible();
   await page.getByTestId('import-file').setInputFiles(exportFile(true));
   await page.getByTestId('file-continue').click();
