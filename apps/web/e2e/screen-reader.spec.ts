@@ -264,9 +264,9 @@ for (const [layout, width] of WIDTHS) {
     await page.getByTestId('input-2FA').fill(TOTP);
     await button(page, 'Save').click();
     await expect(page.getByRole('heading', { name: 'Harbor', level: 1 })).toBeVisible();
+    // A TOTP takes a card of its own, outside the titled ones (D316).
     await expect(main).toMatchAriaSnapshot(`
-      - region "Other fields":
-        - heading "Other fields" [level=2]
+      - article "Harbor":
         - term: 2FA
         - definition:
           - text: /^Current code \\d\\d\\d \\d\\d\\d Changes in \\d+ s$/
@@ -281,10 +281,11 @@ for (const [layout, width] of WIDTHS) {
       - article "Harbor":
         - heading "Harbor" [level=1]
         - button "Edit"
-        - button "More actions"
+        - button "More actions"${layout === 'mobile' ? '\n        - heading "More actions" [level=2]' : ''}
         - button "Duplicate"
         - button "History"
-        - button "Move to trash"
+        - separator
+        - button "Move to trash"${layout === 'mobile' ? '\n        - button "Cancel"' : ''}
     `);
     await page.keyboard.press('Escape');
 

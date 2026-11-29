@@ -30,7 +30,7 @@ function Ring({ seconds, period }: { readonly seconds: number; readonly period: 
       aria-hidden="true"
       data-testid="totp-ring"
       data-seconds={seconds}
-      className={`size-8.5 shrink-0 -rotate-90 ${ringTone(seconds)}`}
+      className={`size-11 shrink-0 -rotate-90 ${ringTone(seconds)}`}
     >
       <circle cx="17" cy="17" r={R} fill="none" strokeWidth="3" className="stroke-line" />
       <circle
@@ -97,14 +97,14 @@ export function TotpView({
   const account = [value.issuer, value.accountName].filter((t) => t !== undefined).join(' · ');
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <Ring seconds={remaining} period={period} />
         <div className="flex min-w-0 flex-1 flex-col">
           {/* A name on a plain span is not read: the label is text a screen reader reaches. */}
           <span className="sr-only">{m.items.totpCode}</span>
           <span
             data-testid={`totp-${name}`}
-            className="font-mono text-2xl tracking-wider tabular-nums"
+            className="font-mono text-2xl font-semibold tracking-wider whitespace-nowrap tabular-nums sm:text-3xl"
           >
             {current ? grouped(current) : '\u00a0'}
           </span>
@@ -120,6 +120,7 @@ export function TotpView({
             onCopy={() => {
               copy(current);
             }}
+            bordered
           />
         ) : null}
       </div>

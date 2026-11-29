@@ -38,11 +38,11 @@ export function ToastRegion({ children }: { readonly children: ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      {/* Above the phone's bottom navigation. */}
+      {/* Above the phone's bottom navigation; at the corner of a desktop's detail (D316). */}
       <div
         role="status"
         data-testid="toast-region"
-        className={`pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4 ${layout === 'mobile' ? 'bottom-20' : 'bottom-4'}`}
+        className={`pointer-events-none fixed inset-x-0 z-40 flex px-4 ${layout === 'mobile' ? 'bottom-20 justify-center' : layout === 'desktop' ? 'bottom-6 justify-end px-8' : 'bottom-4 justify-center'}`}
       >
         {toast ? (
           <p

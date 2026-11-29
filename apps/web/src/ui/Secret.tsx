@@ -60,14 +60,21 @@ export function CopyButton({
   name,
   checked,
   onCopy,
+  bordered = false,
 }: {
   readonly label: string;
   readonly name: string;
   readonly checked: boolean;
   readonly onCopy: () => void;
+  /** A secondary button, as the TOTP code's (D316). */
+  readonly bordered?: boolean;
 }) {
   return (
-    <Button variant="quiet" aria-label={`${label}: ${name}`} onClick={onCopy}>
+    <Button
+      variant={bordered ? 'secondary' : 'quiet'}
+      aria-label={`${label}: ${name}`}
+      onClick={onCopy}
+    >
       {checked ? <CopyCheck shown /> : <Icon name="copy" className="me-2" />}
       {label}
     </Button>

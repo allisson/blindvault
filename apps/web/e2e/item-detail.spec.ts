@@ -57,10 +57,11 @@ test('the detail shows chips, titled cards and the actions menu (D247)', async (
   // A secret's buttons carry an icon beside their visible text.
   await expect(button(page, 'Show').locator('svg')).toHaveCount(1);
   await expect(button(page, 'Copy: Password').locator('svg')).toHaveCount(1);
-  // Other fields: Copy and Open are icon buttons, named and with a tooltip (D254).
+  // Other fields: Copy carries its text on a desktop (D316), Open is an icon button, named and
+  // with a tooltip (D254).
   const copyUser = button(page, 'Copy: Username');
-  await expect(copyUser).toHaveAttribute('title', 'Copy');
-  await expect(copyUser).toHaveText('');
+  await expect(copyUser).toHaveText('Copy');
+  await expect(copyUser).not.toHaveAttribute('title');
   await expect(page.getByRole('link', { name: 'Open: Website', exact: true })).toHaveAttribute(
     'href',
     'https://bank.example/login',
@@ -78,6 +79,16 @@ test('the detail shows chips, titled cards and the actions menu (D247)', async (
   await expect(button(page, 'Duplicate')).toHaveCount(0);
   // History is also a link at the detail's foot (D254).
   await expect(button(page, 'History')).toBeVisible();
+
+  // A phone: Copy is an icon button again, and the menu a bottom sheet with Cancel (D316).
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(copyUser).toHaveText('');
+  await expect(copyUser).toHaveAttribute('title', 'Copy');
+  await button(page, 'More actions').click();
+  const sheet = page.locator(':popover-open');
+  await expect(sheet.getByRole('heading', { name: 'More actions' })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(button(page, 'Duplicate')).toHaveCount(0);
 });
 
 test('a shown seed phrase is a numbered grid of its words (D247)', async ({ page }) => {

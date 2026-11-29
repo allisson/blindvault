@@ -211,17 +211,25 @@ export function ConfirmDialog({
 /**
  * A "…" button whose actions open below it in a native popover (D245): the browser closes it on
  * Escape or a click outside, and Tab moves through its buttons, a disclosure rather than an ARIA
- * menu. Choosing an action closes it.
+ * menu. Choosing an action closes it. With `sheet`, a phone shows them as a bottom sheet titled
+ * by `label`, with Cancel at its foot (D316).
  */
 export function Overflow({
   label,
   className = '',
+  bordered = false,
+  sheet: sheetAsked = false,
   children,
 }: {
   readonly label: string;
   readonly className?: string;
+  /** Drawn as a secondary button, beside one (D316). */
+  readonly bordered?: boolean;
+  readonly sheet?: boolean;
   readonly children: ReactNode;
 }) {
+  const m = useMessages();
+  const sheet = useLayout() === 'mobile' && sheetAsked;
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLDivElement>(null);
@@ -232,20 +240,21 @@ export function Overflow({
     const place = (e: Event) => {
       const at = button.current?.getBoundingClientRect();
       if (!at || (e as ToggleEvent).newState !== 'open') return;
-      pop.style.top = `${String(at.bottom + 4)}px`;
-      pop.style.right = `${String(document.documentElement.clientWidth - at.right)}px`;
+      // A sheet sits at the bottom; a popover under its button.
+      pop.style.top = sheet ? '' : `${String(at.bottom + 4)}px`;
+      pop.style.right = sheet ? '' : `${String(document.documentElement.clientWidth - at.right)}px`;
     };
     pop.addEventListener('beforetoggle', place);
     return () => {
       pop.removeEventListener('beforetoggle', place);
     };
-  }, []);
+  }, [sheet]);
   return (
     <>
       <Button
         ref={button}
-        variant="quiet"
-        className={className}
+        variant={bordered ? 'secondary' : 'quiet'}
+        className={`${bordered ? 'px-3' : ''} ${className}`}
         aria-label={label}
         title={label}
         popoverTarget={id}
@@ -256,14 +265,24 @@ export function Overflow({
         ref={popover}
         id={id}
         popover="auto"
-        className="fixed inset-auto m-0 min-w-48 flex-col gap-1 rounded-card border border-line bg-raised p-1 text-fg shadow-raised [&:popover-open]:flex"
+        className={`fixed m-0 flex-col gap-1 bg-raised text-fg shadow-raised [&:popover-open]:flex ${
+          sheet
+            ? 'inset-x-0 top-auto bottom-0 max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-card p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop:bg-scrim [&>button]:min-h-12 [&>button]:text-base'
+            : 'inset-auto min-w-48 rounded-card border border-line p-1'
+        }`}
         onClick={(e) => {
           if (e.target instanceof Element && e.target.closest('button')) {
             e.currentTarget.hidePopover();
           }
         }}
       >
+        {sheet ? <h2 className="px-4 pb-2 text-sm font-medium text-muted">{label}</h2> : null}
         {children}
+        {sheet ? (
+          <Button variant="secondary" className="mt-3">
+            {m.items.cancel}
+          </Button>
+        ) : null}
       </div>
     </>
   );

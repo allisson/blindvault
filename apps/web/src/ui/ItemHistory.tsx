@@ -23,7 +23,7 @@ function VersionFields({
 }) {
   const m = useLanguage().messages;
   return (
-    <dl className="flex flex-col gap-3">
+    <dl className="flex flex-col divide-y divide-line border-t border-line [&>div]:pt-3">
       {item.fields.map((field, i) => {
         const name = fieldName(m, item, field);
         return (
@@ -93,6 +93,23 @@ export function ItemHistory({
   if (!view) return null;
   const restorable = view.item !== undefined && view.readOnly === undefined && !view.inTrash;
   const when = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const restore = (versionId: Uint8Array) => {
+    setWorking(true);
+    setError(undefined);
+    const from = nav.current();
+    session.restoreVersion(id, versionId).then(
+      () => {
+        onChange();
+        nav.follow(from, () => {
+          nav.back();
+        });
+      },
+      (e: unknown) => {
+        setWorking(false);
+        setError(writeError(e, m));
+      },
+    );
+  };
 
   return (
     <article className="flex w-full max-w-2xl flex-col gap-4 p-4">
@@ -110,67 +127,53 @@ export function ItemHistory({
       <h1 className="text-title break-words">
         {format(m.items.historyTitle, { title: view.item?.title ?? m.items.newerTitle })}
       </h1>
-      <Notice>{m.items.historyNote}</Notice>
       {versions === undefined ? (
         <p className="text-sm text-muted">{m.items.historyLoading}</p>
       ) : versions.length === 0 ? (
         <p className="text-sm text-muted">{m.items.noHistory}</p>
       ) : null}
-      {/* A timeline, newest first: a mark per version on one line (D315). */}
-      <ol className="flex flex-col">
+      {/* A card per version, newest first and marked (D316). */}
+      <ol className="flex flex-col gap-3">
         {(versions ?? []).map((v, i) => (
-          <li key={hex(v.versionId)} className="flex gap-3">
-            <span aria-hidden="true" className="flex flex-col items-center">
-              <span
-                className={`mt-4 size-3 shrink-0 rounded-full ${i === 0 ? 'bg-accent' : 'bg-control'}`}
-              />
-              <span className="w-px flex-1 bg-line" />
-            </span>
-            <div className="mb-4 flex min-w-0 flex-1 flex-col gap-3 rounded-card border border-line bg-raised p-4">
-              <header className="flex flex-col gap-1">
-                <h2 className="font-semibold break-words">{v.item?.title ?? m.items.newerTitle}</h2>
-                <p className="text-sm text-muted">{when.format(v.hlc.physicalMs)}</p>
-              </header>
-              {v.readOnly === 'newer-content' ? <Notice>{m.items.versionNewer}</Notice> : null}
-              {v.readOnly === 'future-clock' ? <Notice>{m.items.versionClock}</Notice> : null}
-              {v.item ? (
-                <VersionFields
-                  item={v.item}
-                  clearSeconds={session.preferences.clipboardClearSeconds}
-                  session={session}
-                  blobWrites={blobWrites}
-                />
-              ) : null}
+          <li
+            key={hex(v.versionId)}
+            className={`flex min-w-0 flex-col gap-3 rounded-card border bg-raised p-4 ${i === 0 ? 'border-accent' : 'border-line'}`}
+          >
+            <header className="flex flex-wrap items-start gap-3">
+              <Icon name="history" className="mt-1 text-muted" />
+              <div className="flex min-w-0 flex-1 basis-40 flex-col">
+                <h2 className="font-semibold">{when.format(v.hlc.physicalMs)}</h2>
+                <p className="text-sm break-words text-muted">
+                  {v.item?.title ?? m.items.newerTitle}
+                </p>
+              </div>
               {restorable && v.item && v.readOnly === undefined && session.writable ? (
                 <Button
-                  variant="quiet"
-                  className="self-start"
+                  variant="secondary"
                   disabled={working}
                   onClick={() => {
-                    setWorking(true);
-                    setError(undefined);
-                    const from = nav.current();
-                    session.restoreVersion(id, v.versionId).then(
-                      () => {
-                        onChange();
-                        nav.follow(from, () => {
-                          nav.back();
-                        });
-                      },
-                      (e: unknown) => {
-                        setWorking(false);
-                        setError(writeError(e, m));
-                      },
-                    );
+                    restore(v.versionId);
                   }}
                 >
+                  <Icon name="rotate-ccw" className="me-2" />
                   {m.items.restoreVersion}
                 </Button>
               ) : null}
-            </div>
+            </header>
+            {v.readOnly === 'newer-content' ? <Notice>{m.items.versionNewer}</Notice> : null}
+            {v.readOnly === 'future-clock' ? <Notice>{m.items.versionClock}</Notice> : null}
+            {v.item ? (
+              <VersionFields
+                item={v.item}
+                clearSeconds={session.preferences.clipboardClearSeconds}
+                session={session}
+                blobWrites={blobWrites}
+              />
+            ) : null}
           </li>
         ))}
       </ol>
+      <Notice icon="info">{m.items.historyNote}</Notice>
       {error ? (
         <p role="alert" className="text-sm text-danger">
           {error}
