@@ -6,9 +6,20 @@ import { recordIdPrefix } from '../app/backup-file';
 import { type SyncCheck, type SyncStage } from '../app/sync';
 import { useLanguage, useMessages } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
-import { Button, Notice } from './components';
+import { Badge, Button, CardMark, Notice } from './components';
 import { MergeNotices } from './MergeBackup';
-import { NetworkOptions, PasteText, PayloadText, Rejected } from './Pairing';
+import {
+  CodeRead,
+  NetworkOptions,
+  OtherFirst,
+  PasteText,
+  PayloadText,
+  Rejected,
+  type Role,
+  RoleChoice,
+  StepTitle,
+  Waiting,
+} from './Pairing';
 import { recordTypeName } from './Settings';
 import { Wizard, WizardActions, type WizardStep, useStep } from './Wizard';
 
@@ -52,18 +63,19 @@ function leavingText(m: Messages, session: VaultSession): string {
     : format(m.sync.leaving, { seconds: String(hidden) });
 }
 
-/** The steps of a sync, with what to do on `name` (D253). */
-function syncSteps(m: Messages, name: string, how: string): readonly WizardStep[] {
+/**
+ * The three steps of a sync, with what to do on `name` (D253, D316); the first says it at its top.
+ */
+function syncSteps(m: Messages, name: string): readonly WizardStep[] {
   const s = m.sync;
   return [
-    { name: s.steps.role, other: how },
+    { name: s.steps.role },
     { name: s.steps.codes, other: m.wizard.codes },
-    { name: s.steps.syncing, other: format(s.other.syncing, { name }) },
-    { name: s.steps.done, other: format(s.other.done, { name }) },
+    { name: s.steps.sync, other: format(s.other.sync, { name }) },
   ];
 }
 
-/** The step `stage` belongs to; `undefined` for a failure (D253). */
+/** The step `stage` belongs to, the exchange of records within the last; `undefined` for a failure. */
 function stageStep(stage: SyncStage): number | undefined {
   switch (stage.kind) {
     case 'preparing':
@@ -73,9 +85,8 @@ function stageStep(stage: SyncStage): number | undefined {
     case 'connecting':
       return 2;
     case 'connected':
-      return 3;
     case 'synced':
-      return 4;
+      return 3;
     case 'failed':
       return undefined;
   }
@@ -154,53 +165,80 @@ function StageBody({
     case 'offer':
       return (
         <>
-          <p className="text-sm">{format(s.offerIntro, { name })}</p>
-          <PayloadText text={stage.text} label={s.offerLabel} channel={channel} />
+          <div className="grid gap-4 @lg:grid-cols-2 @lg:items-start">
+            <PayloadText
+              text={stage.text}
+              label={s.offerLabel}
+              channel={null}
+              badge={m.wizard.yourCode}
+              hint={format(s.offerIntro, { name })}
+            />
+            <PasteText
+              label={format(s.answerPaste, { name })}
+              submit={s.connect}
+              badge={format(s.answerPaste, { name })}
+              hint={format(s.answerHint, { name })}
+              onPaste={(text) => controller.syncPayload(text)}
+              errorOf={(check) => pasteError(m, check, name)}
+            />
+          </div>
+          <Waiting>{format(s.waitingAnswer, { name })}</Waiting>
+          <p className="text-sm text-muted">{channel}</p>
           <Notice>{leaving}</Notice>
-          <PasteText
-            label={format(s.answerPaste, { name })}
-            submit={s.connect}
-            onPaste={(text) => controller.syncPayload(text)}
-            errorOf={(check) => pasteError(m, check, name)}
-          />
         </>
       );
     case 'scan':
       return (
         <>
-          <p className="text-sm">{format(s.scanIntro, { name })}</p>
-          <Notice>{leaving}</Notice>
           <PasteText
             label={format(s.offerPaste, { name })}
             submit={s.next}
+            badge={format(s.theirCode, { name })}
+            hint={format(s.scanIntro, { name })}
             onPaste={(text) => controller.syncPayload(text)}
             errorOf={(check) => pasteError(m, check, name)}
           />
+          <Notice>{leaving}</Notice>
         </>
       );
     case 'answer':
       return (
         <>
-          <p className="text-sm">{format(s.answerIntro, { name })}</p>
-          <PayloadText text={stage.text} label={s.answerLabel} channel={channel} />
+          <CodeRead>{format(s.codeRead, { name })}</CodeRead>
+          <PayloadText
+            text={stage.text}
+            label={s.answerLabel}
+            channel={null}
+            badge={m.wizard.yourAnswer}
+            hint={format(s.answerIntro, { name })}
+          />
+          <p className="text-sm text-muted">{channel}</p>
           <Notice>{leaving}</Notice>
-          <p role="status">{s.waiting}</p>
+          <Waiting>{s.waiting}</Waiting>
         </>
       );
     case 'connecting':
-      return <p role="status">{s.connecting}</p>;
+      return <Waiting>{s.connecting}</Waiting>;
     case 'connected':
-      return (
-        <p role="status" data-testid="sync-connected">
-          {format(s.connected, { name })}
-        </p>
-      );
+      return <Waiting data-testid="sync-connected">{format(s.connected, { name })}</Waiting>;
     case 'synced':
       return (
         <>
-          <p role="status" data-testid="sync-done">
-            {format(s.synced, { name })}
-          </p>
+          <CardMark name="refresh-cw" tone="accent" />
+          <StepTitle data-testid="sync-done">{format(s.synced, { name })}</StepTitle>
+          <p className="text-sm text-muted">{s.syncedIntro}</p>
+          {stage.live ? (
+            <p
+              className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-raised px-4 py-3 text-sm"
+              data-testid="sync-live"
+            >
+              <Badge tone="accent" className="inline-flex items-center gap-2">
+                <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+                {s.liveBadge}
+              </Badge>
+              <span className="text-muted">{s.liveVerified}</span>
+            </p>
+          ) : null}
           <MergeNotices
             result={stage.result}
             recovery={session.recovery}
@@ -281,6 +319,7 @@ export function SyncDevice({
   const current = useSyncExternalStore(controller.subscribe, () => controller.syncPeer);
   const [sameNetwork, setSameNetwork] = useState(false);
   const [outcome, setOutcome] = useState<SyncStart>();
+  const [role, setRole] = useState<Role>();
   // Picking another device, closing this one or leaving Settings ends the sync in progress, unless
   // it is live (D225).
   useEffect(
@@ -295,15 +334,8 @@ export function SyncDevice({
   useEffect(() => {
     if (unseen) controller.seenSync();
   }, [controller, unseen]);
-  const start = (role: 'initiator' | 'responder') => {
-    setOutcome(controller.startSync(peer.deviceId, role, { sameNetwork }, purpose));
-  };
   const error = startError(m, outcome, name);
-  const steps = syncSteps(
-    m,
-    name,
-    format(purpose === 'retirement' ? s.notifyHow : s.how, { name }),
-  );
+  const steps = syncSteps(m, name);
   const title = format(purpose === 'retirement' ? s.notifyTitle : s.title, { name });
   return (
     <div className="flex flex-col gap-3" data-testid="sync">
@@ -320,30 +352,31 @@ export function SyncDevice({
         />
       ) : (
         <Wizard steps={steps} step={1} title={title} onCancel={onClose}>
-          <p className="text-sm">{format(s.chooseRole, { name })}</p>
+          <OtherFirst>
+            {format(purpose === 'retirement' ? s.notifyHow : s.how, { name })}
+          </OtherFirst>
+          <RoleChoice
+            role={role}
+            onChange={setRole}
+            testIds={{ show: 'sync-first', read: 'sync-read' }}
+          />
           <NetworkOptions checked={sameNetwork} onChange={setSameNetwork} />
           {error ? (
             <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           ) : null}
+          {purpose === 'sync' ? <p className="text-sm text-muted">{s.liveNote}</p> : null}
           <WizardActions>
             <Button
+              disabled={role === undefined}
               onClick={() => {
-                start('initiator');
+                if (role)
+                  setOutcome(controller.startSync(peer.deviceId, role, { sameNetwork }, purpose));
               }}
-              data-testid="sync-first"
+              data-testid="sync-continue"
             >
-              {s.first}
-            </Button>
-            <Button
-              variant="quiet"
-              onClick={() => {
-                start('responder');
-              }}
-              data-testid="sync-read"
-            >
-              {format(s.read, { name })}
+              {m.wizard.continue}
             </Button>
           </WizardActions>
         </Wizard>

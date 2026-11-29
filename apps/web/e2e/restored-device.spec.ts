@@ -97,7 +97,7 @@ test('a restored device is unregistered, is told to get re-admitted, and retires
   await button(page, 'See the devices').click();
   await expect(page.getByTestId('ready')).toHaveCount(0);
   // The re-admission opens at the choice of who shows first (D234).
-  await expect(page.getByTestId('readmission-first')).toBeFocused();
+  await expect(page.getByTestId('readmission-first').getByRole('radio')).toBeFocused();
   await button(page, 'Cancel').click();
 
   // Settings keeps it while unregistered: the old device is listed, this one is not.

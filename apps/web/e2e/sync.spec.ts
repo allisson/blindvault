@@ -119,7 +119,12 @@ test('two paired devices connect from their sync codes, each with the other pick
   await a.getByTestId('device-sync').click();
   const syncA = a.getByTestId('sync');
   await checkSameNetwork(syncA);
+  // Three steps; Continue waits for a role (D316).
+  await expect(syncA.getByTestId('wizard-step')).toHaveText('Step 1 of 3: Choose a role');
+  await expect(syncA.getByTestId('sync-continue')).toBeDisabled();
   await syncA.getByTestId('sync-first').click();
+  await syncA.getByTestId('sync-continue').click();
+  await expect(syncA.getByTestId('wizard-step')).toHaveText('Step 2 of 3: Exchange the codes');
   const offer = syncA.getByTestId('pairing-text');
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
   const offerText = await offer.inputValue();
@@ -135,6 +140,7 @@ test('two paired devices connect from their sync codes, each with the other pick
   const syncB = b.getByTestId('sync');
   await checkSameNetwork(syncB);
   await syncB.getByTestId('sync-read').click();
+  await syncB.getByTestId('sync-continue').click();
   await expect(
     syncB.getByText(
       'This vault locks as soon as BlindVault is hidden, which ends the sync: copy and paste without leaving the app, or change the hidden-app lock in Settings → Locking.',
@@ -156,6 +162,8 @@ test('two paired devices connect from their sync codes, each with the other pick
 
   await expect(a.getByTestId('sync-done')).toBeVisible({ timeout: 30_000 });
   await expect(b.getByTestId('sync-done')).toBeVisible({ timeout: 30_000 });
+  await expect(a.getByTestId('wizard-step')).toHaveText('Step 3 of 3: Sync');
+  await expect(a.getByTestId('sync-live')).toContainText('Connected, identity verified.');
   await expect(a.getByTestId('merge-result')).toContainText('Merged: 0 added, 0 replaced.');
 
   // Ending on A ends B's sync with A's abort, inside the Noise channel (§11.2, D218).
@@ -215,6 +223,7 @@ test('A retires B, then tells it: B merges its retired record and shows the D41 
   );
   await checkSameNetwork(syncA);
   await syncA.getByTestId('sync-first').click();
+  await syncA.getByTestId('sync-continue').click();
   const offer = syncA.getByTestId('pairing-text');
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
 
@@ -223,6 +232,7 @@ test('A retires B, then tells it: B merges its retired record and shows the D41 
   const syncB = b.getByTestId('sync');
   await checkSameNetwork(syncB);
   await syncB.getByTestId('sync-read').click();
+  await syncB.getByTestId('sync-continue').click();
   await syncB.getByTestId('pairing-paste').fill(await offer.inputValue());
   await button(b, 'Show my answer').click();
   const answer = syncB.getByTestId('pairing-text');
@@ -274,12 +284,14 @@ test('A retires B during an open sync: B merges its retired record and shows the
   const syncA = a.getByTestId('sync');
   await checkSameNetwork(syncA);
   await syncA.getByTestId('sync-first').click();
+  await syncA.getByTestId('sync-continue').click();
   const offer = syncA.getByTestId('pairing-text');
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
   await b.getByTestId('device-sync').click();
   const syncB = b.getByTestId('sync');
   await checkSameNetwork(syncB);
   await syncB.getByTestId('sync-read').click();
+  await syncB.getByTestId('sync-continue').click();
   await syncB.getByTestId('pairing-paste').fill(await offer.inputValue());
   await button(b, 'Show my answer').click();
   const answer = syncB.getByTestId('pairing-text');
@@ -308,12 +320,14 @@ async function connect(a: Page, b: Page) {
   const syncA = a.getByTestId('sync');
   await checkSameNetwork(syncA);
   await syncA.getByTestId('sync-first').click();
+  await syncA.getByTestId('sync-continue').click();
   const offer = syncA.getByTestId('pairing-text');
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
   await b.getByTestId('device-sync').click();
   const syncB = b.getByTestId('sync');
   await checkSameNetwork(syncB);
   await syncB.getByTestId('sync-read').click();
+  await syncB.getByTestId('sync-continue').click();
   await syncB.getByTestId('pairing-paste').fill(await offer.inputValue());
   await button(b, 'Show my answer').click();
   const answer = syncB.getByTestId('pairing-text');
@@ -487,12 +501,14 @@ test('the stored record of a retired B that fails verification: A sends nothing,
   const syncA = a.getByTestId('sync');
   await checkSameNetwork(syncA);
   await syncA.getByTestId('sync-first').click();
+  await syncA.getByTestId('sync-continue').click();
   const offer = syncA.getByTestId('pairing-text');
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
   await b.getByTestId('device-sync').click();
   const syncB = b.getByTestId('sync');
   await checkSameNetwork(syncB);
   await syncB.getByTestId('sync-read').click();
+  await syncB.getByTestId('sync-continue').click();
   await syncB.getByTestId('pairing-paste').fill(await offer.inputValue());
   await button(b, 'Show my answer').click();
   const answer = syncB.getByTestId('pairing-text');

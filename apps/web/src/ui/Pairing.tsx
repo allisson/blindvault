@@ -544,7 +544,7 @@ function flowSteps(m: Messages, flow: PairingFlow): readonly WizardStep[] {
     case 'readmit': {
       const r = m.readmission;
       return [
-        { name: r.steps.role, other: r.how },
+        { name: r.steps.role },
         { name: r.steps.codes, other: w.codes },
         { name: r.steps.sas, other: w.sas },
         { name: r.steps.done, other: r.otherDone },
@@ -588,7 +588,7 @@ function stageStep(stage: PairingStage): number | undefined {
 }
 
 /** A step's heading, under the wizard's title (D316). */
-function StepTitle({ children, ...props }: ComponentProps<'h3'>) {
+export function StepTitle({ children, ...props }: ComponentProps<'h3'>) {
   return (
     <h3 className="text-xl font-bold" {...props}>
       {children}
@@ -597,11 +597,117 @@ function StepTitle({ children, ...props }: ComponentProps<'h3'>) {
 }
 
 /** A wait, with its clock. */
-function Waiting({ children }: { readonly children: ReactNode }) {
+export function Waiting({ children, ...props }: ComponentProps<'p'>) {
   return (
-    <p role="status" className="flex items-center gap-2 text-sm text-muted">
+    <p role="status" className="flex items-center gap-2 text-sm text-muted" {...props}>
       <Icon name="timer" />
       {children}
+    </p>
+  );
+}
+
+/** The other device's code was read: its answer comes next (D316). */
+export function CodeRead({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 rounded-control bg-accent-soft px-3 py-2 text-sm font-medium text-accent-text">
+      <Icon name="check" />
+      {children}
+    </p>
+  );
+}
+
+/** Which device shows its code first in a sync or a re-admission. */
+export type Role = 'initiator' | 'responder';
+
+/**
+ * Who shows the code first, as two cards to pick from (D316): either works, as long as each device
+ * picks the other one.
+ */
+export function RoleChoice({
+  role,
+  onChange,
+  testIds,
+}: {
+  readonly role: Role | undefined;
+  readonly onChange: (role: Role) => void;
+  readonly testIds: { readonly show: string; readonly read: string };
+}) {
+  const w = useMessages().wizard;
+  const name = useId();
+  const cards = [
+    {
+      value: 'initiator',
+      icon: 'qr-code',
+      title: w.roleShow,
+      hint: w.roleShowHint,
+      testId: testIds.show,
+    },
+    {
+      value: 'responder',
+      icon: 'camera',
+      title: w.roleRead,
+      hint: w.roleReadHint,
+      testId: testIds.read,
+    },
+  ] as const;
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-3 font-semibold">{w.roleQuestion}</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {cards.map((c) => {
+          const checked = role === c.value;
+          return (
+            <label
+              key={c.value}
+              className="flex cursor-pointer items-start gap-3 rounded-card border border-line bg-raised p-4 has-checked:border-accent has-checked:bg-accent-soft has-checked:ring-1 has-checked:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus"
+              data-testid={c.testId}
+            >
+              <input
+                type="radio"
+                className="sr-only"
+                name={name}
+                checked={checked}
+                onChange={() => {
+                  onChange(c.value);
+                }}
+                aria-label={c.title}
+                aria-describedby={`${name}-${c.value}`}
+              />
+              <span
+                aria-hidden="true"
+                className="flex size-10 shrink-0 items-center justify-center rounded-control bg-subtle text-fg"
+              >
+                <Icon name={c.icon} />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="font-semibold">{c.title}</span>
+                <span id={`${name}-${c.value}`} className="text-sm text-muted">
+                  {c.hint}
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${checked ? 'border-accent bg-accent text-accent-ink' : 'border-control'}`}
+              >
+                {checked ? <Icon name="check" /> : null}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      <p className="text-sm text-muted">{w.roleDiffer}</p>
+    </fieldset>
+  );
+}
+
+/** What to do on the other device first, at the top of a first step (D316). */
+export function OtherFirst({ children }: { readonly children: ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 rounded-control bg-subtle px-3 py-2 text-sm">
+      <span className="flex h-5 items-center">
+        <Icon name="monitor-smartphone" className="text-muted" />
+      </span>
+      <span>{children}</span>
     </p>
   );
 }
@@ -860,15 +966,24 @@ function StageBody({
       if (readmit) {
         return (
           <>
-            <p className="text-sm">{r.offerIntro}</p>
-            <PayloadText text={stage.text} label={p.offerLabel} />
+            <div className="grid gap-4 @lg:grid-cols-2 @lg:items-start">
+              <PayloadText
+                text={stage.text}
+                label={p.offerLabel}
+                badge={m.wizard.yourCode}
+                hint={r.offerIntro}
+              />
+              <PasteText
+                label={r.answerPaste}
+                submit={p.connect}
+                badge={r.answerPaste}
+                hint={r.answerHint}
+                onPaste={(text) => Promise.resolve(controller.pairingAnswer(text))}
+                errorOf={(check) => payloadError(m, check, flow)}
+              />
+            </div>
+            <Waiting>{r.waitingAnswer}</Waiting>
             <Notice>{leaving}</Notice>
-            <PasteText
-              label={r.answerPaste}
-              submit={p.connect}
-              onPaste={(text) => Promise.resolve(controller.pairingAnswer(text))}
-              errorOf={(check) => payloadError(m, check, flow)}
-            />
           </>
         );
       }
@@ -905,14 +1020,15 @@ function StageBody({
       if (readmit) {
         return (
           <>
-            <p className="text-sm">{r.scanIntro}</p>
-            <Notice>{leaving}</Notice>
             <PasteText
               label={r.offerPaste}
               submit={m.join.next}
+              badge={r.theirCode}
+              hint={r.scanIntro}
               onPaste={(text) => controller.joinOffer(text)}
               errorOf={(check) => payloadError(m, check, flow)}
             />
+            <Notice>{leaving}</Notice>
           </>
         );
       }
@@ -934,20 +1050,22 @@ function StageBody({
       if (readmit) {
         return (
           <>
-            <p className="text-sm">{r.answerIntro}</p>
-            <PayloadText text={stage.text} label={m.join.answerLabel} />
+            <CodeRead>{r.codeRead}</CodeRead>
+            <PayloadText
+              text={stage.text}
+              label={m.join.answerLabel}
+              badge={m.wizard.yourAnswer}
+              hint={r.answerIntro}
+            />
             <Notice>{leaving}</Notice>
-            <p role="status">{m.join.waitingConnection}</p>
+            <Waiting>{m.join.waitingConnection}</Waiting>
           </>
         );
       }
       return (
         <>
           <StepTitle>{p.codesTitle}</StepTitle>
-          <p className="flex items-center gap-2 rounded-control bg-accent-soft px-3 py-2 text-sm font-medium text-accent-text">
-            <Icon name="check" />
-            {m.join.inviteRead}
-          </p>
+          <CodeRead>{m.join.inviteRead}</CodeRead>
           <PayloadText
             text={stage.text}
             label={m.join.answerLabel}
@@ -959,7 +1077,7 @@ function StageBody({
         </>
       );
     case 'connecting':
-      return <p role="status">{p.connecting}</p>;
+      return <Waiting>{p.connecting}</Waiting>;
     case 'sas':
       return (
         <>
@@ -1005,9 +1123,7 @@ function StageBody({
       );
     case 'transfer':
       return (
-        <p role="status">
-          {readmit ? r.merging : flow === 'invite' ? p.sending : m.join.receiving}
-        </p>
+        <Waiting>{readmit ? r.merging : flow === 'invite' ? p.sending : m.join.receiving}</Waiting>
       );
     case 'done':
       return (
@@ -1038,9 +1154,11 @@ function StageBody({
     case 'readmitted':
       return (
         <>
-          <p role="status" data-testid="readmission-done">
+          <CardMark name="check" tone="accent" />
+          <StepTitle data-testid="readmission-done">
             {format(r.done, { name: stage.name })}
-          </p>
+          </StepTitle>
+          <p className="text-sm text-muted">{r.doneIntro}</p>
           {stage.peerCommitted ? null : (
             <Notice>
               <span data-testid="readmission-not-committed">{r.notCommitted}</span>
@@ -1510,6 +1628,7 @@ export function ReadmitDevice({
   const [sameNetwork, setSameNetwork] = useState(false);
   const [working, setWorking] = useState(false);
   const [outcome, setOutcome] = useState<ReadmissionStart>();
+  const [role, setRole] = useState<Role>();
   // Leaving Settings ends a re-admission in progress, as a pairing.
   useEffect(
     () => () => {
@@ -1517,11 +1636,11 @@ export function ReadmitDevice({
     },
     [controller],
   );
-  const start = (role: 'initiator' | 'responder') => {
+  const start = (chosen: Role) => {
     setWorking(true);
     setOutcome(undefined);
     void controller
-      .startReadmission(role, {
+      .startReadmission(chosen, {
         sameNetwork,
         defaultName: deviceName(navigator.userAgent, platform.kind),
       })
@@ -1586,7 +1705,12 @@ export function ReadmitDevice({
                 }
           }
         >
-          <p className="text-sm">{r.chooseRole}</p>
+          <OtherFirst>{r.how}</OtherFirst>
+          <RoleChoice
+            role={role}
+            onChange={setRole}
+            testIds={{ show: 'readmission-first', read: 'readmission-paste' }}
+          />
           <NetworkOptions checked={sameNetwork} onChange={setSameNetwork} />
           {error ? (
             <p role="alert" className="text-sm text-danger">
@@ -1595,23 +1719,13 @@ export function ReadmitDevice({
           ) : null}
           <WizardActions>
             <Button
-              disabled={working}
+              disabled={working || role === undefined}
               onClick={() => {
-                start('initiator');
+                if (role) start(role);
               }}
-              data-testid="readmission-first"
+              data-testid="readmission-continue"
             >
-              {r.first}
-            </Button>
-            <Button
-              variant="quiet"
-              disabled={working}
-              onClick={() => {
-                start('responder');
-              }}
-              data-testid="readmission-paste"
-            >
-              {r.paste}
+              {m.wizard.continue}
             </Button>
           </WizardActions>
         </Wizard>

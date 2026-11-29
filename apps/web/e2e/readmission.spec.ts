@@ -67,6 +67,7 @@ async function startReadmission(page: Page, first: boolean): Promise<void> {
   await button(page, 'Re-admit with another device of this vault…').click();
   await checkSameNetwork(page.getByTestId('readmit-device'));
   await page.getByTestId(first ? 'readmission-first' : 'readmission-paste').click();
+  await page.getByTestId('readmission-continue').click();
 }
 
 /** `a` shows its text, `b` pastes it and answers, `a` connects: both show the same SAS. */

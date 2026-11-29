@@ -275,6 +275,14 @@ const en = {
     drop: 'or drop it here · {types}',
     continue: 'Continue',
     close: 'Close',
+    roleQuestion: 'What does this device do?',
+    roleRead: 'Read the other’s code',
+    roleReadHint: 'Use this device’s camera on the other’s screen, or paste its text.',
+    roleShow: 'Show my code',
+    roleShowHint: 'The other device reads this screen.',
+    roleDiffer: 'Choose a different option on each device. Either one works.',
+    yourCode: 'Your code',
+    yourAnswer: 'Your answer',
   },
   pairing: {
     title: 'Pair a device',
@@ -468,14 +476,10 @@ const en = {
       'Two devices of this vault get to know each other and merge everything they hold, both ways: a device restored from a backup becomes registered, and two devices that never synced meet. No key leaves either device.',
     start: 'Re-admit with another device of this vault…',
     how: 'On the other device, open Settings → Devices → “Re-admit with another device of this vault…” too. One device shows its text first; the other pastes it.',
-    first: 'Show this device’s text first',
-    paste: 'Paste the other device’s text',
-    chooseRole:
-      'Choose which device shows its text first. On the other device, choose the other option.',
     steps: {
-      role: 'Choose who shows first',
+      role: 'Choose a role',
       codes: 'Exchange the codes',
-      sas: 'Compare the numbers',
+      sas: 'Compare the number',
       done: 'Done',
     },
     otherDone: 'It shows the re-admission done.',
@@ -485,14 +489,19 @@ const en = {
     corrupt:
       'This device holds a record it cannot read: re-admission would hand it on. Re-found the vault or restore a backup.',
     offerIntro:
-      'Scan this code with the other device in its re-admission screen, or copy the text to it. Then scan or paste its answer below.',
+      'Show this screen to the other device, which reads the code in its re-admission screen, or copy the text to it.',
     answerPaste: 'The other device’s answer',
+    answerHint: 'Read the answer the other device shows, or paste its text.',
+    theirCode: 'The other device’s code',
+    codeRead: 'The other device’s code read',
+    waitingAnswer: 'Waiting for the other device’s answer…',
     scanIntro: 'Scan the code the other device shows, or paste its re-admission text here.',
     offerPaste: 'The other device’s re-admission text',
     answerIntro:
       'Show this code to the other device, which scans it below its own, or copy this answer back to it.',
     merging: 'Merging the records of the two devices…',
-    done: 'Re-admitted with {name}: both devices know each other and hold the same records.',
+    done: 'Re-admitted with {name}',
+    doneIntro: 'Both devices know each other and hold the same records.',
     notCommitted:
       'This device merged, but the other may not have finished: check it there. Re-admitting again is safe.',
     rejected:
@@ -535,18 +544,14 @@ const en = {
     notifyHow:
       'On {name}, open Settings → Devices and choose “Sync” next to this device. This device sends {name} only its Device record, marked retired, and the sync ends: {name} then shows that it was retired and stops syncing.',
     how: 'On {name}, open Settings → Devices and choose “Sync” next to this device too. One device shows its code first; the other scans or pastes it.',
-    first: 'Show this device’s code first',
-    read: 'Read the code of {name}',
-    chooseRole: 'Choose which device shows its code first. On {name}, choose the other option.',
+    liveNote: 'Once the codes are exchanged, the sync stays live while BlindVault is open on both.',
     steps: {
-      role: 'Choose who shows first',
+      role: 'Choose a role',
       codes: 'Exchange the codes',
-      syncing: 'Syncing',
-      done: 'Done',
+      sync: 'Sync',
     },
     other: {
-      syncing: '{name} exchanges its records with this device.',
-      done: '{name} shows the sync done.',
+      sync: '{name} exchanges its records with this device and shows the sync done.',
     },
     unavailable: 'This browser cannot sync: it offers no WebRTC.',
     refused: {
@@ -559,9 +564,13 @@ const en = {
       'not-retired': '{name} is not retired.',
     },
     offerIntro:
-      'Scan this code with {name} in its sync screen, or copy the text to it. Then scan or paste its answer below.',
+      'Show this screen to {name}, which reads the code in its sync screen, or copy the text to it.',
     offerLabel: 'This device’s sync text',
     answerPaste: 'The answer of {name}',
+    answerHint: 'Read the answer {name} shows, or paste its text.',
+    theirCode: 'The code of {name}',
+    codeRead: 'The code of {name} read',
+    waitingAnswer: 'Waiting for the answer of {name}…',
     connect: 'Connect',
     scanIntro: 'Scan the code {name} shows, or paste its sync text here.',
     offerPaste: 'The sync text of {name}',
@@ -575,14 +584,17 @@ const en = {
     preparing: 'Preparing the connection…',
     connecting: 'Connecting…',
     connected: 'Connected to {name}, its identity verified. Exchanging records…',
-    synced:
-      'Synced with {name}: each device now holds what the other had. While this sync stays open, a change made on either device reaches the other at once, anywhere in the vault.',
+    synced: 'Synced with {name}',
+    syncedIntro:
+      'Each device now holds what the other had. While this sync stays open, a change made on either device reaches the other at once, anywhere in the vault.',
+    liveBadge: 'Live',
+    liveVerified: 'Connected, identity verified.',
     live: 'Live sync with {name}: changes made here reach it at once.',
     liveNotices: 'The sync brought notices: show it to read them.',
     liveShow: 'Show',
     liveEnd: 'End',
     close: 'Close',
-    keepLive: 'Close, keep it open',
+    keepLive: 'Close and keep it live',
     endLive: 'End the sync',
     again: 'Start again',
     leaving:
@@ -1745,6 +1757,14 @@ const ptBR: Messages = {
     drop: 'ou solte aqui · {types}',
     continue: 'Continuar',
     close: 'Fechar',
+    roleQuestion: 'Qual papel este dispositivo faz?',
+    roleRead: 'Ler o código do outro',
+    roleReadHint: 'Use a câmera deste dispositivo na tela do outro, ou cole o texto.',
+    roleShow: 'Mostrar meu código',
+    roleShowHint: 'O outro dispositivo lê esta tela.',
+    roleDiffer: 'Escolha uma opção diferente em cada dispositivo. Tanto faz qual.',
+    yourCode: 'Seu código',
+    yourAnswer: 'Sua resposta',
   },
   pairing: {
     title: 'Parear um dispositivo',
@@ -1940,14 +1960,10 @@ const ptBR: Messages = {
       'Dois dispositivos deste cofre passam a se conhecer e mesclam tudo o que têm, nos dois sentidos: um dispositivo restaurado de um backup fica registrado, e dois dispositivos que nunca sincronizaram se encontram. Nenhuma chave sai de nenhum dos dois.',
     start: 'Readmitir com outro dispositivo deste cofre…',
     how: 'No outro dispositivo, abra também Configurações → Dispositivos → “Readmitir com outro dispositivo deste cofre…”. Um dispositivo mostra o texto dele primeiro; o outro o cola.',
-    first: 'Mostrar primeiro o texto deste dispositivo',
-    paste: 'Colar o texto do outro dispositivo',
-    chooseRole:
-      'Escolha qual dispositivo mostra o texto primeiro. No outro dispositivo, escolha a outra opção.',
     steps: {
-      role: 'Escolher quem mostra primeiro',
+      role: 'Escolher papel',
       codes: 'Trocar os códigos',
-      sas: 'Conferir os números',
+      sas: 'Conferir o número',
       done: 'Pronto',
     },
     otherDone: 'Ele mostra a readmissão concluída.',
@@ -1958,15 +1974,20 @@ const ptBR: Messages = {
     corrupt:
       'Este dispositivo tem um registro que não consegue ler: a readmissão o passaria adiante. Refunde o cofre ou restaure um backup.',
     offerIntro:
-      'Escaneie este código com o outro dispositivo, na tela de readmissão dele, ou copie o texto para ele. Depois escaneie ou cole a resposta dele abaixo.',
+      'Mostre esta tela ao outro dispositivo, que lê o código na tela de readmissão dele, ou copie o texto para ele.',
     answerPaste: 'Resposta do outro dispositivo',
+    answerHint: 'Leia a resposta que o outro dispositivo mostra, ou cole o texto dela.',
+    theirCode: 'Código do outro dispositivo',
+    codeRead: 'Código do outro dispositivo lido',
+    waitingAnswer: 'Aguardando a resposta do outro dispositivo…',
     scanIntro:
       'Escaneie o código que o outro dispositivo mostra, ou cole aqui o texto de readmissão dele.',
     offerPaste: 'Texto de readmissão do outro dispositivo',
     answerIntro:
       'Mostre este código ao outro dispositivo, que o escaneia abaixo do dele, ou copie esta resposta de volta para ele.',
     merging: 'Mesclando os registros dos dois dispositivos…',
-    done: 'Readmitido com {name}: os dois dispositivos se conhecem e têm os mesmos registros.',
+    done: 'Readmitido com {name}',
+    doneIntro: 'Os dois dispositivos se conhecem e têm os mesmos registros.',
     notCommitted:
       'Este dispositivo mesclou, mas o outro pode não ter terminado: confira nele. Readmitir de novo é seguro.',
     rejected:
@@ -2010,19 +2031,15 @@ const ptBR: Messages = {
     notifyHow:
       'Em {name}, abra Configurações → Dispositivos e escolha “Sincronizar” ao lado deste dispositivo. Este dispositivo envia a {name} só o Registro de dispositivo dele, marcado como aposentado, e a sincronização termina: {name} então mostra que foi aposentado e para de sincronizar.',
     how: 'Em {name}, abra também Configurações → Dispositivos e escolha “Sincronizar” ao lado deste dispositivo. Um dispositivo mostra o código dele primeiro; o outro o escaneia ou cola.',
-    first: 'Mostrar primeiro o código deste dispositivo',
-    read: 'Ler o código de {name}',
-    chooseRole:
-      'Escolha qual dispositivo mostra o código primeiro. Em {name}, escolha a outra opção.',
+    liveNote:
+      'Depois da troca de códigos, a sincronização fica ao vivo enquanto o BlindVault estiver aberto nos dois.',
     steps: {
-      role: 'Escolher quem mostra primeiro',
+      role: 'Escolher papel',
       codes: 'Trocar os códigos',
-      syncing: 'Sincronizando',
-      done: 'Pronto',
+      sync: 'Sincronizar',
     },
     other: {
-      syncing: '{name} troca os registros dele com este dispositivo.',
-      done: '{name} mostra a sincronização concluída.',
+      sync: '{name} troca os registros dele com este dispositivo e mostra a sincronização concluída.',
     },
     unavailable: 'Este navegador não consegue sincronizar: ele não oferece WebRTC.',
     refused: {
@@ -2036,9 +2053,13 @@ const ptBR: Messages = {
       'not-retired': '{name} não está aposentado.',
     },
     offerIntro:
-      'Escaneie este código com {name}, na tela de sincronização dele, ou copie o texto para ele. Depois escaneie ou cole a resposta dele abaixo.',
+      'Mostre esta tela a {name}, que lê o código na tela de sincronização dele, ou copie o texto para ele.',
     offerLabel: 'Texto de sincronização deste dispositivo',
     answerPaste: 'Resposta de {name}',
+    answerHint: 'Leia a resposta que {name} mostra, ou cole o texto dela.',
+    theirCode: 'Código de {name}',
+    codeRead: 'Código de {name} lido',
+    waitingAnswer: 'Aguardando a resposta de {name}…',
     connect: 'Conectar',
     scanIntro: 'Escaneie o código que {name} mostra, ou cole aqui o texto de sincronização dele.',
     offerPaste: 'Texto de sincronização de {name}',
@@ -2052,14 +2073,17 @@ const ptBR: Messages = {
     preparing: 'Preparando a conexão…',
     connecting: 'Conectando…',
     connected: 'Conectado a {name}, com a identidade verificada. Trocando registros…',
-    synced:
-      'Sincronizado com {name}: cada dispositivo agora tem o que o outro tinha. Enquanto esta sincronização ficar aberta, uma alteração feita num dispositivo chega ao outro na hora, em qualquer parte do cofre.',
+    synced: 'Sincronizado com {name}',
+    syncedIntro:
+      'Cada dispositivo agora tem o que o outro tinha. Enquanto esta sincronização ficar aberta, uma alteração feita num dispositivo chega ao outro na hora, em qualquer parte do cofre.',
+    liveBadge: 'Ao vivo',
+    liveVerified: 'Conectado, identidade verificada.',
     live: 'Sincronização ao vivo com {name}: as alterações feitas aqui chegam a ele na hora.',
     liveNotices: 'A sincronização trouxe avisos: mostre-a para lê-los.',
     liveShow: 'Mostrar',
     liveEnd: 'Encerrar',
     close: 'Fechar',
-    keepLive: 'Fechar, manter aberta',
+    keepLive: 'Fechar e manter ao vivo',
     endLive: 'Encerrar a sincronização',
     again: 'Começar de novo',
     leaving:

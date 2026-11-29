@@ -116,6 +116,7 @@ for (const [layout, width] of WIDTHS) {
       await audit(a, 'the sync choice');
       await checkSameNetwork(syncA);
       await syncA.getByTestId('sync-first').click();
+      await syncA.getByTestId('sync-continue').click();
       const code = syncA.getByTestId('pairing-text');
       await expect(code).not.toHaveValue('', { timeout: 30_000 });
       await audit(a, "A's sync code");
@@ -123,6 +124,7 @@ for (const [layout, width] of WIDTHS) {
       const syncB = b.getByTestId('sync');
       await checkSameNetwork(syncB);
       await syncB.getByTestId('sync-read').click();
+      await syncB.getByTestId('sync-continue').click();
       await syncB.getByTestId('pairing-paste').fill(await code.inputValue());
       await button(b, 'Show my answer').click();
       const reply = syncB.getByTestId('pairing-text');
