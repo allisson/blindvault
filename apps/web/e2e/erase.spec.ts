@@ -57,6 +57,12 @@ test('erases the unlocked vault from Settings, saying it is the only device (D11
   await expect(page.getByTestId('backup-password')).toBeFocused();
   await backButton(page).click();
   await page.getByTestId('settings-erase').click();
+  // The row opens the Risk zone with the cursor on its card (D317); Cancel returns to it.
+  const card = page.getByTestId('risk-erase');
+  await expect(card.getByRole('heading', { name: 'Erase from this device' })).toBeFocused();
+  await button(page, 'Erase this vault from this device…').click();
+  await button(page, 'Cancel').click();
+  await expect(card).toBeVisible();
   await button(page, 'Erase this vault from this device…').click();
   await confirmErase(page);
 

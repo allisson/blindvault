@@ -14,10 +14,9 @@ import { Wizard, WizardActions } from './Wizard';
 // Recovery Phrase regeneration (§5.4, D185): warning → new phrase → confirmation → local password
 // or passkey → result. Nothing is written before the last step; the inactivity lock pauses while
 // the controller holds the phrase (D104), and leaving this screen drops it. One step at a time
-// (D253).
+// (D253), on a page of its own over Recovery Phrase that opens at the warning (D317).
 
 type Step =
-  | { readonly kind: 'idle' }
   | { readonly kind: 'warn' }
   | { readonly kind: 'phrase'; readonly words: readonly string[]; readonly wrong: boolean }
   | {
@@ -72,16 +71,70 @@ function regenerationError(
   }
 }
 
+/** Why the phrase cannot be regenerated now, if it cannot. */
+function BlockNotices({ session }: { readonly session: VaultSession }) {
+  const { messages: m, language } = useLanguage();
+  const block = session.regenerationBlock;
+  if (block?.reason === 'newer-content') return <Notice>{m.settings.regenNewer}</Notice>;
+  if (block?.reason !== 'future-clock' && block?.reason !== 'read-only') return null;
+  return (
+    <Notice>
+      {format(
+        block.reason === 'future-clock' ? m.settings.regenFutureClock : m.settings.regenReadOnly,
+        {
+          date: new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' }).format(
+            block.until,
+          ),
+        },
+      )}
+    </Notice>
+  );
+}
+
+/** Recovery Phrase's card for a regeneration: why it is blocked, or what it does and its button. */
+export function RegenerateCard({
+  session,
+  onStart,
+}: {
+  readonly session: VaultSession;
+  readonly onStart: () => void;
+}) {
+  const m = useLanguage().messages;
+  const block = session.regenerationBlock;
+  return (
+    <div className="flex flex-col gap-4" data-testid="regenerate">
+      <h2 className="font-semibold">{m.settings.regenTitle}</h2>
+      <BlockNotices session={session} />
+      {block ? null : (
+        <>
+          <p className="text-sm">{m.settings.regenIntro}</p>
+          <Button
+            variant="secondary"
+            className="self-start"
+            data-testid="regenerate-start"
+            onClick={onStart}
+          >
+            {m.settings.regenStart}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function RegeneratePhrase({
   controller,
   session,
+  onClose,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
+  /** Leaves the page: Cancel, Close once regenerated, and a regeneration that cannot go on. */
+  readonly onClose: () => void;
 }) {
   const openBackup = useOpenBackup();
   const { messages: m, language } = useLanguage();
-  const [step, setStep] = useState<Step>({ kind: 'idle' });
+  const [step, setStep] = useState<Step>({ kind: 'warn' });
   const [password, setPassword] = useState('');
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string>();
@@ -96,10 +149,8 @@ export function RegeneratePhrase({
     new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' }).format(at);
   const cancel = () => {
     controller.cancelRegeneration();
-    setStep({ kind: 'idle' });
+    onClose();
   };
-  const block = session.regenerationBlock;
-  if (block?.reason === 'no-envelope') return null;
   const run = (auth: ExportAuth) => {
     setWorking(true);
     setError(undefined);
@@ -108,8 +159,7 @@ export function RegeneratePhrase({
       setPassword('');
       setWorking(false);
       if (outcome.kind === 'ok') setStep({ kind: 'done', recovery: outcome.recovery });
-      else if (outcome.kind === 'blocked' || outcome.kind === 'no-phrase')
-        setStep({ kind: 'idle' });
+      else if (outcome.kind === 'blocked' || outcome.kind === 'no-phrase') onClose();
       else setError(regenerationError(m, outcome, controller.keystoreSupported));
     });
   };
@@ -121,51 +171,12 @@ export function RegeneratePhrase({
     { name: g.auth },
     { name: g.done },
   ];
-  const blockNotices = (
-    <>
-      {block?.reason === 'newer-content' ? <Notice>{m.settings.regenNewer}</Notice> : null}
-      {block?.reason === 'future-clock' || block?.reason === 'read-only' ? (
-        <Notice>
-          {format(
-            block.reason === 'future-clock'
-              ? m.settings.regenFutureClock
-              : m.settings.regenReadOnly,
-            { date: date(block.until) },
-          )}
-        </Notice>
-      ) : null}
-    </>
-  );
-  if (step.kind === 'idle') {
-    return (
-      <div className="flex flex-col gap-4" data-testid="regenerate">
-        <h2 className="font-semibold">{m.settings.regenTitle}</h2>
-        {blockNotices}
-        {block ? null : (
-          <>
-            <p className="text-sm">{m.settings.regenIntro}</p>
-            <Button
-              variant="secondary"
-              className="self-start"
-              data-testid="regenerate-start"
-              onClick={() => {
-                setStep({ kind: 'warn' });
-              }}
-            >
-              {m.settings.regenStart}
-            </Button>
-          </>
-        )}
-      </div>
-    );
-  }
   const index = { warn: 1, phrase: 2, confirm: 3, auth: 4, done: 5 }[step.kind];
   return (
     <div className="flex flex-col gap-4" data-testid="regenerate">
       <Wizard
         steps={steps}
         step={index}
-        title={m.settings.regenTitle}
         onCancel={step.kind === 'done' || working ? undefined : cancel}
       >
         {step.kind === 'warn' ? (
@@ -178,11 +189,8 @@ export function RegeneratePhrase({
               <Button
                 onClick={() => {
                   const words = controller.newRegenerationPhrase();
-                  setStep(
-                    words
-                      ? { kind: 'phrase', words: words.split(' '), wrong: false }
-                      : { kind: 'idle' },
-                  );
+                  if (words) setStep({ kind: 'phrase', words: words.split(' '), wrong: false });
+                  else onClose();
                 }}
               >
                 {m.settings.regenContinue}
@@ -281,14 +289,9 @@ export function RegeneratePhrase({
             <Button className="self-start" onClick={openBackup}>
               {m.settings.regenBackupNow}
             </Button>
-            {blockNotices}
+            <BlockNotices session={session} />
             <WizardActions>
-              <Button
-                onClick={() => {
-                  setStep({ kind: 'idle' });
-                }}
-                data-testid="wizard-close"
-              >
+              <Button onClick={onClose} data-testid="wizard-close">
                 {m.wizard.close}
               </Button>
             </WizardActions>

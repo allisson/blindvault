@@ -554,7 +554,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Start, unlock and create: three option cards; Can't unlock? kept after a wrong password, no device name while locked; Back to the phrase; the word counter; Vault ready's new order
 - [x] Vault and items: desktop list and detail with type chips and labelled Copy on non-secret fields; phone list with pills and sync line; detail, TOTP card, history, template picker with descriptions and import link, editor and generator; secret Show and Copy with text; copy toast per D54; row Copy per D246
 - [x] Devices: the main screen with three cards, list, badges, End, More actions, Retire, one-device state; pairing in four steps on both sides, Rename on the holder's last step, Vault received; reconnect and three-step sync; pairing error screens with their action
-- [ ] Settings: the grouped index with values (Preferences, Security, Data, Risk zone, About), each page, Backup with Merge, the Risk zone page
+- [x] Settings: the grouped index with values (Preferences, Security, Data, Risk zone, About), each page, Backup with Merge, the Risk zone page
 - [ ] Extension, Chrome and Firefox: popup, passkey window, vault tab welcome, version lock, Settings → Passkeys with the shortcut row, same-computer pairing panel; labelled copy and Lock (D313); shortcut copy per D283
 - [ ] Android: shell, biometric unlock and provider window in the new language on the A54
 - [ ] Copy: pt-BR and en in `messages.ts`, the glossary's pt-BR terms through the catalogs, e2e specs and `warnings.test.ts`; the facts the prototype gets wrong corrected

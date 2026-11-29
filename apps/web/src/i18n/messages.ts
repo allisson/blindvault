@@ -1137,11 +1137,13 @@ const en = {
       passkey: 'Unlock passkey',
       sitePasskeys: 'Passkeys',
       recovery: 'Recovery Phrase',
+      regenerate: 'Regenerate the Recovery Phrase',
       devices: 'Devices',
       backup: 'Backup',
       merge: 'Merge a backup',
       import: 'Import',
       storage: 'This device',
+      risk: 'Risk zone',
       refound: 'Re-found the vault',
       erase: 'Erase from this device',
       about: 'About BlindVault',
@@ -1401,6 +1403,7 @@ const en = {
     intro:
       'If someone else may hold the Master Key (an exposed Recovery Phrase or export password, a retirement you did not make, a device you did not pair), re-found the vault: what this device holds moves to a new vault under entirely new keys.',
     start: 'Re-found the vault…',
+    before: 'Before re-founding',
     warnSync:
       'Sync this device first with every other device still in your hands: changes that are not on this device are lost. Afterwards, replace each other device’s vault by pairing it with this one, and destroy the backups of the old vault: they still open it with the old Recovery Phrase.',
     warnRetired:
@@ -2638,11 +2641,13 @@ const ptBR: Messages = {
       passkey: 'Passkey de desbloqueio',
       sitePasskeys: 'Passkeys',
       recovery: 'Frase de Recuperação',
+      regenerate: 'Regenerar a Frase de Recuperação',
       devices: 'Dispositivos',
       backup: 'Backup',
       merge: 'Mesclar um backup',
       import: 'Importar',
       storage: 'Este dispositivo',
+      risk: 'Zona de risco',
       refound: 'Refundar o cofre',
       erase: 'Apagar deste dispositivo',
       about: 'Sobre o BlindVault',
@@ -2906,6 +2911,7 @@ const ptBR: Messages = {
     intro:
       'Se outra pessoa pode ter a Chave Mestra (uma Frase de Recuperação ou senha de exportação exposta, uma aposentadoria que você não fez, um dispositivo que você não pareou), refunde o cofre: o que este dispositivo tem passa para um cofre novo, com chaves totalmente novas.',
     start: 'Refundar o cofre…',
+    before: 'Antes de refundar',
     warnSync:
       'Antes, sincronize este dispositivo com todos os outros que ainda estão com você: as alterações que não estão neste dispositivo se perdem. Depois, substitua o cofre de cada um dos outros dispositivos por pareamento com este e destrua os backups do cofre antigo: eles ainda o abrem com a Frase de Recuperação antiga.',
     warnRetired:
