@@ -431,13 +431,19 @@ export function Banner({
   return <div className={`px-4 py-2 text-sm ${TONES[tone]} ${className}`} {...props} />;
 }
 
+const BADGE = {
+  neutral: 'bg-subtle text-fg',
+  accent: 'bg-accent-soft text-accent-text',
+  warning: 'bg-warning-soft text-warning-text',
+} as const;
+
 /** A short label: the lock state, a tag. */
 export function Badge({
   tone = 'neutral',
   className = '',
   ...props
-}: ComponentProps<'span'> & { readonly tone?: 'neutral' | 'warning' }) {
-  const look = tone === 'warning' ? 'bg-warning-soft text-warning-text' : 'bg-subtle text-fg';
+}: ComponentProps<'span'> & { readonly tone?: keyof typeof BADGE }) {
+  const look = BADGE[tone];
   return (
     <span
       className={`rounded-full px-2 py-1 text-xs font-medium ${look} ${className}`}

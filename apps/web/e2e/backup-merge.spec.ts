@@ -5,7 +5,9 @@ import { type Browser, type BrowserContext, type Page, expect, test } from '@pla
 import { FUTURE_CLOCK_BOUND_MS } from '@blindvault/vault';
 
 import {
+  askRetire,
   checkSameNetwork,
+  confirmRetire,
   createVault,
   openNotices,
   openSettingsPage,
@@ -358,8 +360,8 @@ test.describe('devices a merge brings', () => {
 
     // A retires the paired device; its next backup tells C.
     await openSettingsPage(a, 'devices');
-    await a.getByTestId('device-retire').click();
-    await a.getByRole('button', { name: /^Retire / }).click();
+    await askRetire(a);
+    await confirmRetire(a).click();
     await expect(a.getByTestId('device')).toHaveCount(1);
     await toList(a);
     const retired = await exportBackup(a, PASSWORD);

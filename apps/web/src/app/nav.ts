@@ -53,7 +53,12 @@ export type MainScreen =
       readonly page?: SettingsPage;
       readonly focus?: SettingsFocus;
     }
-  | { readonly name: 'devices'; readonly focus?: DevicesFocus }
+  | {
+      readonly name: 'devices';
+      readonly focus?: DevicesFocus;
+      /** The retired devices, over Devices (D316). */
+      readonly page?: 'retired';
+    }
   | { readonly name: 'notices' };
 
 export type Screen =

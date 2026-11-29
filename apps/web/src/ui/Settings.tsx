@@ -2,7 +2,6 @@ import { RecordType } from '@blindvault/crypto';
 import {
   DISPLAY_NAME_MAX,
   type Preferences,
-  type SyncPurpose,
   type RecordKey,
   type VaultSession,
 } from '@blindvault/vault';
@@ -47,12 +46,15 @@ import { platform } from '../platform';
 import type { Platform } from '../platform/platform';
 import { AboutBuild } from './About';
 import {
+  Alert,
   Badge,
   Button,
+  CardMark,
   ConfirmDialog,
   Field,
   INPUT,
   Notice,
+  Overflow,
   TARGET,
   TextArea,
   describedBy,
@@ -376,20 +378,23 @@ function SettingsPageView({
 }
 
 /**
- * Devices, a main destination of its own (D316): its heading, then the device list. Opened with a
- * focus, the pairing or the re-admission starts open with the cursor in it (D234). It keeps the
- * Settings page's mark, so a wizard opens on a screen of its own (D254).
+ * Devices, a main destination of its own (D316): its heading and intro, then the device list, or
+ * the retired devices over it. Opened with a focus, the pairing or the re-admission starts open
+ * with the cursor in it (D234). It keeps the Settings page's mark, so a wizard opens on a screen of
+ * its own (D254).
  */
 export function DevicesScreen({
   controller,
   session,
   nav,
   focus,
+  page,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
   readonly nav: Navigation;
   readonly focus: DevicesFocus | undefined;
+  readonly page?: 'retired' | undefined;
 }) {
   const m = useLanguage().messages;
   // "Make a backup now" in a sync's result leads to Settings' Backup page, as it does in Settings.
@@ -400,15 +405,24 @@ export function DevicesScreen({
     if (focus === 'pair') focusField('invite-password');
     else if (focus === 'readmit') focusField('readmission-first');
     else focusHeading();
-  }, [focus]);
+  }, [focus, page]);
+  // The only device shows its own card in place of the intro (D316).
+  const only = devicesOf(session).advice === 'only-device';
   return (
     <OpenBackup.Provider value={openBackup}>
-      <div className="flex w-full max-w-md flex-col gap-6 p-4" data-settings-page="devices">
-        <h1 tabIndex={-1} className="text-title">
-          {m.settings.pages.devices}
-        </h1>
-        <DeviceSettings controller={controller} session={session} open={focus} />
-      </div>
+      {page === 'retired' ? (
+        <RetiredDevices controller={controller} session={session} />
+      ) : (
+        <div className="flex w-full max-w-4xl flex-col gap-6 p-4" data-settings-page="devices">
+          <div className="flex flex-col gap-2">
+            <h1 tabIndex={-1} className="text-title">
+              {m.settings.pages.devices}
+            </h1>
+            {only ? null : <p className="max-w-2xl text-muted">{m.settings.devicesIntro}</p>}
+          </div>
+          <DeviceSettings controller={controller} session={session} nav={nav} open={focus} />
+        </div>
+      )}
     </OpenBackup.Provider>
   );
 }
@@ -1137,132 +1151,342 @@ type RetireState =
   | { readonly kind: 'confirm' | 'working' | 'done'; readonly id: string; readonly name: string }
   | { readonly kind: 'refused' };
 
+/** A device's icon in a tinted square: the record names no kind of device, so one for all. */
+const TILE = {
+  solid: 'bg-accent text-accent-ink',
+  accent: 'bg-accent-soft text-accent-text',
+  neutral: 'bg-subtle text-fg',
+} as const;
+
+function Tile({ icon, tone }: { readonly icon: IconName; readonly tone: keyof typeof TILE }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex size-10 shrink-0 items-center justify-center rounded-control ${TILE[tone]}`}
+    >
+      <Icon name={icon} />
+    </span>
+  );
+}
+
+/** One of Devices' three cards: pair, sync, re-admit (D316). */
+function DevicesCard({
+  icon,
+  tone,
+  title,
+  intro,
+  children,
+}: {
+  readonly icon: IconName;
+  readonly tone: keyof typeof TILE;
+  readonly title: string;
+  readonly intro: string;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-3 rounded-card border border-line bg-raised p-5">
+      <Tile icon={icon} tone={tone} />
+      <h2 className="font-semibold">{title}</h2>
+      <p className="text-sm text-muted">{intro}</p>
+      {children ? <div className="mt-auto pt-2">{children}</div> : null}
+    </div>
+  );
+}
+
 /**
- * Devices (§8.4, D30, D34, D119, D186, D203): the non-retired Device records, this device's first,
- * with the last completed sync with each other one and the pairings not completed, the count of
- * retired ones, and pairing a new device. A registered device, not retired, offers to sync with
- * each other one (§9.1, D113, D216). An unregistered device is told to get re-admitted; the only device, to
- * make a backup and pair another. Retiring another device asks for a confirmation that states it
- * cannot be undone, is not revocation, and points to re-founding; no password (D186).
+ * Devices (§8.4, D30, D34, D119, D186, D203, D316): pair, sync and re-admit as three cards, then the
+ * non-retired Device records, this device's first, each with its state: the live sync, the last
+ * completed sync, or a pairing not completed. A registered device, not retired, syncs with each
+ * other one (§9.1, D113, D216), and ends a live sync from its row. An unregistered device is told to
+ * get re-admitted; the only device gets one card, to pair another and make a backup. Retiring another
+ * device asks for a confirmation that states it cannot be undone, is not revocation, and points to
+ * re-founding; no password (D186). The retired ones are counted, and listed on a page of their own.
  */
 function DeviceSettings({
   controller,
   session,
+  nav,
   open,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
+  readonly nav: Navigation;
   /** Opened from "Vault ready": the pairing or the re-admission starts open (D234). */
   readonly open?: 'pair' | 'readmit' | undefined;
 }) {
   const { messages: m, language } = useLanguage();
+  const openBackup = useOpenBackup();
   const [retire, setRetire] = useState<RetireState>({ kind: 'idle' });
   const [renaming, setRenaming] = useState<string>();
   // A live sync outlives this screen: back in it, its panel shows again (D225).
-  const [syncWith, setSyncWith] = useState<{ id: string; purpose: SyncPurpose } | undefined>(() => {
+  const [syncWith, setSyncWith] = useState<string | undefined>(() => {
     const peer = controller.syncPeer;
-    return peer ? { id: hex(peer.deviceId), purpose: 'sync' } : undefined;
+    return peer ? hex(peer.deviceId) : undefined;
   });
   // The open sync on its peer's row, and its dates once it commits (D226).
   const stage = useSyncExternalStore(controller.subscribe, () => controller.sync);
   const syncing = useSyncExternalStore(controller.subscribe, () => controller.syncPeer);
   const devices = devicesOf(session);
   const { syncs } = devices;
-  const isPeer = (d: { deviceId: Uint8Array }) => hex(d.deviceId) === syncWith?.id;
+  // A pairing or a re-admission that adds a device keeps the layout it started in: its card moving
+  // would end it on screen (D316).
+  const flow = useSyncExternalStore(controller.subscribe, () => controller.pairingFlow);
+  const onlyNow = devices.advice === 'only-device';
+  const [only, setOnly] = useState(onlyNow);
+  if (flow === undefined && only !== onlyNow) setOnly(onlyNow);
+  const isPeer = (d: { deviceId: Uint8Array }) => hex(d.deviceId) === syncWith;
   // A sync's peer retired during it stays found, so the sync shows why it ended (D220).
-  const peer =
-    syncWith?.purpose === 'retirement'
-      ? devices.retired.find(isPeer)
-      : (devices.listed.find((d) => !d.own && isPeer(d)) ?? devices.retired.find(isPeer));
+  const peer = devices.listed.find((d) => !d.own && isPeer(d)) ?? devices.retired.find(isPeer);
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'long' });
   // Two syncs on one day are told apart, as the last backup is (D226).
   const synced = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' });
   const state = peerSyncState(stage);
+  const invite = (
+    <InviteDevice
+      controller={controller}
+      session={session}
+      open={open === 'pair'}
+      idle={(start) =>
+        only ? (
+          <Button
+            className="inline-flex items-center justify-center gap-2"
+            onClick={start}
+            data-testid="invite-start"
+          >
+            <Icon name="plus" />
+            {m.pairing.start}
+          </Button>
+        ) : (
+          <DevicesCard icon="plus" tone="solid" title={m.pairing.title} intro={m.pairing.intro}>
+            <Button onClick={start} data-testid="invite-start">
+              {m.pairing.start}
+            </Button>
+          </DevicesCard>
+        )
+      }
+    />
+  );
+  const readmit = (
+    <ReadmitDevice
+      controller={controller}
+      session={session}
+      open={open === 'readmit'}
+      idle={(start) =>
+        only ? (
+          <button
+            type="button"
+            className={`${TARGET} flex items-center gap-3 rounded-control px-2 text-sm font-medium hover:bg-subtle`}
+            onClick={start}
+            data-testid="readmission-start"
+          >
+            <Icon name="history" />
+            <span className="flex-1 text-left">{m.readmission.start}</span>
+            <Icon name="chevron-right" />
+          </button>
+        ) : (
+          <DevicesCard
+            icon="history"
+            tone="neutral"
+            title={m.readmission.title}
+            intro={m.readmission.intro}
+          >
+            <Button variant="secondary" onClick={start} data-testid="readmission-start">
+              {m.readmission.start}
+            </Button>
+          </DevicesCard>
+        )
+      }
+    />
+  );
   return (
-    <section className="flex flex-col gap-4" data-testid="devices" data-section="devices">
+    <section className="flex flex-col gap-6" data-testid="devices" data-section="devices">
       {devices.advice === 'readmit' ? (
         <Notice>
           <span data-testid="devices-readmit">{m.settings.devicesReadmit}</span>
         </Notice>
       ) : null}
-      {devices.advice === 'only-device' ? (
-        <Notice>
-          <span data-testid="devices-only">
-            {platform.kind === 'android' ? m.settings.devicesOnlyAndroid : m.settings.devicesOnly}
+      {/* A wizard started from a card takes the screen: what holds it steps aside (D254). */}
+      {only ? (
+        <div className="flex flex-col items-center gap-4 rounded-card border border-line bg-raised p-6 text-center has-[[data-wizard]]:contents has-[[data-wizard]]:text-start">
+          <span aria-hidden="true" className="flex items-center gap-2">
+            <span className="flex size-14 items-center justify-center rounded-card bg-accent-soft text-accent-text">
+              <Icon name="monitor-smartphone" className="size-6!" />
+            </span>
+            <span className="w-10 border-t-2 border-dashed border-line" />
+            <span className="flex size-14 items-center justify-center rounded-card border-2 border-dashed border-line text-muted">
+              <Icon name="plus" className="size-6!" />
+            </span>
           </span>
-        </Notice>
-      ) : null}
-      <ul className="divide-y divide-line rounded-card border border-line bg-raised">
+          <h2 className="text-lg font-semibold">{m.settings.devicesOnlyTitle}</h2>
+          <p className="text-sm text-muted" data-testid="devices-only">
+            {platform.kind === 'android' ? m.settings.devicesOnlyAndroid : m.settings.devicesOnly}
+          </p>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row has-[[data-wizard]]:contents">
+            {invite}
+            <Button
+              variant="secondary"
+              className="inline-flex items-center justify-center gap-2"
+              onClick={openBackup}
+            >
+              <Icon name="upload" />
+              {m.ready.backupAction}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 has-[[data-wizard]]:contents">
+          {invite}
+          {syncs ? (
+            <DevicesCard
+              icon="refresh-cw"
+              tone="accent"
+              title={m.settings.devicesSyncTitle}
+              intro={m.settings.devicesSyncIntro}
+            />
+          ) : null}
+          {readmit}
+        </div>
+      )}
+      <ul className="divide-y divide-line rounded-card border border-line bg-raised px-5">
         {devices.listed.map((d) => {
           const id = hex(d.deviceId);
           const name = d.device.displayName;
+          const rowState =
+            state && syncing && !d.own && hex(syncing.deviceId) === id ? state : undefined;
+          const askRetire = () => {
+            setRetire({ kind: 'confirm', id, name });
+          };
+          const rename = () => {
+            setRenaming(id);
+          };
+          const sync = () => {
+            setSyncWith(id);
+          };
           return (
             <li
               key={id}
-              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4"
               data-testid="device"
             >
-              <span className="flex flex-col">
+              <Tile icon="monitor-smartphone" tone={d.own ? 'accent' : 'neutral'} />
+              <span className="flex min-w-0 flex-1 basis-32 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium" data-testid="device-label">
+                  <span className="font-semibold break-words" data-testid="device-label">
                     {name}
                   </span>
-                  {d.own ? <Badge data-testid="device-this">{m.settings.devicesThis}</Badge> : null}
+                  {d.own ? (
+                    <Badge tone="accent" data-testid="device-this">
+                      {m.settings.devicesThis}
+                    </Badge>
+                  ) : null}
+                  {rowState ? (
+                    <Badge
+                      tone="accent"
+                      role="status"
+                      className="inline-flex items-center gap-2"
+                      data-testid="device-sync-state"
+                      data-state={rowState}
+                    >
+                      <span aria-hidden="true" className="size-2 rounded-full bg-current" />
+                      {rowState === 'live' ? m.settings.devicesLive : m.settings.devicesSyncing}
+                    </Badge>
+                  ) : null}
+                  {d.pending ? (
+                    <Badge tone="warning">{m.settings.devicesPendingBadge}</Badge>
+                  ) : null}
                 </span>
-                <span className="text-muted">
-                  {format(m.settings.devicesRegistered, {
-                    date: date.format(Number(d.device.registeredAt)),
-                  })}
-                </span>
-                {d.own ? null : (
-                  <span className="text-muted" data-testid="device-last-sync">
+                {d.own ? (
+                  <span className="text-sm text-muted">
+                    {format(m.settings.devicesRegistered, {
+                      date: date.format(Number(d.device.registeredAt)),
+                    })}
+                  </span>
+                ) : rowState === 'live' ? (
+                  <span className="text-sm text-muted">{m.settings.devicesLiveHint}</span>
+                ) : d.pending ? (
+                  <span className="text-sm text-muted" data-testid="device-pending">
+                    {m.settings.devicesPending}
+                  </span>
+                ) : (
+                  <span className="text-sm text-muted" data-testid="device-last-sync">
                     {d.lastSyncAt === undefined
                       ? m.settings.devicesNeverSynced
                       : format(m.settings.devicesLastSync, { date: synced.format(d.lastSyncAt) })}
                   </span>
                 )}
-                {state && syncing && !d.own && hex(syncing.deviceId) === id ? (
-                  <span role="status" data-testid="device-sync-state" data-state={state}>
-                    {state === 'live' ? m.settings.devicesLive : m.settings.devicesSyncing}
-                  </span>
-                ) : null}
-                {d.pending ? (
-                  <span className="text-warning" data-testid="device-pending">
-                    {m.settings.devicesPending}
-                  </span>
-                ) : null}
               </span>
-              {d.own || !syncs ? null : (
-                <Button
-                  variant="quiet"
-                  onClick={() => {
-                    setSyncWith({ id, purpose: 'sync' });
-                  }}
-                  data-testid="device-sync"
-                >
-                  {m.sync.start}
+              {d.own ? (
+                <Button variant="quiet" onClick={rename} data-testid="device-rename">
+                  {m.settings.devicesRename}
                 </Button>
-              )}
-              <Button
-                variant="quiet"
-                onClick={() => {
-                  setRenaming(id);
-                }}
-                data-testid="device-rename"
-              >
-                {m.settings.devicesRename}
-              </Button>
-              {d.own ? null : (
-                <Button
-                  variant="quiet"
-                  disabled={retire.kind === 'working'}
-                  onClick={() => {
-                    setRetire({ kind: 'confirm', id, name });
-                  }}
-                  data-testid="device-retire"
-                >
-                  {m.settings.devicesRetire}
-                </Button>
+              ) : (
+                <span className="flex items-center gap-2">
+                  {rowState ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        controller.cancelSync();
+                        setSyncWith(undefined);
+                      }}
+                      data-testid="device-end"
+                    >
+                      {m.settings.devicesEnd}
+                    </Button>
+                  ) : d.pending ? (
+                    <Button
+                      variant="secondary"
+                      className="text-danger-text"
+                      disabled={retire.kind === 'working'}
+                      onClick={askRetire}
+                      data-testid="device-retire"
+                    >
+                      {m.settings.devicesRetire}
+                    </Button>
+                  ) : syncs ? (
+                    <Button
+                      className="inline-flex items-center gap-2"
+                      onClick={sync}
+                      data-testid="device-sync"
+                    >
+                      <Icon name="refresh-cw" />
+                      {m.sync.start}
+                    </Button>
+                  ) : null}
+                  <Overflow label={m.settings.devicesMore} sheet testId="device-more">
+                    {d.pending && syncs && !rowState ? (
+                      <Button
+                        variant="quiet"
+                        className="text-left"
+                        onClick={sync}
+                        data-testid="device-sync"
+                      >
+                        <Icon name="refresh-cw" className="me-2" />
+                        {m.sync.start}
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant="quiet"
+                      className="text-left"
+                      onClick={rename}
+                      data-testid="device-rename"
+                    >
+                      <Icon name="pencil" className="me-2" />
+                      {m.settings.devicesRename}
+                    </Button>
+                    {d.pending ? null : (
+                      <Button
+                        variant="quiet"
+                        className="text-left text-danger-text"
+                        disabled={retire.kind === 'working'}
+                        onClick={askRetire}
+                        data-testid="device-retire"
+                      >
+                        <Icon name="trash-2" className="me-2" />
+                        {m.settings.devicesRetire}
+                      </Button>
+                    )}
+                  </Overflow>
+                </span>
               )}
               {renaming === id ? (
                 <DeviceNameForm
@@ -1279,45 +1503,27 @@ function DeviceSettings({
           );
         })}
       </ul>
+      {only ? readmit : null}
       {devices.retiredCount > 0 ? (
-        <p className="text-sm text-muted" data-testid="devices-retired-count">
-          {format(m.settings.devicesRetiredCount, { n: String(devices.retiredCount) })}
-        </p>
-      ) : null}
-      {syncs && devices.retired.length > 0 ? (
-        <details className="text-sm" data-testid="retired-devices">
-          <summary className="cursor-pointer">{m.settings.devicesRetiredList}</summary>
-          <p className="text-muted">{m.settings.devicesRetiredNotify}</p>
-          <ul className="mt-2 flex flex-col gap-2">
-            {devices.retired.map((d) => {
-              const id = hex(d.deviceId);
-              const name = d.device.displayName;
-              return (
-                <li
-                  key={id}
-                  className="flex flex-wrap items-center justify-between gap-2"
-                  data-testid="retired-device"
-                >
-                  <span className="font-medium">{name}</span>
-                  <Button
-                    variant="quiet"
-                    onClick={() => {
-                      setSyncWith({ id, purpose: 'retirement' });
-                    }}
-                    data-testid="device-notify"
-                  >
-                    {format(m.settings.devicesNotify, { name })}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        </details>
+        <button
+          type="button"
+          className={`${TARGET} flex items-center gap-2 self-start rounded-control px-2 text-sm font-medium text-muted hover:bg-subtle hover:text-fg`}
+          onClick={() => {
+            nav.open({ name: 'devices', page: 'retired' });
+          }}
+          data-testid="devices-retired-count"
+        >
+          {devices.retiredCount === 1
+            ? m.settings.devicesRetiredOne
+            : format(m.settings.devicesRetiredMany, { n: String(devices.retiredCount) })}
+          <Icon name="chevron-right" />
+        </button>
       ) : null}
       {retire.kind === 'confirm' || retire.kind === 'working' ? (
         <ConfirmDialog
           data-testid="retire-confirm"
-          confirm={format(m.settings.devicesRetireConfirm, { name: retire.name })}
+          title={format(m.settings.devicesRetireTitle, { name: retire.name })}
+          confirm={m.settings.devicesRetire}
           cancel={m.settings.devicesRetireCancel}
           busy={retire.kind === 'working'}
           onConfirm={() => {
@@ -1335,36 +1541,124 @@ function DeviceSettings({
             setRetire({ kind: 'idle' });
           }}
         >
+          <CardMark name="triangle-alert" tone="danger" />
+          <p>{m.settings.devicesRetireLead}</p>
           {devices.listed.some((d) => d.pending && hex(d.deviceId) === retire.id) ? (
-            <Notice>{format(m.settings.devicesPendingRetire, { name: retire.name })}</Notice>
+            <Notice tone="warning">
+              {format(m.settings.devicesPendingRetire, { name: retire.name })}
+            </Notice>
           ) : null}
-          <Notice>{format(m.settings.devicesRetireWarning, { name: retire.name })}</Notice>
+          {/* Not revocation, and learnt only at a sync (D186, D219). */}
+          <div
+            role="note"
+            className="flex flex-col gap-2 rounded-control bg-subtle px-3 py-2 text-sm"
+          >
+            <p>
+              <strong>{m.settings.devicesNotRevoked}</strong> {m.settings.devicesNotRevokedWhy}
+            </p>
+            <p>{m.settings.devicesRetireLearns}</p>
+          </div>
         </ConfirmDialog>
       ) : null}
       {retire.kind === 'done' ? (
         <p role="status">{format(m.settings.devicesRetired, { name: retire.name })}</p>
       ) : null}
-      {retire.kind === 'refused' ? (
-        <p role="alert" className="text-sm text-danger">
-          {m.settings.devicesRefused}
-        </p>
-      ) : null}
+      {retire.kind === 'refused' ? <Alert>{m.settings.devicesRefused}</Alert> : null}
       {peer && syncWith ? (
         // Kept while this device turns retired during it, so it shows why the sync ended (D219).
         <SyncDevice
-          key={`${syncWith.purpose}:${hex(peer.deviceId)}`}
+          key={hex(peer.deviceId)}
           controller={controller}
           session={session}
           peer={{ deviceId: peer.deviceId, name: peer.device.displayName }}
-          purpose={syncWith.purpose}
           onClose={() => {
             setSyncWith(undefined);
           }}
         />
       ) : null}
-      <InviteDevice controller={controller} session={session} open={open === 'pair'} />
-      <ReadmitDevice controller={controller} session={session} open={open === 'readmit'} />
     </section>
+  );
+}
+
+/**
+ * The retired Device records, over Devices (D219, D316): each with the date of its retirement, the
+ * time of its record's last write, and, on a device that syncs, a sync that tells it it is retired.
+ * Whether one was told is not kept, so it is not shown.
+ */
+function RetiredDevices({
+  controller,
+  session,
+}: {
+  readonly controller: VaultController;
+  readonly session: VaultSession;
+}) {
+  const { messages: m, language } = useLanguage();
+  const [notify, setNotify] = useState<string>();
+  const devices = devicesOf(session);
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'long' });
+  const peer = devices.retired.find((d) => hex(d.deviceId) === notify);
+  return (
+    <div className="flex w-full max-w-3xl flex-col gap-6 p-4" data-settings-page="retired-devices">
+      <div className="flex flex-col gap-2">
+        <h1 tabIndex={-1} className="text-title">
+          {m.settings.devicesRetiredList}
+        </h1>
+        <p className="text-muted">{m.settings.devicesRetiredNotify}</p>
+      </div>
+      <ul
+        className="divide-y divide-line rounded-card border border-line bg-raised px-5"
+        data-testid="retired-devices"
+      >
+        {devices.retired.map((d) => {
+          const id = hex(d.deviceId);
+          const name = d.device.displayName;
+          return (
+            <li
+              key={id}
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4"
+              data-testid="retired-device"
+            >
+              <Tile icon="monitor-smartphone" tone="neutral" />
+              <span className="flex min-w-0 flex-1 basis-32 flex-col gap-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold break-words">{name}</span>
+                  <Badge>{m.settings.devicesRetiredBadge}</Badge>
+                </span>
+                <span className="text-sm text-muted">
+                  {format(m.settings.devicesRetiredOn, { date: date.format(d.hlc.physicalMs) })}
+                </span>
+              </span>
+              {devices.syncs ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setNotify(id);
+                  }}
+                  data-testid="device-notify"
+                >
+                  {format(m.settings.devicesNotify, { name })}
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      <Notice icon="info">
+        <strong>{m.settings.devicesNotRevoked}</strong> {m.settings.devicesNotRevokedWhy}
+      </Notice>
+      {peer ? (
+        <SyncDevice
+          key={hex(peer.deviceId)}
+          controller={controller}
+          session={session}
+          peer={{ deviceId: peer.deviceId, name: peer.device.displayName }}
+          purpose="retirement"
+          onClose={() => {
+            setNotify(undefined);
+          }}
+        />
+      ) : null}
+    </div>
   );
 }
 

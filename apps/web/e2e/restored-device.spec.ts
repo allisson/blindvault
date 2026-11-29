@@ -2,7 +2,14 @@ import { readFile } from 'node:fs/promises';
 
 import { type Page, expect, test } from '@playwright/test';
 
-import { createVault, openSettingsPage, startScreen, switchSettingsPage } from './create';
+import {
+  askRetire,
+  confirmRetire,
+  createVault,
+  openSettingsPage,
+  startScreen,
+  switchSettingsPage,
+} from './create';
 
 // Creation, export and restore each calibrate or derive Argon2id at about 1 s (D9).
 test.setTimeout(240_000);
@@ -110,21 +117,27 @@ test('a restored device is unregistered, is told to get re-admitted, and retires
   await switchSettingsPage(page, 'devices');
 
   // Retiring asks for a confirmation that says what it is not; cancel writes nothing.
-  await devices.getByTestId('device-retire').click();
+  expect(await askRetire(page)).toBe(name);
   const confirm = devices.getByTestId('retire-confirm');
-  await expect(confirm).toContainText('cannot be undone');
-  await expect(confirm).toContainText('not revocation');
-  await expect(confirm).toContainText('re-found the vault');
+  await expect(confirm.getByRole('heading', { name: `Retire ${name}?` })).toBeVisible();
+  await expect(
+    confirm.getByText('It stops syncing with this vault, and that cannot be undone.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(confirm.getByRole('note')).toHaveText(
+    'Retiring is not revoking. Whatever that device already holds stays readable to whoever has it. If it may be in someone else’s hands, re-found the vault.It learns it is retired only when it syncs with one of your devices.',
+  );
   await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(confirm).toHaveCount(0);
   await expect(devices.getByTestId('device')).toHaveCount(1);
 
-  await devices.getByTestId('device-retire').click();
-  await button(page, `Retire ${name}`).click();
+  await askRetire(page);
+  await confirmRetire(page).click();
   await expect(devices.getByRole('status')).toHaveText(`${name} is retired.`);
   await expect(devices.getByTestId('device')).toHaveCount(0);
   await expect(devices.getByTestId('devices-retired-count')).toHaveText(
-    'Retired devices, not shown: 1.',
+    '1 retired device is not shown here',
   );
   // No other non-retired device: now the only one (D119).
   await expect(devices.getByTestId('devices-only')).toBeVisible();

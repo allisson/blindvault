@@ -1,5 +1,12 @@
 import { DEFAULT_PREFERENCES, type RejectedRecord, type VaultSession } from '@blindvault/vault';
-import { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import { recordIdPrefix } from '../app/backup-file';
 import {
@@ -790,7 +797,7 @@ function blocked(m: Messages, session: VaultSession): string | undefined {
   return undefined;
 }
 
-/** Settings › Devices offers pairing and re-admission as two cards (D254). */
+/** Devices offers pairing and re-admission as two cards (D254, D316). */
 const CARD = 'flex flex-col gap-3 rounded-card border border-line bg-raised p-4';
 
 /** A, in Settings › Devices: the password again, then the pairing (D202). */
@@ -798,11 +805,14 @@ export function InviteDevice({
   controller,
   session,
   open: startOpen = false,
+  idle: idleView,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
   /** From "Vault ready": the password step is shown at once (D234). */
   readonly open?: boolean;
+  /** Draws the card while nothing started, with `start` on its button (D316). */
+  readonly idle?: (start: () => void) => ReactNode;
 }) {
   const m = useMessages();
   const p = m.pairing;
@@ -850,6 +860,11 @@ export function InviteDevice({
   const reason = blocked(m, session);
   // Not started, the card is one row: its title and intro beside Start (D315).
   const idle = !stage && !reason && !open;
+  if (idle && idleView) {
+    return idleView(() => {
+      setOpen(true);
+    });
+  }
   return (
     <div
       className={
@@ -1112,11 +1127,14 @@ export function ReadmitDevice({
   controller,
   session,
   open: startOpen = false,
+  idle: idleView,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
   /** From "Vault ready": the choice of who shows first is shown at once (D234). */
   readonly open?: boolean;
+  /** Draws the card while nothing started, with `start` on its button (D316). */
+  readonly idle?: (start: () => void) => ReactNode;
 }) {
   const m = useMessages();
   const r = m.readmission;
@@ -1149,6 +1167,11 @@ export function ReadmitDevice({
   };
   const reason = readmissionBlocked(m, session);
   const error = readmissionStartError(m, outcome);
+  if (!stage && !reason && !open && idleView) {
+    return idleView(() => {
+      setOpen(true);
+    });
+  }
   return (
     <div className={CARD} data-testid="readmit-device">
       <h3 className="flex items-center gap-2 font-semibold">

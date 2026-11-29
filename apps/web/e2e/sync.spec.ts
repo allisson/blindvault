@@ -6,7 +6,9 @@ import { type Browser, type Page, expect, test } from '@playwright/test';
 import { corruptRecords } from './corrupt';
 import {
   answerConfirmation,
+  askRetire,
   checkSameNetwork,
+  confirmRetire,
   createVault,
   openNotices,
   openSettingsPage,
@@ -171,23 +173,40 @@ test('A retires B, then tells it: B merges its retired record and shows the D41 
   const { a, b } = await paired(browser);
 
   // Retiring asks first, saying it cannot be undone and is not revocation (D41, D45).
-  await a.getByTestId('device-retire').click();
-  const confirm = a.getByRole('button', { name: /^Retire / });
-  const nameB = ((await confirm.textContent()) ?? '').replace(/^Retire /, '');
+  const nameB = await askRetire(a);
+  const confirm = a.getByTestId('retire-confirm');
+  await expect(confirm.getByRole('heading', { name: `Retire ${nameB}?` })).toBeVisible();
   await expect(
-    a.getByText(
-      `Retire ${nameB}? Retirement cannot be undone. It is not revocation: whatever that device already holds stays readable to whoever has it. If it may be in someone else’s hands, re-found the vault.`,
+    confirm.getByText('It stops syncing with this vault, and that cannot be undone.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    confirm.getByText(
+      'Retiring is not revoking. Whatever that device already holds stays readable to whoever has it. If it may be in someone else’s hands, re-found the vault.',
+      { exact: true },
     ),
+  ).toBeVisible();
+  await expect(
+    confirm.getByText('It learns it is retired only when it syncs with one of your devices.', {
+      exact: true,
+    }),
   ).toBeVisible();
   // B completed its pairing: no advice to look at it first (D34).
   await expect(a.getByText(/^Before retiring /)).toHaveCount(0);
-  await confirm.click();
+  await confirmRetire(a).click();
   await expect(a.getByTestId('device')).toHaveCount(1);
+  // The retired devices are on a page of their own (D316).
+  await a.getByTestId('devices-retired-count').click();
+  await expect(
+    a.getByText(
+      'A retired device learns it is retired only when told: sync with it from here, and it receives only its Device record, marked retired.',
+      { exact: true },
+    ),
+  ).toBeVisible();
   const retired = a.getByTestId('retired-devices');
-  await retired.locator('summary').click();
-  await expect(retired).toContainText(
-    'A retired device learns it is retired only when told: sync with it from here, and it receives only its Device record, marked retired.',
-  );
+  await expect(retired.getByTestId('retired-device')).toContainText(nameB);
+  await expect(retired.getByTestId('retired-device')).toContainText(/Retired on .+\d{4}/);
   await retired.getByTestId('device-notify').click();
   const syncA = a.getByTestId('sync');
   await expect(syncA).toContainText(`Tell ${nameB} it is retired`);
@@ -271,8 +290,8 @@ test('A retires B during an open sync: B merges its retired record and shows the
   await expect(b.getByTestId('sync-done')).toBeVisible({ timeout: 30_000 });
 
   // The sync stays on screen while A retires B from the list above it.
-  await a.getByTestId('device-retire').click();
-  await a.getByRole('button', { name: /^Retire / }).click();
+  await askRetire(a);
+  await confirmRetire(a).click();
   await expect(a.getByTestId('sync-failed')).toHaveAttribute('data-reason', 'retired-peer', {
     timeout: 30_000,
   });
@@ -458,14 +477,13 @@ test('the stored record of a retired B that fails verification: A sends nothing,
   browser,
 }) => {
   const { a, b } = await paired(browser);
-  await a.getByTestId('device-retire').click();
-  await a.getByRole('button', { name: /^Retire / }).click();
+  await askRetire(a);
+  await confirmRetire(a).click();
   await expect(a.getByTestId('device')).toHaveCount(1);
   // A sends a retired device only its record, read again from storage and verified (§6, D181).
   expect(await corruptRecords(a, RecordType.device)).toBeGreaterThan(0);
-  const retired = a.getByTestId('retired-devices');
-  await retired.locator('summary').click();
-  await retired.getByTestId('device-notify').click();
+  await a.getByTestId('devices-retired-count').click();
+  await a.getByTestId('retired-devices').getByTestId('device-notify').click();
   const syncA = a.getByTestId('sync');
   await checkSameNetwork(syncA);
   await syncA.getByTestId('sync-first').click();
@@ -770,10 +788,12 @@ test('Settings shows the sync on the row of its peer while it runs, and the last
     await expect(page.getByTestId('device-sync-state')).toHaveAttribute('data-state', 'live', {
       timeout: 30_000,
     });
-    await expect(page.getByTestId('device-sync-state')).toHaveText('Live sync');
-    await expect(page.getByTestId('device-last-sync')).toHaveText(
-      /^Last synced with this device: .+\d{1,2}:\d{2}/,
-    );
+    await expect(page.getByTestId('device-sync-state')).toHaveText('Live');
+    // A live row says changes arrive at once, and ends the sync from there (D316).
+    await expect(
+      page.getByText('Changes arrive at once while BlindVault is open on both.', { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByTestId('device-end')).toBeVisible();
     await switchSettingsPage(page, 'storage');
     await expect(page.getByTestId('device-last-sync-any')).toHaveText(
       /^Last sync: .+\d{1,2}:\d{2}.*, with .+\.$/,
@@ -781,8 +801,9 @@ test('Settings shows the sync on the row of its peer while it runs, and the last
     await switchSettingsPage(page, 'devices');
   }
   expect(before).toMatch(/\d{1,2}:\d{2}/);
-  await a.getByTestId('sync-end').click();
+  await a.getByTestId('device-end').click();
   for (const page of [a, b]) {
     await expect(page.getByTestId('device-sync-state')).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByTestId('device-last-sync')).toHaveText(/^Last synced: .+\d{1,2}:\d{2}/);
   }
 });
