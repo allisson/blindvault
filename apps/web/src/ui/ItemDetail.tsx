@@ -19,6 +19,7 @@ import { type Messages, format, roleName } from '../i18n/messages';
 import { platform } from '../platform';
 import { Button, Notice, Overflow, TARGET } from './components';
 import { writeError } from './errors';
+import { useLayout } from './hooks';
 import { Icon, type IconName } from './icons';
 import { Avatar, TEMPLATE_ICON, known } from './ItemRow';
 import { SecretView, useCopy } from './Secret';
@@ -57,6 +58,9 @@ function openable(value: string): boolean {
 /** An icon button of a field that is not secret: named by its action and the field (D254). */
 const ICON_BUTTON = `${TARGET} inline-flex min-w-10 shrink-0 items-center justify-center rounded-control text-fg hover:bg-subtle`;
 
+/** The same with its text, on a desktop (D316). */
+const LABELLED_BUTTON = `${TARGET} inline-flex shrink-0 items-center rounded-control px-3 text-sm font-medium text-fg hover:bg-subtle`;
+
 /**
  * An attachment as text, with no preview (D273), and its download while this device holds its blob;
  * read-only does not stop it. Without the blob it says it waits for a sync, and checks again each
@@ -74,6 +78,7 @@ function AttachmentView({
   readonly blobWrites: number;
 }) {
   const { messages: m, language } = useLanguage();
+  const labelled = useLayout() === 'desktop';
   const [held, setHeld] = useState<boolean>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -116,7 +121,10 @@ function AttachmentView({
   return (
     <span className="flex flex-col gap-1">
       <span className="flex items-center gap-1">
-        <span className="min-w-0 flex-1 break-words" data-testid="attachment-file">
+        <span
+          className="min-w-0 flex-1 text-sm break-words text-muted"
+          data-testid="attachment-file"
+        >
           {/* The name once: as the field's label when it has none (attachments.md §7, D312). */}
           {`${name === value.name ? '' : `${value.name} · `}${bytes(language, value.size)} · ${value.mediaType}`}
         </span>
@@ -124,16 +132,17 @@ function AttachmentView({
           <button
             type="button"
             aria-label={`${m.items.download}: ${name}`}
-            title={m.items.download}
-            className={ICON_BUTTON}
+            title={labelled ? undefined : m.items.download}
+            className={labelled ? LABELLED_BUTTON : ICON_BUTTON}
             onClick={download}
           >
-            <Icon name="download" />
+            <Icon name="download" className={labelled ? 'me-2' : ''} />
+            {labelled ? m.items.download : null}
           </button>
         ) : null}
       </span>
       {held === false ? (
-        <span className="text-sm text-muted">{m.items.attachmentWaiting}</span>
+        <span className="text-sm text-warning">{m.items.attachmentWaiting}</span>
       ) : null}
       {error ? (
         <span role="alert" className="text-sm text-danger">
@@ -161,7 +170,9 @@ function PasskeyView({ value }: { readonly value: PasskeyValue }) {
   return (
     <span className="flex flex-col gap-1" data-testid="passkey">
       <span className="break-words">{value.rpId}</span>
-      {value.userName !== undefined ? <span className="break-words">{value.userName}</span> : null}
+      {value.userName !== undefined ? (
+        <span className="text-sm break-words">{value.userName}</span>
+      ) : null}
       {date !== undefined ? (
         <span className="text-sm text-muted">{format(m.items.passkeyCreated, { date })}</span>
       ) : null}
@@ -184,6 +195,7 @@ export function FieldValue({
   readonly blobWrites: number;
 }) {
   const m = useLanguage().messages;
+  const labelled = useLayout() === 'desktop';
   const { copy, checked } = useCopy(clearSeconds);
   const { value } = field;
   if (typeof value !== 'string' && 'blobId' in value) {
@@ -225,16 +237,17 @@ export function FieldValue({
           <button
             type="button"
             aria-label={`${m.items.copy}: ${name}`}
-            title={m.items.copy}
-            className={ICON_BUTTON}
+            title={labelled ? undefined : m.items.copy}
+            className={labelled ? LABELLED_BUTTON : ICON_BUTTON}
             onClick={() => {
               copy(value);
             }}
           >
             <Icon
               name={checked ? 'check' : 'copy'}
-              className={checked ? 'text-success motion-safe:animate-pop' : ''}
+              className={`${checked ? 'text-success motion-safe:animate-pop' : ''} ${labelled ? 'me-2' : ''}`}
             />
+            {labelled ? m.items.copy : null}
           </button>
         </span>
       );
@@ -276,20 +289,26 @@ function Chip({
   );
 }
 
-/** A titled card of the detail (D247). */
+const CARD = 'rounded-card border border-line bg-raised shadow-raised';
+
+/** A titled card of the detail (D247), its heading above it (D316). */
 function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
   const id = useId();
   return (
-    <section
-      aria-labelledby={id}
-      className="rounded-card border border-line bg-raised shadow-raised"
-    >
-      <h2 id={id} className="px-4 pt-3 text-label font-semibold text-muted uppercase">
+    <section aria-labelledby={id} className="flex flex-col gap-2">
+      <h2 id={id} className="text-sm font-medium text-muted">
         {title}
       </h2>
-      {children}
+      <div className={CARD}>{children}</div>
     </section>
   );
+}
+
+/** What a field holds, which decides its card (D316). */
+function kind(field: Field): 'text' | 'totp' | 'file' | 'passkey' {
+  const { value } = field;
+  if (typeof value === 'string') return 'text';
+  return 'blobId' in value ? 'file' : 'privateKey' in value ? 'passkey' : 'totp';
 }
 
 export function ItemDetail({
@@ -366,20 +385,32 @@ export function ItemDetail({
   const url = item?.fields.find(
     (f) => f.type === 'url' && typeof f.value === 'string' && f.value.trim() !== '',
   )?.value;
+  const all = item?.fields ?? [];
   const fields = (list: readonly Field[]) => (
-    <dl className="divide-y divide-line">
-      {list.map((field, i) => {
+    <dl className="mx-4 divide-y divide-line">
+      {list.map((field) => {
         const name = fieldName(m, item ?? { templateId: '' }, field);
+        const shape = kind(field);
+        // A file and a passkey are named by a heading line with their icon (D316).
+        const titled = shape === 'file' || shape === 'passkey';
         return (
           // Fields have no ID; their order is fixed while the item is shown.
-          <div key={i} className="flex flex-col gap-1 px-4 py-3">
-            <dt className="flex items-center gap-2 text-xs font-medium text-muted">
+          <div key={all.indexOf(field)} className="flex flex-col gap-1 py-3">
+            <dt
+              className={`flex items-center gap-2 ${titled ? 'font-semibold' : 'text-xs font-medium text-muted'}`}
+            >
+              {titled ? (
+                <Icon
+                  name={shape === 'file' ? 'file-text' : 'fingerprint'}
+                  className="text-muted"
+                />
+              ) : null}
               {name}
               {rated(field) && typeof field.value === 'string' ? (
                 <WeakBadge value={field.value} />
               ) : null}
             </dt>
-            <dd className="text-value">
+            <dd className={`text-value ${titled ? 'ps-6' : ''}`}>
               <FieldValue
                 field={field}
                 name={name}
@@ -393,8 +424,12 @@ export function ItemDetail({
       })}
     </dl>
   );
-  const roles = item?.fields.filter((f) => f.role !== undefined) ?? [];
-  const others = item?.fields.filter((f) => f.role === undefined) ?? [];
+  const texts = all.filter((f) => kind(f) === 'text');
+  const roles = texts.filter((f) => f.role !== undefined);
+  const others = texts.filter((f) => f.role === undefined);
+  // A TOTP and a passkey each get a card of their own, the files one titled card (D316).
+  const own = all.filter((f) => kind(f) === 'totp' || kind(f) === 'passkey');
+  const files = all.filter((f) => kind(f) === 'file');
   const trashable = editable && !view.inTrash;
 
   return (
@@ -426,10 +461,11 @@ export function ItemDetail({
           ) : null}
         </div>
         {editable || duplicable ? (
-          <div className="ms-auto flex items-center gap-1">
+          <div className="ms-auto flex items-center gap-2">
             {!editable ? null : view.inTrash ? (
               // An item in the trash allows only restore from the trash (D143).
               <Button
+                variant="secondary"
                 disabled={working}
                 onClick={() => {
                   act(() => session.restoreItem(id), m.items.restored);
@@ -439,6 +475,7 @@ export function ItemDetail({
               </Button>
             ) : (
               <Button
+                variant="secondary"
                 disabled={working}
                 onClick={() => {
                   nav.open({ name: 'edit', id });
@@ -450,7 +487,7 @@ export function ItemDetail({
             )}
             {!view.inTrash ? (
               // Out of the trash, History is always there, so the menu is never empty.
-              <Overflow label={m.items.moreActions}>
+              <Overflow label={m.items.moreActions} bordered sheet>
                 {duplicable ? (
                   <Button
                     variant="quiet"
@@ -472,6 +509,7 @@ export function ItemDetail({
                   <Icon name="history" className="me-2" />
                   {m.items.history}
                 </Button>
+                {trashable ? <hr className="my-1 border-line" /> : null}
                 {trashable ? (
                   <Button
                     variant="quiet"
@@ -505,6 +543,12 @@ export function ItemDetail({
         </Section>
       ) : null}
       {others.length > 0 ? <Section title={m.items.otherFields}>{fields(others)}</Section> : null}
+      {own.map((field) => (
+        <div key={all.indexOf(field)} className={CARD}>
+          {fields([field])}
+        </div>
+      ))}
+      {files.length > 0 ? <Section title={m.items.attachments}>{fields(files)}</Section> : null}
       {item?.notes !== undefined ? (
         <Section title={m.items.notes}>
           <p className="px-4 pt-1 pb-3 break-words whitespace-pre-wrap">{item.notes}</p>
