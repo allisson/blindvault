@@ -1260,30 +1260,46 @@ const en = {
     backupHidden:
       'The vault locks as soon as the app is hidden: if the browser hides it while it saves the file, the vault locks, and the export must be repeated.',
     devices: 'Devices',
+    devicesIntro:
+      'Each device keeps a full copy of the vault. There is no server in between: to exchange changes, you open BlindVault on both, and they talk directly.',
+    devicesSyncTitle: 'Sync',
+    devicesSyncIntro:
+      'Exchanges the changes with a device that already holds the vault. Use the button beside it in the list below.',
     devicesThis: 'This device',
     devicesRegistered: 'Registered on {date}',
-    devicesLastSync: 'Last synced with this device: {date}',
-    devicesNeverSynced: 'Last synced with this device: never',
+    devicesLastSync: 'Last synced: {date}',
+    devicesNeverSynced: 'Never synced',
     devicesSyncing: 'Syncing now',
-    devicesLive: 'Live sync',
+    devicesLive: 'Live',
+    devicesLiveHint: 'Changes arrive at once while BlindVault is open on both.',
+    devicesEnd: 'End',
+    devicesMore: 'More actions',
+    devicesPendingBadge: 'Pairing not confirmed',
     devicesPending:
       'Pairing not completed: this device never got the confirmation that the other one kept the vault.',
     devicesPendingRetire:
       'Before retiring {name}, look at it: if it shows the vault, the pairing succeeded, and only its confirmation was lost.',
-    devicesRetiredCount: 'Retired devices, not shown: {n}.',
+    devicesRetiredOne: '1 retired device is not shown here',
+    devicesRetiredMany: '{n} retired devices are not shown here',
     devicesReadmit:
       'This device is not registered: it was restored from a backup, and the other devices do not know it. Until one of the devices below re-admits it, it exchanges data with them only through backups.',
+    devicesOnlyTitle: 'Your vault exists only on this device',
     devicesOnly:
       'This is the only device of this vault. If this browser loses its storage, only a backup and the Recovery Phrase bring the vault back: make a backup, and pair another device.',
     devicesOnlyAndroid:
       'This is the only device of this vault. If the app is uninstalled or its data is cleared, only a backup and the Recovery Phrase bring the vault back: make a backup, and pair another device.',
     devicesRetire: 'Retire',
-    devicesRetireWarning:
-      'Retire {name}? Retirement cannot be undone. It is not revocation: whatever that device already holds stays readable to whoever has it. If it may be in someone else’s hands, re-found the vault.',
-    devicesRetireConfirm: 'Retire {name}',
+    devicesRetireTitle: 'Retire {name}?',
+    devicesRetireLead: 'It stops syncing with this vault, and that cannot be undone.',
+    devicesNotRevoked: 'Retiring is not revoking.',
+    devicesNotRevokedWhy:
+      'Whatever that device already holds stays readable to whoever has it. If it may be in someone else’s hands, re-found the vault.',
+    devicesRetireLearns: 'It learns it is retired only when it syncs with one of your devices.',
     devicesRetireCancel: 'Cancel',
     devicesRetired: '{name} is retired.',
     devicesRetiredList: 'Retired devices',
+    devicesRetiredBadge: 'Retired',
+    devicesRetiredOn: 'Retired on {date}',
     devicesRetiredNotify:
       'A retired device learns it is retired only when told: sync with it from here, and it receives only its Device record, marked retired.',
     devicesNotify: 'Tell {name}',
@@ -2681,30 +2697,47 @@ const ptBR: Messages = {
     backupHidden:
       'O cofre bloqueia assim que o app fica oculto: se o navegador o ocultar enquanto salva o arquivo, o cofre bloqueia e a exportação precisa ser repetida.',
     devices: 'Dispositivos',
+    devicesIntro:
+      'Cada dispositivo guarda uma cópia completa do cofre. Não existe servidor no meio: para trocar alterações, você abre o BlindVault nos dois e eles conversam direto.',
+    devicesSyncTitle: 'Sincronizar',
+    devicesSyncIntro:
+      'Troca as alterações com um dispositivo que já tem o cofre. Use o botão ao lado dele na lista abaixo.',
     devicesThis: 'Este dispositivo',
     devicesRegistered: 'Registrado em {date}',
-    devicesLastSync: 'Última sincronização com este dispositivo: {date}',
-    devicesNeverSynced: 'Última sincronização com este dispositivo: nunca',
+    devicesLastSync: 'Última sincronização: {date}',
+    devicesNeverSynced: 'Nunca sincronizado',
     devicesSyncing: 'Sincronizando agora',
-    devicesLive: 'Sincronização ao vivo',
+    devicesLive: 'Ao vivo',
+    devicesLiveHint: 'As alterações chegam na hora enquanto o BlindVault estiver aberto nos dois.',
+    devicesEnd: 'Encerrar',
+    devicesMore: 'Mais ações',
+    devicesPendingBadge: 'Pareamento não confirmado',
     devicesPending:
       'Pareamento não concluído: este dispositivo nunca recebeu a confirmação de que o outro guardou o cofre.',
     devicesPendingRetire:
       'Antes de aposentar {name}, olhe para ele: se ele mostra o cofre, o pareamento deu certo e só a confirmação se perdeu.',
-    devicesRetiredCount: 'Dispositivos aposentados, não mostrados: {n}.',
+    devicesRetiredOne: '1 dispositivo aposentado não aparece aqui',
+    devicesRetiredMany: '{n} dispositivos aposentados não aparecem aqui',
     devicesReadmit:
       'Este dispositivo não está registrado: ele foi restaurado de um backup, e os outros dispositivos não o conhecem. Até que um dos dispositivos abaixo o readmita, ele troca dados com eles só por backups.',
+    devicesOnlyTitle: 'Seu cofre só existe neste dispositivo',
     devicesOnly:
       'Este é o único dispositivo deste cofre. Se este navegador perder o armazenamento, só um backup e a Frase de Recuperação trazem o cofre de volta: faça um backup e pareie outro dispositivo.',
     devicesOnlyAndroid:
       'Este é o único dispositivo deste cofre. Se o app for desinstalado ou os dados dele forem apagados, só um backup e a Frase de Recuperação trazem o cofre de volta: faça um backup e pareie outro dispositivo.',
     devicesRetire: 'Aposentar',
-    devicesRetireWarning:
-      'Aposentar {name}? Não dá para desfazer. Aposentar não é revogar: o que esse dispositivo já tem continua legível para quem estiver com ele. Se ele pode estar nas mãos de outra pessoa, refunde o cofre.',
-    devicesRetireConfirm: 'Aposentar {name}',
+    devicesRetireTitle: 'Aposentar {name}?',
+    devicesRetireLead: 'Ele deixa de sincronizar com este cofre, e isso não tem volta.',
+    devicesNotRevoked: 'Aposentar não é revogar.',
+    devicesNotRevokedWhy:
+      'O que esse dispositivo já tem continua legível para quem estiver com ele. Se ele pode estar nas mãos de outra pessoa, refunde o cofre.',
+    devicesRetireLearns:
+      'Ele só descobre que foi aposentado quando sincronizar com um dispositivo seu.',
     devicesRetireCancel: 'Cancelar',
     devicesRetired: '{name} foi aposentado.',
     devicesRetiredList: 'Dispositivos aposentados',
+    devicesRetiredBadge: 'Aposentado',
+    devicesRetiredOn: 'Aposentado em {date}',
     devicesRetiredNotify:
       'Um dispositivo aposentado só fica sabendo quando é avisado: sincronize com ele daqui, e ele recebe só o Registro de dispositivo dele, marcado como aposentado.',
     devicesNotify: 'Avisar {name}',

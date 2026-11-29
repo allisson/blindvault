@@ -141,6 +141,23 @@ export async function openDevices(page: Page): Promise<void> {
   await expect(page.getByTestId('devices')).toBeVisible();
 }
 
+/**
+ * In Devices, retires the other device whose row has More actions (D316), and returns its name;
+ * the confirmation is left open.
+ */
+export async function askRetire(page: Page): Promise<string> {
+  const row = page.getByTestId('device').filter({ has: page.getByTestId('device-more') });
+  const name = ((await row.getByTestId('device-label').textContent()) ?? '').trim();
+  await row.getByTestId('device-more').click();
+  await row.getByTestId('device-retire').click();
+  return name;
+}
+
+/** The retirement confirmation's Retire button. */
+export function confirmRetire(page: Page): Locator {
+  return page.getByTestId('retire-confirm').getByRole('button', { name: 'Retire', exact: true });
+}
+
 /** Opens Settings from the vault, then one of its pages; `devices` opens Devices (D316). */
 export async function openSettingsPage(page: Page, name: SettingsPageName): Promise<void> {
   if (name === 'devices') {

@@ -391,6 +391,6 @@ body {
   max-width: 35rem;
 }
 [data-settings-page]:has([data-wizard])
-  :not(h1, [data-wizard], [data-wizard] *, :has([data-wizard])) {
+  :not(h1, :has(> h1), [data-wizard], [data-wizard] *, :has([data-wizard])) {
   display: none;
 }

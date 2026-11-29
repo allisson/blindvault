@@ -131,7 +131,7 @@ function DetailPane({
 /** Shows a phone's bottom bar: on the lists, Devices and the Settings index (D316). */
 function tabbed(screen: Screen): boolean {
   return (
-    isList(screen) || screen.name === 'devices' || (screen.name === 'settings' && !screen.page)
+    isList(screen) || ((screen.name === 'devices' || screen.name === 'settings') && !screen.page)
   );
 }
 
@@ -163,7 +163,9 @@ function Header({
   const m = useMessages();
   const screen = useSyncExternalStore(nav.subscribe, nav.current);
   const back = mobile
-    ? isDetail(screen) || screen.name === 'notices' || (screen.name === 'settings' && !!screen.page)
+    ? isDetail(screen) ||
+      screen.name === 'notices' ||
+      ((screen.name === 'settings' || screen.name === 'devices') && !!screen.page)
     : isMain(screen);
   // Under "Vault ready" a new item would open unseen (D198).
   const adds = isList(screen) && screen.name !== 'trash' && session.writable && !controller.ready;
@@ -387,7 +389,13 @@ export function VaultShell({
         />
       ) : screen.name === 'devices' ? (
         <div className={place}>
-          <DevicesScreen controller={controller} session={session} nav={nav} focus={screen.focus} />
+          <DevicesScreen
+            controller={controller}
+            session={session}
+            nav={nav}
+            focus={screen.focus}
+            page={screen.page}
+          />
         </div>
       ) : screen.name === 'notices' ? (
         <div className={place}>

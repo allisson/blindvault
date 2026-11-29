@@ -28,9 +28,10 @@ test('on desktop, the index sits beside the open page (D254)', async ({ page }) 
   await expect(page.getByTestId('nav-devices')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('settings-appearance')).toHaveCount(0);
 
-  // Pair and Re-admit, each a card with its own button.
-  await expect(page.getByRole('heading', { name: 'Pair a device', level: 3 })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Re-admit a device', level: 3 })).toBeVisible();
+  // The only device: one card to pair another, and re-admission below the list (D316).
+  await expect(
+    page.getByRole('heading', { name: 'Your vault exists only on this device', level: 2 }),
+  ).toBeVisible();
   await expect(page.getByTestId('invite-start')).toBeVisible();
   await expect(page.getByTestId('readmission-start')).toBeVisible();
 

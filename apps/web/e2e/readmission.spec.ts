@@ -148,7 +148,7 @@ test('re-admits a restored device: both know each other and hold every item (§9
   for (const page of [a, b]) {
     await page.getByTestId('readmission-close').click();
     await expect(page.getByTestId('device')).toHaveCount(2);
-    await expect(page.getByTestId('device-last-sync')).not.toContainText('never');
+    await expect(page.getByTestId('device-last-sync')).not.toHaveText('Never synced');
     await expect(page.getByTestId('devices-readmit')).toHaveCount(0);
     await toList(page);
     await expect(page.getByRole('button', { name: /Harbor Bank/ })).toBeVisible();

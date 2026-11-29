@@ -138,12 +138,12 @@ test('pairs two devices: the same number on both, then B holds the vault (§8.4,
   await button(a, 'Close').click();
   const devicesA = a.getByTestId('device');
   await expect(devicesA).toHaveCount(2);
-  await expect(a.getByTestId('device-last-sync')).toContainText('Last synced with this device: ');
-  await expect(a.getByTestId('device-last-sync')).not.toContainText('never');
+  await expect(a.getByTestId('device-last-sync')).toContainText('Last synced: ');
+  await expect(a.getByTestId('device-last-sync')).not.toHaveText('Never synced');
   await expect(a.getByTestId('device-pending')).toHaveCount(0);
   await openSettingsPage(b, 'devices');
   await expect(b.getByTestId('device')).toHaveCount(2);
-  await expect(b.getByTestId('device-last-sync')).not.toContainText('never');
+  await expect(b.getByTestId('device-last-sync')).not.toHaveText('Never synced');
 
   // B's vault opens with B's own password.
   await b.getByRole('button', { name: /^Lock( now)?$/ }).click();
@@ -295,9 +295,11 @@ test('a record of A that fails verification stops the pairing on both, and B kee
   );
   // Retiring it first advises looking at it: only the confirmation may have been lost (D34).
   await a.getByTestId('pairing-cancel').click();
-  await a.getByTestId('device-retire').click();
-  const confirm = a.getByRole('button', { name: /^Retire / });
-  const nameB = ((await confirm.textContent()) ?? '').replace(/^Retire /, '');
+  // A pairing not completed is retired from its row, under its badge (D316).
+  const rowB = a.getByTestId('device').filter({ hasNot: a.getByTestId('device-this') });
+  await expect(rowB).toContainText('Pairing not confirmed');
+  const nameB = ((await rowB.getByTestId('device-label').textContent()) ?? '').trim();
+  await rowB.getByTestId('device-retire').click();
   await expect(
     a.getByText(
       `Before retiring ${nameB}, look at it: if it shows the vault, the pairing succeeded, and only its confirmation was lost.`,
