@@ -78,8 +78,10 @@ test('with no session host, the popup shows the vault locked and opens one, pinn
   extensionId,
 }) => {
   const page = await popup(context, extensionId);
-  await expect(page.getByText('BlindVault is locked.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'BlindVault is locked' })).toBeVisible();
+  await expect(page.getByText('Closing the vault’s tab locks it too.')).toBeVisible();
   await expect(page.getByRole('searchbox')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lock', exact: true })).toHaveCount(0);
   const opened = context.waitForEvent('page');
   await page.getByRole('button', { name: 'Open BlindVault', exact: true }).click();
   const host = await opened;
@@ -120,9 +122,9 @@ test('searches the Login items and copies a password, which the session host cle
   await page.getByRole('searchbox', { name: 'Search logins' }).fill('harbor');
 
   await items.getByRole('button', { name: 'Copy password', exact: true }).click();
-  await expect(
-    page.getByText(/clear the clipboard in 10 s; clearing is not guaranteed/),
-  ).toBeVisible();
+  await expect(page.getByTestId('toast')).toContainText(
+    /clear the clipboard in 10 s; clearing is not guaranteed/,
+  );
   expect(await clipboard(reader)).toBe(SECRET);
   // The clear runs in the offscreen document, with no page of the extension in front.
   await expect.poll(() => clipboard(reader), { timeout: 20_000 }).toBe('');
@@ -137,10 +139,14 @@ test('the popup’s Lock locks the session host, and the popup then shows it loc
   const page = await popup(context, extensionId);
   // Focused on opening, to search at once.
   await expect(page.getByRole('searchbox', { name: 'Search logins' })).toBeFocused();
+  // The fill shortcut's row shows the keys the browser holds (D283): a package loaded from the
+  // command line gets none in Playwright's Chromium, so the row is left out. The keys are read in
+  // popup-client.test.ts.
+  await expect(page.getByTestId('popup-shortcut')).toHaveCount(0);
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await expect(host.getByTestId('lock-state')).toHaveText('Locked');
   const again = await popup(context, extensionId);
-  await expect(again.getByText('BlindVault is locked.')).toBeVisible();
+  await expect(again.getByRole('heading', { name: 'BlindVault is locked' })).toBeVisible();
 });
 
 test('a second tab of the app leaves the answers to the session host (§3.1)', async ({

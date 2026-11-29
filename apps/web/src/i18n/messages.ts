@@ -100,7 +100,10 @@ const en = {
     confirm: 'Confirm this version',
   },
   popup: {
-    locked: 'BlindVault is locked.',
+    locked: 'BlindVault is locked',
+    lockedIntro:
+      'The vault opens in a pinned tab of the browser. While that tab is open and unlocked, this window fills and copies.',
+    lockedClose: 'Closing the vault’s tab locks it too.',
     open: 'Open BlindVault',
     search: 'Search logins',
     none: 'No login found.',
@@ -112,7 +115,9 @@ const en = {
     failed: 'BlindVault did not answer. Open it and try again.',
     onPage: 'On this page',
     all: 'All logins',
+    allHint: 'copy only',
     fill: 'Fill',
+    shortcut: 'fills the page without this window when exactly one login matches it',
     noPage: 'This page cannot be filled: only https pages, and http on localhost, can.',
     noMatch: 'No login matches this page.',
     noTarget: 'This page has no sign-in field to fill.',
@@ -1589,7 +1594,10 @@ const ptBR: Messages = {
     confirm: 'Confirmar esta versão',
   },
   popup: {
-    locked: 'O BlindVault está bloqueado.',
+    locked: 'O BlindVault está bloqueado',
+    lockedIntro:
+      'O cofre abre numa aba fixada do navegador. Enquanto ela estiver aberta e desbloqueada, esta janela preenche e copia.',
+    lockedClose: 'Fechar a aba do cofre também bloqueia.',
     open: 'Abrir o BlindVault',
     search: 'Buscar logins',
     none: 'Nenhum login encontrado.',
@@ -1601,7 +1609,9 @@ const ptBR: Messages = {
     failed: 'O BlindVault não respondeu. Abra-o e tente de novo.',
     onPage: 'Nesta página',
     all: 'Todos os logins',
+    allHint: 'só copiar',
     fill: 'Preencher',
+    shortcut: 'preenche a página sem esta janela quando só um login corresponde a ela',
     noPage: 'Esta página não pode ser preenchida: só páginas https, e http em localhost, podem.',
     noMatch: 'Nenhum login corresponde a esta página.',
     noTarget: 'Esta página não tem campo de login para preencher.',

@@ -136,6 +136,31 @@ export async function activeTab(): Promise<number | undefined> {
   }
 }
 
+/**
+ * The keys of the `fill` command (§6.2), as the browser shows them: the user can change or clear
+ * them in the browser, so the popup reads them. `undefined` when none is set or none can be read.
+ */
+export async function fillShortcut(): Promise<string | undefined> {
+  const commands = (
+    globalThis as {
+      chrome?: { commands?: { getAll(): Promise<{ name?: string; shortcut?: string }[]> } };
+    }
+  ).chrome?.commands;
+  try {
+    const all = (await commands?.getAll()) ?? [];
+    const shortcut = all.find((c) => c.name === 'fill')?.shortcut;
+    return shortcut === '' ? undefined : shortcut;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A shortcut's keys: `Ctrl+Shift+L` by its `+`, macOS's `⇧⌘L` by its characters. */
+export function shortcutKeys(shortcut: string): readonly string[] {
+  if (shortcut.includes('+')) return shortcut.split('+');
+  return Array.from(new Intl.Segmenter().segment(shortcut), (s) => s.segment);
+}
+
 export interface Copied {
   readonly value: string;
   readonly clearSeconds: number;
