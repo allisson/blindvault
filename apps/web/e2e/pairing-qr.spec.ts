@@ -63,7 +63,7 @@ async function invite(a: Page): Promise<void> {
   await button(a, 'Pair a device…').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   await expect(a.getByTestId('pairing-qr')).toBeVisible({ timeout: 30_000 });
 }
 
@@ -74,7 +74,7 @@ async function join(b: Page): Promise<void> {
   await fillPassword(b.getByTestId('new-password'), PASSWORD_B);
   await fillPassword(b.getByTestId('confirm-password'), PASSWORD_B);
   await checkSameNetwork(b);
-  await button(b, 'Start pairing').click();
+  await button(b, 'Continue').click();
   await expect(b.getByTestId('pairing-paste')).toBeVisible({ timeout: 30_000 });
 }
 
@@ -117,12 +117,14 @@ test('pairs by QR codes both ways: B scans A, A scans B, then B holds the vault 
   });
   await expectCameraReleased(a);
 
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
   await expect(b.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
   await openVault(b);
   await expect(b.getByRole('button', { name: new RegExp(TITLE) })).toBeVisible();
-  await expect(a.getByTestId('pairing-done')).toContainText('is paired', { timeout: 60_000 });
+  await expect(a.getByTestId('pairing-done')).toContainText('holds the vault now', {
+    timeout: 60_000,
+  });
 
   // The reader's WASM came from this origin, and nothing went anywhere else (D91, D208).
   expect(requests.some((url) => url.startsWith(`${PAIRING_URL}/assets/zxing_reader-`))).toBe(true);
@@ -167,7 +169,7 @@ test('a denied camera says so, and pasting still works (D208)', async ({
     'The camera was denied: allow it in the browser settings, or paste the text.',
   );
   await b.getByTestId('pairing-paste').fill(await a.getByTestId('pairing-text').inputValue());
-  await button(b, 'Show my answer').click();
+  await button(b, 'Show my response').click();
   await expect(b.getByTestId('pairing-qr')).toBeVisible({ timeout: 30_000 });
 });
 

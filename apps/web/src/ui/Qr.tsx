@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type CameraOpen, cameraAvailable, openCamera } from '../app/camera';
 import { QUIET_ZONE, qrMatrix, qrPath } from '../app/qr';
 import { useMessages } from '../i18n/context';
-import { Button } from './components';
+import { Button, Notice } from './components';
+import { Icon } from './icons';
 
 // The QR code of a payload and the camera that scans the other device's (D208). The code is an SVG
 // built by React, dark on light whatever the theme, so no markup is injected (Trusted Types, D83).
@@ -38,17 +39,30 @@ const MAX_WIDTH = 640;
 type Problem = Exclude<CameraOpen['kind'], 'ok'> | 'reader';
 
 /**
- * "Scan with the camera", then the viewfinder. `onRead` takes each text read and says whether it was
- * taken; a text refused is not offered again while the camera stays open, so its error stays on
- * screen. Every track stops when the scanner closes or unmounts, which a lock or the next stage does.
+ * The camera's box, off until "Read with the camera", then the viewfinder; `children` go beside its
+ * button (D316). `onRead` takes each text read and says whether it was taken; a text refused is not
+ * offered again while the camera stays open, so its error stays on screen. Every track stops when
+ * the scanner closes or unmounts, which a lock or the next stage does. A denied camera says so in
+ * the warning tone, the text field staying below (D316).
  */
-export function QrScanner({ onRead }: { readonly onRead: (text: string) => Promise<boolean> }) {
+export function QrScanner({
+  onRead,
+  children,
+}: {
+  readonly onRead: (text: string) => Promise<boolean>;
+  readonly children?: ReactNode;
+}) {
   const m = useMessages().pairing;
   const [open, setOpen] = useState(false);
   const [problem, setProblem] = useState<Problem>();
   const [available] = useState(() => cameraAvailable(navigator));
   if (!available || problem === 'none') {
-    return <p className="text-sm text-muted">{m.noCamera}</p>;
+    return (
+      <>
+        <p className="text-sm text-muted">{m.noCamera}</p>
+        {children ? <div className="flex flex-wrap gap-2">{children}</div> : null}
+      </>
+    );
   }
   return (
     <div className="flex flex-col gap-2">
@@ -60,27 +74,37 @@ export function QrScanner({ onRead }: { readonly onRead: (text: string) => Promi
             setOpen(false);
           }}
         />
-      ) : null}
-      {problem ? (
-        <p role="alert" className="text-sm text-danger" data-testid="scan-problem">
-          {problem === 'denied'
-            ? m.cameraDenied
-            : problem === 'reader'
-              ? m.readerFailed
-              : m.cameraFailed}
-        </p>
-      ) : null}
-      <Button
-        variant="quiet"
-        className="self-start"
-        onClick={() => {
-          setProblem(undefined);
-          setOpen(!open);
-        }}
-        data-testid={open ? 'scan-stop' : 'scan-start'}
-      >
-        {open ? m.scanStop : m.scan}
-      </Button>
+      ) : problem ? (
+        <div role="alert" data-testid="scan-problem">
+          <Notice tone="warning" icon="camera">
+            {problem === 'denied'
+              ? m.cameraDenied
+              : problem === 'reader'
+                ? m.readerFailed
+                : m.cameraFailed}
+          </Notice>
+        </div>
+      ) : (
+        <div className="flex aspect-square w-full max-w-72 flex-col items-center justify-center gap-2 self-center rounded-control border-2 border-dashed border-line text-sm text-muted">
+          <Icon name="camera" className="size-6!" />
+          {m.cameraOff}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          className="inline-flex items-center gap-2"
+          onClick={() => {
+            setProblem(undefined);
+            setOpen(!open);
+          }}
+          data-testid={open ? 'scan-stop' : 'scan-start'}
+        >
+          <Icon name="camera" />
+          {open ? m.scanStop : m.scan}
+        </Button>
+        {children}
+      </div>
     </div>
   );
 }

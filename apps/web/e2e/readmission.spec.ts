@@ -76,7 +76,7 @@ async function toSas(a: Page, b: Page): Promise<void> {
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
   await startReadmission(b, false);
   await b.getByTestId('pairing-paste').fill(await offer.inputValue());
-  await button(b, 'Show my answer').click();
+  await button(b, 'Show my response').click();
   const answer = b.getByTestId('pairing-text');
   await expect(answer).not.toHaveValue('', { timeout: 30_000 });
   await a.getByTestId('pairing-paste').fill(await answer.inputValue());
@@ -132,8 +132,8 @@ test('re-admits a restored device: both know each other and hold every item (§9
   const logged: string[] = [];
   const { a, b, words } = await restored(browser, logged);
   await toSas(a, b);
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
   await expect(a.getByTestId('readmission-done')).toContainText('Re-admitted with', {
     timeout: 60_000,
   });
@@ -170,29 +170,31 @@ test('a pairing answered by a device of the vault is refused, and a restored dev
   await button(a, 'Pair a device…').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   const offer = a.getByTestId('pairing-text');
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
   await startReadmission(b, false);
   await b.getByTestId('pairing-paste').fill(await offer.inputValue());
-  await button(b, 'Show my answer').click();
+  await button(b, 'Show my response').click();
   const answer = b.getByTestId('pairing-text');
   await expect(answer).not.toHaveValue('', { timeout: 30_000 });
   await a.getByTestId('pairing-paste').fill(await answer.inputValue());
   await button(a, 'Connect').click();
-  await expect(
-    a.getByText(
-      'That device already holds a vault: to re-admit it, cancel here and choose “Re-admit with another device of this vault…” on both devices.',
-      { exact: true },
-    ),
-  ).toBeVisible();
+  // A screen of its own, with the re-admission one click away (D316).
+  await expect(a.getByTestId('pairing-holds-vault')).toHaveText(
+    'That device already holds a vault',
+  );
+  await expect(a.getByTestId('wizard-step')).toHaveCount(0);
+  await button(a, 'Go to Re-admit').click();
+  await expect(a.getByTestId('readmission-first')).toBeVisible();
+  await expect(a.getByTestId('pairing-text')).toHaveCount(0);
   await button(b, 'Cancel').click();
 
   // B, restored and unregistered, pairs a new device C: the others know neither yet.
   await button(b, 'Pair a device…').click();
   await checkSameNetwork(b.getByTestId('invite'));
   await fillPassword(b.getByTestId('invite-password'), PASSWORD_B);
-  await button(b, 'Start pairing').click();
+  await button(b, 'Continue').click();
   const invite = b.getByTestId('pairing-text');
   await expect(invite).not.toHaveValue('', { timeout: 30_000 });
   const c = await device(browser, logged);
@@ -201,16 +203,16 @@ test('a pairing answered by a device of the vault is refused, and a restored dev
   await fillPassword(c.getByTestId('new-password'), PASSWORD_A);
   await fillPassword(c.getByTestId('confirm-password'), PASSWORD_A);
   await checkSameNetwork(c);
-  await button(c, 'Start pairing').click();
+  await button(c, 'Continue').click();
   await c.getByTestId('pairing-paste').fill(await invite.inputValue(), { timeout: 30_000 });
-  await button(c, 'Show my answer').click();
+  await button(c, 'Show my response').click();
   const reply = c.getByTestId('pairing-text');
   await expect(reply).not.toHaveValue('', { timeout: 30_000 });
   await b.getByTestId('pairing-paste').fill(await reply.inputValue());
   await button(b, 'Connect').click();
   await expect(b.getByTestId('pairing-sas')).toHaveText(/^\d{3} \d{3}$/, { timeout: 30_000 });
-  await button(b, 'Yes, the same').click();
-  await button(c, 'Yes, the same').click();
+  await button(b, 'Yes, it is the same').click();
+  await button(c, 'Yes, it is the same').click();
   await expect(b.getByTestId('pairing-done')).toBeVisible({ timeout: 60_000 });
   await expect(
     b.getByText(
@@ -228,8 +230,8 @@ test('two devices of different vaults: both say so, and nothing is written (D50,
   await createVault(a, PASSWORD_A);
   await createVault(b, PASSWORD_B);
   await toSas(a, b);
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
   for (const page of [a, b]) {
     const failed = page.getByTestId('pairing-failed');
     await expect(failed).toHaveAttribute('data-reason', 'different-vaults', { timeout: 30_000 });
@@ -268,8 +270,8 @@ test('a stored record of A that fails verification stops the re-admission on bot
   // Every record is read again from storage and verified before it is sent (D181).
   expect(await corruptRecords(a, RecordType.item)).toBeGreaterThan(0);
   await toSas(a, b);
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
   for (const page of [a, b]) {
     const failed = page.getByTestId('pairing-failed');
     await expect(failed).toHaveAttribute('data-reason', 'verification-failed', { timeout: 60_000 });

@@ -1,7 +1,10 @@
 import { DEFAULT_PREFERENCES, type RejectedRecord, type VaultSession } from '@blindvault/vault';
 import {
+  type ComponentProps,
   type ReactNode,
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useState,
@@ -17,11 +20,12 @@ import {
   type VaultController,
 } from '../app/controller';
 import { deviceName } from '../app/device-name';
+import { devicesOf } from '../app/devices';
+import { hex } from '../app/ids';
 import { type PairingStage, type PayloadCheck } from '../app/pairing';
 import {
   DEFAULT_STUN_URLS,
   type StunList,
-  type StunSettings,
   loadStunSettings,
   parseStunList,
   resetStunList,
@@ -32,12 +36,23 @@ import { useLanguage, useMessages } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
 import { keystoreError } from './keystore';
-import { Alert, Button, CopyCheck, Field, Notice, TARGET, TextArea, useCheck } from './components';
+import {
+  Alert,
+  Badge,
+  Button,
+  CardMark,
+  CopyCheck,
+  Field,
+  Notice,
+  TARGET,
+  TextArea,
+  useCheck,
+} from './components';
 import { MergeNotices } from './MergeBackup';
 import { NewPassword } from './NewPassword';
 import { Icon } from './icons';
 import { QrCode, QrScanner } from './Qr';
-import { recordTypeName } from './Settings';
+import { DeviceNameForm, recordTypeName } from './Settings';
 import { AdvancedOptions, Wizard, WizardActions, type WizardStep, useStep } from './Wizard';
 
 // The pairing screens (§8.4, D202, D203): A invites from Settings › Devices, B joins from the pair
@@ -134,9 +149,16 @@ function reasonText(
 }
 
 /**
- * "Same network only", and the STUN list used otherwise (D203, D209). A stored list that cannot be
- * read uses no STUN server, so the option is then on and cannot be turned off until the list is
- * fixed or the defaults restored; the controller reads the list again when the pairing starts.
+ * Opens the STUN servers: Devices' page of its own, or a screen within the wizard on the start, where
+ * there is no Devices (D209, D316).
+ */
+export const OpenStun = createContext<(() => void) | undefined>(undefined);
+
+/**
+ * "Same network only", and a link to the STUN list used otherwise (D203, D209, D316). A stored list
+ * that cannot be read uses no STUN server, so the option is then on and cannot be turned off until
+ * the list is fixed or the defaults restored; the controller reads the list again when the pairing
+ * starts.
  */
 export function SameNetwork({
   checked,
@@ -146,7 +168,8 @@ export function SameNetwork({
   readonly onChange: (checked: boolean) => void;
 }) {
   const m = useMessages();
-  const [settings, setSettings] = useState(loadStunSettings);
+  const openStun = useContext(OpenStun);
+  const [settings] = useState(loadStunSettings);
   const forced = settings.kind === 'unreadable';
   const urls = settings.kind === 'custom' ? settings.urls : DEFAULT_STUN_URLS;
   return (
@@ -173,21 +196,24 @@ export function SameNetwork({
           {format(m.pairing.sameNetworkHint, { hosts: stunHosts(urls).join(', ') })}
         </p>
       )}
-      {checked && !forced ? null : (
-        <StunServers
-          settings={settings}
-          onSaved={() => {
-            setSettings(loadStunSettings());
-          }}
-        />
+      {(checked && !forced) || !openStun ? null : (
+        <Button
+          variant="quiet"
+          className="inline-flex items-center gap-2 self-start"
+          onClick={openStun}
+          data-testid="stun-open"
+        >
+          {m.stun.open}
+          <Icon name="chevron-right" />
+        </Button>
       )}
     </div>
   );
 }
 
 /**
- * "Same network only" in the advanced options of a wizard's first step, open at once when the stored
- * STUN list cannot be read, which forces it (D209, D253).
+ * "Same network only" in the connection options of a wizard's first step, open at once when the
+ * stored STUN list cannot be read, which forces it (D209, D253).
  */
 export function NetworkOptions({
   checked,
@@ -225,35 +251,27 @@ function stunProblem(m: Messages, list: Extract<StunList, { kind: 'invalid' }>):
   }
 }
 
-/** The STUN list in use, with Edit and Restore the defaults (D209). */
-function StunServers({
-  settings,
-  onSaved,
+/**
+ * The STUN servers, one per line, ready to edit, with Save, Restore the defaults and Cancel (D209,
+ * D316): a page over Devices, or a screen of the first step on the start (`heading` h2).
+ */
+export function StunPage({
+  heading,
+  onDone,
 }: {
-  readonly settings: StunSettings;
-  readonly onSaved: () => void;
+  readonly heading: 'h1' | 'h2';
+  readonly onDone: () => void;
 }) {
   const m = useMessages();
   const s = m.stun;
-  const [open, setOpen] = useState(settings.kind === 'unreadable');
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState('');
+  const [settings] = useState(loadStunSettings);
+  const [text, setText] = useState(() =>
+    settings.kind === 'unreadable'
+      ? ''
+      : (settings.kind === 'custom' ? settings.urls : DEFAULT_STUN_URLS).join('\n'),
+  );
   const [error, setError] = useState<string>();
-  const urls = settings.kind === 'custom' ? settings.urls : DEFAULT_STUN_URLS;
-  if (!open) {
-    return (
-      <Button
-        variant="quiet"
-        className="self-start"
-        onClick={() => {
-          setOpen(true);
-        }}
-        data-testid="stun-open"
-      >
-        {s.open}
-      </Button>
-    );
-  }
+  const Heading = heading;
   const save = () => {
     const list = parseStunList(text);
     if (list.kind === 'invalid') {
@@ -264,100 +282,102 @@ function StunServers({
       setError(s.notSaved);
       return;
     }
-    setEditing(false);
-    onSaved();
+    onDone();
   };
   return (
-    <div className="flex flex-col gap-2" data-testid="stun">
-      <p className="text-sm">{s.intro}</p>
-      {settings.kind === 'unreadable' ? null : (
-        <ul className="font-mono text-sm break-all" data-testid="stun-list">
-          {urls.map((url) => (
-            <li key={url}>{url}</li>
-          ))}
-        </ul>
-      )}
-      {settings.kind === 'default' ? <p className="text-sm text-muted">{s.defaults}</p> : null}
-      {editing ? (
-        <>
-          <TextArea
-            label={s.label}
-            value={text}
-            error={error}
-            onChange={(e) => {
-              setText(e.target.value);
-              setError(undefined);
-            }}
-            data-testid="stun-text"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={save} data-testid="stun-save">
-              {s.save}
-            </Button>
-            <Button
-              variant="quiet"
-              onClick={() => {
-                setEditing(false);
-                setError(undefined);
-              }}
-            >
-              {s.cancel}
-            </Button>
-          </div>
-        </>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="quiet"
-            onClick={() => {
-              setText(urls.join('\n'));
-              setEditing(true);
-            }}
-            data-testid="stun-edit"
-          >
-            {s.edit}
-          </Button>
-          {settings.kind === 'default' ? null : (
-            <Button
-              variant="quiet"
-              onClick={() => {
-                resetStunList();
-                onSaved();
-              }}
-              data-testid="stun-reset"
-            >
-              {s.reset}
-            </Button>
-          )}
-        </div>
-      )}
+    <div className="flex w-full flex-col gap-4" data-testid="stun">
+      <div className="flex flex-col gap-2">
+        <Heading tabIndex={-1} className={heading === 'h1' ? 'text-title' : 'text-xl font-bold'}>
+          {s.title}
+        </Heading>
+        <p className="text-muted">{s.intro}</p>
+      </div>
+      {settings.kind === 'unreadable' ? <Alert>{s.unreadable}</Alert> : null}
+      <TextArea
+        label={s.label}
+        value={text}
+        error={error}
+        mono
+        rows={5}
+        onChange={(e) => {
+          setText(e.target.value);
+          setError(undefined);
+        }}
+        data-testid="stun-text"
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={save} data-testid="stun-save">
+          {s.save}
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            resetStunList();
+            onDone();
+          }}
+          data-testid="stun-reset"
+        >
+          {s.reset}
+        </Button>
+        <Button variant="quiet" onClick={onDone} data-testid="stun-cancel">
+          {s.cancel}
+        </Button>
+      </div>
+      <p className="text-sm text-muted">{s.footnote}</p>
     </div>
   );
 }
 
+/** A code's card in the exchange of codes: its badge, what to do with it, the code (D316). */
+const CODE_CARD = 'flex flex-col gap-3 rounded-card border border-line bg-raised p-4';
+
+function CodeHead({
+  badge,
+  hint,
+}: {
+  readonly badge?: string | undefined;
+  readonly hint?: string | undefined;
+}) {
+  return (
+    <>
+      {badge ? (
+        <Badge tone="accent" className="self-center">
+          {badge}
+        </Badge>
+      ) : null}
+      {hint ? <p className="text-center text-sm text-muted">{hint}</p> : null}
+    </>
+  );
+}
+
 /**
- * A payload for the other device, as a QR code to scan and a text to copy, with what whoever sees
- * the code or carries the text learns: a pairing's addresses by default (D117, D208).
+ * A payload for the other device, as a QR code to scan, and as a text to copy, kept under "See the
+ * text" (D316), with what whoever sees the code or carries the text learns: a pairing's addresses by
+ * default (D117, D208). `channel` null leaves that to the step.
  */
 export function PayloadText({
   text,
   label,
   channel,
+  badge,
+  hint,
 }: {
   readonly text: string;
   readonly label: string;
-  readonly channel?: string;
+  readonly channel?: string | null;
+  readonly badge?: string;
+  readonly hint?: string;
 }) {
   const m = useMessages();
   const [copied, setCopied] = useState(false);
   const [checked, check] = useCheck();
   return (
-    <div className="flex flex-col gap-2">
+    <div className={badge ? CODE_CARD : 'flex flex-col gap-2'}>
+      <CodeHead badge={badge} hint={hint} />
       <QrCode text={text} label={m.pairing.qrLabel} />
-      <TextArea label={label} value={text} readOnly data-testid="pairing-text" />
       <Button
-        variant="quiet"
-        className="self-start"
+        variant="secondary"
+        className="inline-flex items-center gap-2 self-center"
         onClick={() => {
           // Not a secret: no clearing, unlike a copied field (D54).
           void navigator.clipboard.writeText(text).then(
@@ -371,29 +391,48 @@ export function PayloadText({
           );
         }}
       >
-        <CopyCheck shown={checked} />
+        {checked ? <CopyCheck shown /> : <Icon name="copy" />}
         {copied ? m.pairing.copied : m.pairing.copy}
       </Button>
-      <p className="text-sm text-muted">{channel ?? m.pairing.channel}</p>
+      <details className="text-sm">
+        <summary className="cursor-pointer">{m.pairing.showText}</summary>
+        <div className="mt-2">
+          <TextArea label={label} value={text} readOnly data-testid="pairing-text" />
+        </div>
+      </details>
+      {channel === null ? null : (
+        <p className="text-sm text-muted">{channel ?? m.pairing.channel}</p>
+      )}
     </div>
   );
 }
 
-/** A text scanned from the other device's QR code, or pasted (D208): `errorOf` says why not taken. */
+/**
+ * A text read from the other device's QR code, pasted from the clipboard, or typed (D208, D316):
+ * `errorOf` says why it was not taken.
+ */
 export function PasteText<C extends string>({
   label,
   submit,
   onPaste,
   errorOf,
+  badge,
+  hint,
 }: {
   readonly label: string;
   readonly submit: string;
   readonly onPaste: (text: string) => Promise<C>;
   readonly errorOf: (check: C) => string | undefined;
+  readonly badge?: string;
+  readonly hint?: string;
 }) {
+  const m = useMessages();
   const [text, setText] = useState('');
   const [check, setCheck] = useState<C>();
   const [working, setWorking] = useState(false);
+  // Absent outside a secure context, whatever the types say.
+  const clipboard = navigator.clipboard as Partial<Clipboard> | undefined;
+  const readText = clipboard?.readText?.bind(clipboard);
   const take = async (value: string): Promise<boolean> => {
     setWorking(true);
     const outcome = await onPaste(value);
@@ -403,19 +442,41 @@ export function PasteText<C extends string>({
   };
   return (
     <form
-      className="flex flex-col gap-2"
+      className={badge ? CODE_CARD : 'flex flex-col gap-2'}
       onSubmit={(e) => {
         e.preventDefault();
         void take(text);
       }}
     >
+      <CodeHead badge={badge} hint={hint} />
       <QrScanner
         onRead={(value) => {
           // A text read goes through the same checks as a pasted one.
           setText(value);
           return take(value);
         }}
-      />
+      >
+        {readText ? (
+          <Button
+            variant="quiet"
+            disabled={working}
+            onClick={() => {
+              // Refused or empty: the field stays, to paste into by hand.
+              void readText().then(
+                (value) => {
+                  if (value.trim() === '') return;
+                  setText(value);
+                  void take(value);
+                },
+                () => undefined,
+              );
+            }}
+            data-testid="pairing-paste-button"
+          >
+            {m.pairing.paste}
+          </Button>
+        ) : null}
+      </QrScanner>
       <TextArea
         label={label}
         value={text}
@@ -465,29 +526,21 @@ export function rejectedText(m: Messages, rejected: readonly RejectedRecord[]): 
   return format(r.rejected, { n: String(rejected.length), records });
 }
 
-/** The steps of each flow, with what to do on the other device (D253). */
+/** The steps of each flow, with what to do on the other device (D253), four on both sides (D316). */
 function flowSteps(m: Messages, flow: PairingFlow): readonly WizardStep[] {
   const w = m.wizard;
   switch (flow) {
     case 'invite': {
       const p = m.pairing;
       return [
-        { name: p.steps.auth, other: p.other.auth },
-        { name: p.steps.codes, other: p.other.codes },
-        { name: p.steps.sas, other: w.sas },
-        { name: p.steps.done, other: p.other.done },
+        { name: p.steps.auth, other: p.other.auth, otherTitle: p.otherFirst },
+        { name: p.steps.codes, other: p.other.codes, otherTitle: p.otherNext },
+        { name: p.steps.sas, other: p.other.sas, otherTitle: p.otherNext },
+        { name: p.steps.done },
       ];
     }
-    case 'join': {
-      const j = m.join;
-      return [
-        { name: j.steps.password, other: j.other.password },
-        { name: j.steps.scan, other: j.other.scan },
-        { name: j.steps.answer, other: j.other.answer },
-        { name: j.steps.sas, other: w.sas },
-        { name: j.steps.done, other: j.other.done },
-      ];
-    }
+    case 'join':
+      return joinSteps(m);
     case 'readmit': {
       const r = m.readmission;
       return [
@@ -500,29 +553,123 @@ function flowSteps(m: Messages, flow: PairingFlow): readonly WizardStep[] {
   }
 }
 
+/** The joining device's steps, the last one "Vault received" once the vault is in (D316). */
+export function joinSteps(m: Messages): readonly WizardStep[] {
+  const j = m.join;
+  return [
+    { name: j.steps.prepare, other: j.other.prepare },
+    { name: j.steps.codes, other: j.other.codes },
+    { name: j.steps.sas, other: m.wizard.sas },
+    { name: j.steps.done },
+  ];
+}
+
 /**
  * The step `stage` belongs to: preparing and connecting wait within the exchange of codes, and the
- * transfer within the numbers' step (D253). `undefined` for a failure.
+ * transfer within the number's step (D253, D316). `undefined` for a failure.
  */
-function stageStep(flow: PairingFlow, stage: PairingStage): number | undefined {
-  const join = flow === 'join';
+function stageStep(stage: PairingStage): number | undefined {
   switch (stage.kind) {
     case 'preparing':
     case 'offer':
     case 'scan':
-      return 2;
     case 'answer':
     case 'connecting':
-      return join ? 3 : 2;
+      return 2;
     case 'sas':
     case 'transfer':
-      return join ? 4 : 3;
+      return 3;
     case 'done':
     case 'readmitted':
-      return join ? 5 : 4;
+      return 4;
     case 'failed':
       return undefined;
   }
+}
+
+/** A step's heading, under the wizard's title (D316). */
+function StepTitle({ children, ...props }: ComponentProps<'h3'>) {
+  return (
+    <h3 className="text-xl font-bold" {...props}>
+      {children}
+    </h3>
+  );
+}
+
+/** A wait, with its clock. */
+function Waiting({ children }: { readonly children: ReactNode }) {
+  return (
+    <p role="status" className="flex items-center gap-2 text-sm text-muted">
+      <Icon name="timer" />
+      {children}
+    </p>
+  );
+}
+
+/**
+ * A pairing that stopped, on a screen of its own (D316): its mark, what happened, what to do, Start
+ * again, and Open Locking when hiding the app may have ended it on a device that holds a vault.
+ */
+function Failure({
+  stage,
+  flow,
+  onAgain,
+  onLocking,
+}: {
+  readonly stage: Extract<PairingStage, { kind: 'failed' }>;
+  readonly flow: PairingFlow;
+  readonly onAgain: () => void;
+  readonly onLocking?: (() => void) | undefined;
+}) {
+  const m = useMessages();
+  const e = m.pairing.errors;
+  const kind =
+    stage.reason === 'sas-mismatch'
+      ? 'sas'
+      : stage.reason === 'expired' || stage.reason === 'locked'
+        ? 'time'
+        : 'other';
+  const title = { sas: e.sasTitle, time: e.timeTitle, other: e.title }[kind];
+  const what = kind === 'sas' ? e.sasWhy : failure(m, stage, flow);
+  const todo = { sas: e.sasDo, time: e.timeDo, other: undefined }[kind];
+  return (
+    <>
+      <CardMark
+        name={kind === 'time' ? 'timer' : 'triangle-alert'}
+        tone={kind === 'time' ? 'warning' : 'danger'}
+      />
+      <StepTitle>{title}</StepTitle>
+      <p
+        role="alert"
+        className="text-muted"
+        data-testid="pairing-failed"
+        data-reason={stage.reason}
+      >
+        {what}
+      </p>
+      {todo ? <WhatToDo>{todo}</WhatToDo> : null}
+      <WizardActions>
+        <Button onClick={onAgain} data-testid="pairing-again">
+          {m.pairing.again}
+        </Button>
+        {kind === 'time' && onLocking ? (
+          <Button variant="secondary" onClick={onLocking} data-testid="pairing-open-locking">
+            {e.openLocking}
+          </Button>
+        ) : null}
+      </WizardActions>
+    </>
+  );
+}
+
+function WhatToDo({ children }: { readonly children: ReactNode }) {
+  const m = useMessages();
+  return (
+    <div className="flex flex-col gap-1 rounded-card border border-line bg-raised p-4 text-sm">
+      <p className="font-semibold">{m.wizard.whatToDo}</p>
+      <p>{children}</p>
+    </div>
+  );
 }
 
 /** Every stage after the start, on either device, as a step of the wizard (D253). */
@@ -535,6 +682,8 @@ function Stage({
   leaving,
   onAgain,
   onEnd,
+  onReadmit,
+  onLocking,
 }: {
   readonly controller: VaultController;
   /** The vault this device holds, when it holds one unlocked. */
@@ -547,16 +696,58 @@ function Stage({
   readonly onAgain: () => void;
   /** Cancel after a failure, back where the flow started (D254). */
   readonly onEnd?: () => void;
+  /** The other device holds a vault: re-admit it instead (D316). */
+  readonly onReadmit?: (() => void) | undefined;
+  /** Settings › Locking, after a pairing that hiding the app may have ended. */
+  readonly onLocking?: (() => void) | undefined;
 }) {
   const m = useMessages();
-  const step = useStep(stageStep(flow, stage));
-  // Nothing to cancel once the vault is on its way or done; a failure leaves its screen by Cancel.
+  const step = useStep(stageStep(stage));
+  // The answer came from a device that holds a vault: a screen of its own, not a paste error.
+  const [holdsVault, setHoldsVault] = useState(false);
+  const failed = stage.kind === 'failed' && flow !== 'readmit';
+  if (holdsVault && stage.kind === 'offer') {
+    const e = m.pairing.errors;
+    return (
+      <Wizard
+        steps={flowSteps(m, flow)}
+        step={step}
+        title={title}
+        progress={false}
+        onCancel={() => {
+          controller.cancelPairing();
+        }}
+        cancelLabel={m.pairing.close}
+        cancelTestId="pairing-cancel"
+      >
+        <CardMark name="monitor-smartphone" tone="accent" />
+        <StepTitle data-testid="pairing-holds-vault">{e.vaultTitle}</StepTitle>
+        <p className="text-muted">{e.vaultWhy}</p>
+        <WhatToDo>{e.vaultDo}</WhatToDo>
+        {onReadmit ? (
+          <WizardActions>
+            <Button
+              onClick={() => {
+                controller.cancelPairing();
+                onReadmit();
+              }}
+              data-testid="pairing-go-readmit"
+            >
+              {e.goReadmit}
+            </Button>
+          </WizardActions>
+        ) : null}
+      </Wizard>
+    );
+  }
+  // Nothing to cancel once the vault is on its way or done; a failure leaves its screen by Close.
   const final = stage.kind === 'transfer' || stage.kind === 'done' || stage.kind === 'readmitted';
   return (
     <Wizard
       steps={flowSteps(m, flow)}
       step={step}
       title={title}
+      progress={!failed}
       onCancel={
         final
           ? undefined
@@ -565,17 +756,79 @@ function Stage({
               if (stage.kind === 'failed') onEnd?.();
             }
       }
+      cancelLabel={failed ? m.pairing.close : undefined}
       cancelTestId="pairing-cancel"
     >
-      <StageBody
-        controller={controller}
-        session={session}
-        stage={stage}
-        flow={flow}
-        leaving={leaving}
-        onAgain={onAgain}
-      />
+      {stage.kind === 'failed' && flow !== 'readmit' ? (
+        <Failure stage={stage} flow={flow} onAgain={onAgain} onLocking={onLocking} />
+      ) : (
+        <StageBody
+          controller={controller}
+          session={session}
+          stage={stage}
+          flow={flow}
+          leaving={leaving}
+          onAgain={onAgain}
+          onHoldsVault={() => {
+            setHoldsVault(true);
+          }}
+        />
+      )}
     </Wizard>
+  );
+}
+
+/** A pairing's two devices on its last step: this one, and the new one with Rename (D316). */
+function PairedDevices({
+  controller,
+  session,
+  deviceId,
+}: {
+  readonly controller: VaultController;
+  readonly session: VaultSession;
+  readonly deviceId: Uint8Array;
+}) {
+  const m = useMessages();
+  const [renaming, setRenaming] = useState(false);
+  const { listed } = devicesOf(session);
+  const added = hex(deviceId);
+  const shown = listed.filter((d) => d.own || hex(d.deviceId) === added);
+  return (
+    <ul className="divide-y divide-line rounded-card border border-line bg-raised px-4">
+      {shown.map((d) => (
+        <li
+          key={hex(d.deviceId)}
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3"
+          data-testid="paired-device"
+        >
+          <Icon name="monitor-smartphone" className="text-muted" />
+          <span className="min-w-0 flex-1 font-semibold break-words">{d.device.displayName}</span>
+          {d.own ? (
+            <Badge tone="accent">{m.settings.devicesThis}</Badge>
+          ) : renaming ? null : (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setRenaming(true);
+              }}
+              data-testid="paired-rename"
+            >
+              {m.settings.devicesRename}
+            </Button>
+          )}
+          {!d.own && renaming ? (
+            <DeviceNameForm
+              controller={controller}
+              deviceId={d.deviceId}
+              initial={d.device.displayName}
+              onDone={() => {
+                setRenaming(false);
+              }}
+            />
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -586,6 +839,7 @@ function StageBody({
   flow,
   leaving,
   onAgain,
+  onHoldsVault,
 }: {
   readonly controller: VaultController;
   readonly session?: VaultSession | undefined;
@@ -593,6 +847,7 @@ function StageBody({
   readonly flow: PairingFlow;
   readonly leaving: string;
   readonly onAgain: () => void;
+  readonly onHoldsVault: () => void;
 }) {
   const { messages: m, language } = useLanguage();
   const p = m.pairing;
@@ -602,39 +857,105 @@ function StageBody({
     case 'preparing':
       return <p role="status">{p.preparing}</p>;
     case 'offer':
+      if (readmit) {
+        return (
+          <>
+            <p className="text-sm">{r.offerIntro}</p>
+            <PayloadText text={stage.text} label={p.offerLabel} />
+            <Notice>{leaving}</Notice>
+            <PasteText
+              label={r.answerPaste}
+              submit={p.connect}
+              onPaste={(text) => Promise.resolve(controller.pairingAnswer(text))}
+              errorOf={(check) => payloadError(m, check, flow)}
+            />
+          </>
+        );
+      }
       return (
         <>
-          <p className="text-sm">{readmit ? r.offerIntro : p.offerIntro}</p>
-          <PayloadText text={stage.text} label={p.offerLabel} />
+          <StepTitle>{p.codesTitle}</StepTitle>
+          <div className="grid gap-4 @lg:grid-cols-2 @lg:items-start">
+            <PayloadText
+              text={stage.text}
+              label={p.offerLabel}
+              channel={null}
+              badge={p.inviteBadge}
+              hint={p.inviteHint}
+            />
+            <PasteText
+              label={p.answerPaste}
+              submit={p.connect}
+              badge={p.answerBadge}
+              hint={p.answerHint}
+              onPaste={(text) => {
+                const check = controller.pairingAnswer(text);
+                if (check === 'peer-holds-vault') onHoldsVault();
+                return Promise.resolve(check);
+              }}
+              errorOf={(check) => payloadError(m, check, flow)}
+            />
+          </div>
+          <Waiting>{p.waitingAnswer}</Waiting>
+          <p className="text-sm text-muted">{p.inviteChannel}</p>
           <Notice>{leaving}</Notice>
-          <PasteText
-            label={readmit ? r.answerPaste : p.answerPaste}
-            submit={p.connect}
-            onPaste={(text) => Promise.resolve(controller.pairingAnswer(text))}
-            errorOf={(check) => payloadError(m, check, flow)}
-          />
         </>
       );
     case 'scan':
+      if (readmit) {
+        return (
+          <>
+            <p className="text-sm">{r.scanIntro}</p>
+            <Notice>{leaving}</Notice>
+            <PasteText
+              label={r.offerPaste}
+              submit={m.join.next}
+              onPaste={(text) => controller.joinOffer(text)}
+              errorOf={(check) => payloadError(m, check, flow)}
+            />
+          </>
+        );
+      }
       return (
         <>
-          <p className="text-sm">{readmit ? r.scanIntro : m.join.scanIntro}</p>
-          <Notice>{leaving}</Notice>
+          <StepTitle>{p.codesTitle}</StepTitle>
           <PasteText
-            label={readmit ? r.offerPaste : m.join.offerPaste}
+            label={m.join.offerPaste}
             submit={m.join.next}
+            badge={p.inviteBadge}
+            hint={m.join.scanIntro}
             onPaste={(text) => controller.joinOffer(text)}
             errorOf={(check) => payloadError(m, check, flow)}
           />
+          <Notice>{leaving}</Notice>
         </>
       );
     case 'answer':
+      if (readmit) {
+        return (
+          <>
+            <p className="text-sm">{r.answerIntro}</p>
+            <PayloadText text={stage.text} label={m.join.answerLabel} />
+            <Notice>{leaving}</Notice>
+            <p role="status">{m.join.waitingConnection}</p>
+          </>
+        );
+      }
       return (
         <>
-          <p className="text-sm">{readmit ? r.answerIntro : m.join.answerIntro}</p>
-          <PayloadText text={stage.text} label={m.join.answerLabel} />
+          <StepTitle>{p.codesTitle}</StepTitle>
+          <p className="flex items-center gap-2 rounded-control bg-accent-soft px-3 py-2 text-sm font-medium text-accent-text">
+            <Icon name="check" />
+            {m.join.inviteRead}
+          </p>
+          <PayloadText
+            text={stage.text}
+            label={m.join.answerLabel}
+            badge={p.answerBadge}
+            hint={m.join.answerIntro}
+          />
           <Notice>{leaving}</Notice>
-          <p role="status">{m.join.waitingConnection}</p>
+          <Waiting>{m.join.waitingConnection}</Waiting>
         </>
       );
     case 'connecting':
@@ -642,37 +963,43 @@ function StageBody({
     case 'sas':
       return (
         <>
-          <h3 className="font-semibold">{p.sasTitle}</h3>
+          <StepTitle>{p.sasTitle}</StepTitle>
+          <p className="text-sm text-muted">{p.sasQuestion}</p>
           <p
-            className="font-mono text-5xl font-bold tracking-widest"
+            className="rounded-card border border-line bg-raised py-6 text-center font-mono text-5xl font-bold tracking-widest"
             data-testid="pairing-sas"
             aria-label={stage.sas.split('').join(' ')}
           >
             {grouped(stage.sas)}
           </p>
-          <p className="text-sm">{p.sasQuestion}</p>
           {stage.confirmed ? (
             <p role="status">{p.waiting}</p>
           ) : (
-            <WizardActions>
-              <Button
-                onClick={() => {
-                  controller.confirmSas();
-                }}
-                data-testid="pairing-match"
-              >
-                {p.match}
-              </Button>
-              <Button
-                variant="quiet"
-                onClick={() => {
-                  controller.rejectSas();
-                }}
-                data-testid="pairing-differ"
-              >
-                {p.differ}
-              </Button>
-            </WizardActions>
+            <>
+              <p className="text-sm text-muted">{p.sasNote}</p>
+              <WizardActions>
+                <Button
+                  className="inline-flex items-center justify-center gap-2"
+                  onClick={() => {
+                    controller.confirmSas();
+                  }}
+                  data-testid="pairing-match"
+                >
+                  <Icon name="check" />
+                  {p.match}
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="text-danger-text"
+                  onClick={() => {
+                    controller.rejectSas();
+                  }}
+                  data-testid="pairing-differ"
+                >
+                  {p.differ}
+                </Button>
+              </WizardActions>
+            </>
           )}
         </>
       );
@@ -685,17 +1012,25 @@ function StageBody({
     case 'done':
       return (
         <>
-          <p role="status" data-testid="pairing-done">
-            {format(p.done, { name: stage.name })}
-          </p>
+          <CardMark name="check" tone="accent" />
+          <StepTitle data-testid="pairing-done">{format(p.done, { name: stage.name })}</StepTitle>
+          {session ? (
+            <>
+              <p className="text-sm text-muted">
+                {format(p.doneIntro, { n: String(devicesOf(session).listed.length) })}
+              </p>
+              <PairedDevices controller={controller} session={session} deviceId={stage.deviceId} />
+            </>
+          ) : null}
           {stage.readmit ? <Notice>{format(p.readmit, { name: stage.name })}</Notice> : null}
           <WizardActions>
             <Button
               onClick={() => {
                 controller.cancelPairing();
               }}
+              data-testid="pairing-finish"
             >
-              {p.close}
+              {p.finish}
             </Button>
           </WizardActions>
         </>
@@ -730,6 +1065,7 @@ function StageBody({
         </>
       );
     case 'failed':
+      // A re-admission's failure; a pairing's has a screen of its own.
       return (
         <>
           <Alert data-testid="pairing-failed" data-reason={stage.reason}>
@@ -806,6 +1142,8 @@ export function InviteDevice({
   session,
   open: startOpen = false,
   idle: idleView,
+  onReadmit,
+  onLocking,
 }: {
   readonly controller: VaultController;
   readonly session: VaultSession;
@@ -813,6 +1151,10 @@ export function InviteDevice({
   readonly open?: boolean;
   /** Draws the card while nothing started, with `start` on its button (D316). */
   readonly idle?: (start: () => void) => ReactNode;
+  /** The other device holds a vault: open the re-admission instead (D316). */
+  readonly onReadmit?: () => void;
+  /** Settings › Locking, from a pairing that hiding the app may have ended. */
+  readonly onLocking?: () => void;
 }) {
   const m = useMessages();
   const p = m.pairing;
@@ -893,6 +1235,8 @@ export function InviteDevice({
             controller.cancelPairing();
             setOpen(true);
           }}
+          onReadmit={onReadmit}
+          onLocking={onLocking}
         />
       ) : reason ? (
         <Notice>{reason}</Notice>
@@ -920,33 +1264,10 @@ export function InviteDevice({
                 }
           }
         >
-          <p className="text-sm">{p.auth}</p>
-          {passkeys && controller.hasPasskey ? (
-            <Button
-              variant="quiet"
-              className="self-start"
-              disabled={working}
-              onClick={() => {
-                start({ kind: 'passkey' });
-              }}
-            >
-              {p.passkey}
-            </Button>
-          ) : null}
-          {controller.hasKeystore ? (
-            <Button
-              variant="quiet"
-              className="self-start"
-              disabled={working}
-              onClick={() => {
-                start({ kind: 'keystore' });
-              }}
-            >
-              {m.keystore.reauth}
-            </Button>
-          ) : null}
+          <StepTitle>{p.prepareTitle}</StepTitle>
+          <p className="text-muted">{p.auth}</p>
           <form
-            className="flex flex-col gap-2"
+            className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
               start({ kind: 'password', password });
@@ -970,6 +1291,32 @@ export function InviteDevice({
               <Button type="submit" disabled={password === '' || working}>
                 {working ? p.preparing : p.begin}
               </Button>
+              {passkeys && controller.hasPasskey ? (
+                <Button
+                  variant="quiet"
+                  className="inline-flex items-center justify-center gap-2"
+                  disabled={working}
+                  onClick={() => {
+                    start({ kind: 'passkey' });
+                  }}
+                >
+                  <Icon name="fingerprint" />
+                  {p.passkey}
+                </Button>
+              ) : null}
+              {controller.hasKeystore ? (
+                <Button
+                  variant="quiet"
+                  className="inline-flex items-center justify-center gap-2"
+                  disabled={working}
+                  onClick={() => {
+                    start({ kind: 'keystore' });
+                  }}
+                >
+                  <Icon name="fingerprint" />
+                  {m.keystore.reauth}
+                </Button>
+              ) : null}
             </WizardActions>
           </form>
         </Wizard>
@@ -1000,6 +1347,13 @@ export function JoinVault({
   const [password, setPassword] = useState<string | null>(null);
   const [sameNetwork, setSameNetwork] = useState(false);
   const [understood, setUnderstood] = useState(false);
+  // The STUN servers, a screen of the first step: the start has no Devices (D316). The form stays
+  // mounted under it, so the password typed is kept; its options read the list again after.
+  const [stun, setStun] = useState(false);
+  const [stunRead, setStunRead] = useState(0);
+  const openStun = useCallback(() => {
+    setStun(true);
+  }, []);
   const ready = password !== null && password !== '' && (!replace || understood);
   // A disabled button says why only when the confirmation is all that is missing (D298).
   const checkFirst = replace && !understood && password !== null && password !== '';
@@ -1035,10 +1389,19 @@ export function JoinVault({
     );
   }
   return (
-    <Wizard steps={steps} step={1} onCancel={onCancel}>
-      <p className="text-sm">{j.intro}</p>
+    <Wizard steps={steps} step={1} onCancel={stun ? undefined : onCancel}>
+      {stun ? (
+        <StunPage
+          heading="h2"
+          onDone={() => {
+            setStun(false);
+            setStunRead((n) => n + 1);
+          }}
+        />
+      ) : null}
+      <p className={`text-muted ${stun ? 'hidden' : ''}`}>{j.intro}</p>
       <form
-        className="flex flex-col gap-4"
+        className={`flex flex-col gap-4 ${stun ? 'hidden' : ''}`}
         onSubmit={(e) => {
           e.preventDefault();
           // Another app window holding the installation guard shows on the start screen (D97).
@@ -1056,7 +1419,9 @@ export function JoinVault({
           onChange={onChange}
           autoFocus={!replace}
         />
-        <NetworkOptions checked={sameNetwork} onChange={setSameNetwork} />
+        <OpenStun.Provider value={openStun}>
+          <NetworkOptions key={stunRead} checked={sameNetwork} onChange={setSameNetwork} />
+        </OpenStun.Provider>
         {replace ? (
           <label className={`${TARGET} flex items-center gap-2 text-sm`}>
             <input

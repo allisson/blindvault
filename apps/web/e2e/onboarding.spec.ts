@@ -58,12 +58,12 @@ test('says that no server can reset the vault, then offers the three starts (§1
 
   // The pair start joins a pairing: this device's local password first (§13.3, D203).
   await button(page, 'Pair with an existing device').click();
-  await expect(page.getByRole('heading', { name: 'Pair with an existing device' })).toBeVisible();
-  await expect(page.getByText(/First create this device’s local password/)).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Receive a vault from another device' }),
+  ).toBeVisible();
+  await expect(page.getByText(/First, create the local password/)).toBeVisible();
   await expect(page.getByTestId('new-password')).toBeVisible();
-  await expect(page.getByTestId('wizard-step')).toHaveText(
-    'Step 1 of 5: Create the local password',
-  );
+  await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Prepare');
   await expect(page.getByTestId('pairing-same-network')).not.toBeChecked();
   await button(page, 'Cancel').click();
   await expect(button(page, 'Pair with an existing device')).toBeVisible();
@@ -137,7 +137,7 @@ for (const width of [390, 1280] as const) {
     await expect(page.getByTestId('invite-password')).toBeFocused();
     await expect(
       page.getByText(
-        'Pairing hands this vault’s Master Key to the other device for good: enter the local password again.',
+        'The new device gets a full copy of this vault, with the Master Key, for good. So confirm it is you.',
         { exact: true },
       ),
     ).toBeVisible();

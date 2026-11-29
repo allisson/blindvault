@@ -42,6 +42,9 @@ const TITLE = 'Harbor Bank';
 const CHANNEL =
   'Whoever sees this code, or whatever carries this text, a message or an email, sees this device’s network addresses. Nothing else: the numbers compared next protect the pairing.';
 
+const INVITE_CHANNEL =
+  'Whoever sees the invite code learns only this device’s network addresses. The number in step 3 protects the pairing.';
+
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true });
 }
@@ -67,17 +70,17 @@ async function invite(a: Page): Promise<{ offer: string; words: string[] }> {
   await openSettingsPage(a, 'devices');
   await button(a, 'Pair a device…').click();
   // One step at a time, with what to do on the other device (D253).
-  await expect(a.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Confirm it is you');
+  await expect(a.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Prepare');
   await expect(a.getByTestId('wizard-other')).toContainText('Pair with an existing device');
   await expect(a.getByTestId('pairing-same-network')).toBeHidden();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   const text = a.getByTestId('pairing-text');
   await expect(text).not.toHaveValue('', { timeout: 30_000 });
   await expect(a.getByTestId('wizard-step')).toHaveText('Step 2 of 4: Exchange the codes');
-  // What the code or the text carries shows this device's network addresses (D208).
-  await expect(a.getByText(CHANNEL)).toBeVisible();
+  // What the invite code carries shows this device's network addresses (D208).
+  await expect(a.getByText(INVITE_CHANNEL)).toBeVisible();
   return { offer: await text.inputValue(), words };
 }
 
@@ -88,12 +91,12 @@ async function join(b: Page, offer: string): Promise<string> {
   await fillPassword(b.getByTestId('new-password'), PASSWORD_B);
   await fillPassword(b.getByTestId('confirm-password'), PASSWORD_B);
   await checkSameNetwork(b);
-  await button(b, 'Start pairing').click();
+  await button(b, 'Continue').click();
   await b.getByTestId('pairing-paste').fill(offer, { timeout: 30_000 });
-  await button(b, 'Show my answer').click();
+  await button(b, 'Show my response').click();
   const text = b.getByTestId('pairing-text');
   await expect(text).not.toHaveValue('', { timeout: 30_000 });
-  await expect(b.getByTestId('wizard-step')).toHaveText('Step 3 of 5: Show the answer');
+  await expect(b.getByTestId('wizard-step')).toHaveText('Step 2 of 4: Exchange the codes');
   await expect(b.getByText(CHANNEL)).toBeVisible();
   return text.inputValue();
 }
@@ -113,8 +116,8 @@ async function toSas(browser: Browser, clockA = false) {
   await expect(sasB).toHaveText(/^\d{3} \d{3}$/, { timeout: 30_000 });
   const sas = await sasA.textContent();
   expect(await sasB.textContent()).toBe(sas);
-  await expect(a.getByTestId('wizard-step')).toHaveText('Step 3 of 4: Compare the numbers');
-  await expect(b.getByTestId('wizard-step')).toHaveText('Step 4 of 5: Compare the numbers');
+  await expect(a.getByTestId('wizard-step')).toHaveText('Step 3 of 4: Compare the number');
+  await expect(b.getByTestId('wizard-step')).toHaveText('Step 3 of 4: Compare the number');
   return { a, b, words };
 }
 
@@ -122,22 +125,35 @@ test('pairs two devices: the same number on both, then B holds the vault (§8.4,
   browser,
 }) => {
   const { a, b } = await toSas(browser);
-  await button(a, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
   await expect(a.getByText('Waiting for the other device…')).toBeVisible();
-  await button(b, 'Yes, the same').click();
+  await button(b, 'Yes, it is the same').click();
 
-  // B: unlocked, "Vault ready" with a backup and no pairing, then A's item.
+  // B: unlocked, on "Vault received", the fourth step, with a backup and no pairing, then A's item.
   await expect(b.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
+  await expect(b.getByRole('heading', { level: 1, name: 'Vault received' })).toBeVisible();
+  await expect(b.getByTestId('wizard-step')).toHaveText('Step 4 of 4: Done');
   await expect(b.getByTestId('ready-backup')).toBeVisible();
   await expect(b.getByTestId('ready-pair')).toHaveCount(0);
   await openVault(b);
   await expect(b.getByRole('button', { name: new RegExp(TITLE) })).toBeVisible();
 
-  // A: the paired device's name, then both devices, each synced with the other (D34).
-  await expect(a.getByTestId('pairing-done')).toContainText('is paired', { timeout: 60_000 });
-  await button(a, 'Close').click();
+  // A: the paired device's name, both devices, the new one renamed on the last step (D316), then
+  // both devices, each synced with the other (D34).
+  await expect(a.getByTestId('pairing-done')).toContainText('holds the vault now', {
+    timeout: 60_000,
+  });
+  await expect(a.getByTestId('wizard-step')).toHaveText('Step 4 of 4: Done');
+  const paired = a.getByTestId('paired-device');
+  await expect(paired).toHaveCount(2);
+  await a.getByTestId('paired-rename').click();
+  await a.getByTestId('device-name').fill('Phone B');
+  await button(a, 'Save').click();
+  await expect(paired.filter({ hasText: 'Phone B' })).toHaveCount(1);
+  await button(a, 'Finish').click();
   const devicesA = a.getByTestId('device');
   await expect(devicesA).toHaveCount(2);
+  await expect(a.getByTestId('device-label').filter({ hasText: 'Phone B' })).toHaveCount(1);
   await expect(a.getByTestId('device-last-sync')).toContainText('Last synced: ');
   await expect(a.getByTestId('device-last-sync')).not.toHaveText('Never synced');
   await expect(a.getByTestId('device-pending')).toHaveCount(0);
@@ -179,10 +195,12 @@ test('destroy A, continue with B; then destroy B and restore its backup with the
   browser,
 }) => {
   const { a, b, words } = await toSas(browser);
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
   await openVault(b);
-  await expect(a.getByTestId('pairing-done')).toContainText('is paired', { timeout: 60_000 });
+  await expect(a.getByTestId('pairing-done')).toContainText('holds the vault now', {
+    timeout: 60_000,
+  });
 
   // Destroy A: its browser context, storage included, is gone.
   await a.context().close();
@@ -228,10 +246,12 @@ test('a clock gone back far on a paired device offers replacing its vault by pai
   browser,
 }) => {
   const { a, b } = await toSas(browser, true);
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
-  await expect(a.getByTestId('pairing-done')).toContainText('is paired', { timeout: 60_000 });
-  await button(a, 'Close').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
+  await expect(a.getByTestId('pairing-done')).toContainText('holds the vault now', {
+    timeout: 60_000,
+  });
+  await button(a, 'Finish').click();
 
   // A writes 400 days ahead, then its clock goes back: B is another device to pair again from.
   const now = await a.evaluate(() => Date.now());
@@ -266,6 +286,14 @@ test('numbers said to differ stop the pairing on both, and B keeps nothing (§6.
   await button(b, 'No, it differs').click();
   await expect(b.getByTestId('pairing-failed')).toHaveAttribute('data-reason', 'sas-mismatch');
   await expect(a.getByTestId('pairing-failed')).toHaveAttribute('data-reason', 'sas-mismatch');
+  // A screen of its own: what happened, what to do, no step (D316).
+  for (const page of [a, b]) {
+    await expect(
+      page.getByRole('heading', { name: 'The pairing stopped and nothing was sent' }),
+    ).toBeVisible();
+    await expect(page.getByText('What to do')).toBeVisible();
+    await expect(page.getByTestId('wizard-step')).toHaveCount(0);
+  }
   await expect(a.getByTestId('device')).toHaveCount(1);
   expect(await b.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
   // Again: a new session, from B's password step.
@@ -279,8 +307,8 @@ test('a record of A that fails verification stops the pairing on both, and B kee
   const { a, b } = await toSas(browser);
   // After the SAS, A reads every record again from storage and verifies it before sending (D181).
   expect(await corruptRecords(a, RecordType.item)).toBeGreaterThan(0);
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
   for (const page of [a, b]) {
     const failed = page.getByTestId('pairing-failed');
     await expect(failed).toHaveAttribute('data-reason', 'verification-failed', { timeout: 60_000 });
@@ -315,7 +343,7 @@ test('a lock on A while the numbers are shown stops the pairing on B (D93)', asy
   browser,
 }) => {
   const { a, b } = await toSas(browser);
-  await button(b, 'Yes, the same').click();
+  await button(b, 'Yes, it is the same').click();
   await a.getByRole('button', { name: /^Lock( now)?$/ }).click();
   await expect(b.getByTestId('pairing-failed')).toHaveAttribute('data-reason', 'locked');
   expect(await b.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
@@ -335,6 +363,10 @@ test('B hidden for 60 seconds while joining stops the pairing, as a lock would (
   await expect(b.getByTestId('pairing-sas')).toBeVisible();
   await b.clock.runFor(1_000);
   await expect(a.getByTestId('pairing-failed')).toHaveAttribute('data-reason', 'locked');
+  // The holder's screen leads to Locking, where hiding the app's delay is set (D316).
+  await expect(a.getByRole('heading', { name: 'The pairing expired' })).toBeVisible();
+  await button(a, 'Open Locking').click();
+  await expect(a.getByRole('heading', { level: 1, name: 'Locking' })).toBeVisible();
   // B is back at its password step, with nothing kept.
   await expect(b.getByTestId('new-password')).toBeVisible();
   expect(await b.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
@@ -365,7 +397,7 @@ test('a hidden-app lock at 0 says it locks at once, in Settings, the export and 
   await button(a, 'Pair a device…').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   await expect(a.getByTestId('pairing-text')).not.toHaveValue('', { timeout: 30_000 });
   await expect(
     a.getByText(
@@ -385,7 +417,7 @@ test('a hidden-app lock at 0 says it locks at once, in Settings, the export and 
   await button(a, 'Pair a device…').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   await expect(a.getByTestId('pairing-text')).not.toHaveValue('', { timeout: 30_000 });
   await expect(
     a.getByText(
@@ -416,17 +448,17 @@ async function replacing(browser: Browser) {
   await checkSameNetwork(b);
   // Nothing starts before the user confirms the replacement (D183, D204), and the disabled button
   // says why (D298).
-  await expect(button(b, 'Start pairing')).toBeDisabled();
-  await expect(button(b, 'Start pairing')).toHaveAccessibleDescription(
+  await expect(button(b, 'Continue')).toBeDisabled();
+  await expect(button(b, 'Continue')).toHaveAccessibleDescription(
     'Check the confirmation above to continue.',
   );
   await b.getByTestId('replace-understood').check();
   await expect(b.getByTestId('replace-check-first')).toHaveCount(0);
 
   const { offer } = await invite(a);
-  await button(b, 'Start pairing').click();
+  await button(b, 'Continue').click();
   await b.getByTestId('pairing-paste').fill(offer, { timeout: 30_000 });
-  await button(b, 'Show my answer').click();
+  await button(b, 'Show my response').click();
   const text = b.getByTestId('pairing-text');
   await expect(text).not.toHaveValue('', { timeout: 30_000 });
   await a.getByTestId('pairing-paste').fill(await text.inputValue());
@@ -443,8 +475,8 @@ test('replaces a locked vault by pairing: B then holds only the other vault (D15
   browser,
 }) => {
   const { a, b } = await replacing(browser);
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
   await expect(b.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
   await openVault(b);
   await expect(b.getByRole('button', { name: new RegExp(TITLE) })).toBeVisible();

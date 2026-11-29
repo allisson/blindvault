@@ -390,6 +390,12 @@ body {
 [data-settings-page]:has([data-wizard]) {
   max-width: 35rem;
 }
+/* What to do on the other device goes beside the step on a computer (D316). */
+@media (width >= 80rem) {
+  [data-settings-page]:has([data-wizard][data-aside]) {
+    max-width: 56rem;
+  }
+}
 [data-settings-page]:has([data-wizard])
   :not(h1, :has(> h1), [data-wizard], [data-wizard] *, :has([data-wizard])) {
   display: none;

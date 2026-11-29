@@ -64,7 +64,7 @@ import { ExportPassword } from './ExportPassword';
 import { ImportItems } from './ImportItems';
 import { MergeBackup } from './MergeBackup';
 import { NewPassword } from './NewPassword';
-import { InviteDevice, ReadmitDevice } from './Pairing';
+import { InviteDevice, OpenStun, ReadmitDevice, StunPage } from './Pairing';
 import { SyncDevice } from './Sync';
 import { RefoundVault } from './RefoundVault';
 import { OpenBackup, RegeneratePhrase, focusBackup, useOpenBackup } from './RegeneratePhrase';
@@ -394,12 +394,16 @@ export function DevicesScreen({
   readonly session: VaultSession;
   readonly nav: Navigation;
   readonly focus: DevicesFocus | undefined;
-  readonly page?: 'retired' | undefined;
+  readonly page?: 'retired' | 'stun' | undefined;
 }) {
   const m = useLanguage().messages;
   // "Make a backup now" in a sync's result leads to Settings' Backup page, as it does in Settings.
   const openBackup = useCallback(() => {
     nav.openSettings('backup');
+  }, [nav]);
+  // The connection options' STUN servers: a page over Devices (D316).
+  const openStun = useCallback(() => {
+    nav.open({ name: 'devices', page: 'stun' });
   }, [nav]);
   useEffect(() => {
     if (focus === 'pair') focusField('invite-password');
@@ -412,6 +416,15 @@ export function DevicesScreen({
     <OpenBackup.Provider value={openBackup}>
       {page === 'retired' ? (
         <RetiredDevices controller={controller} session={session} />
+      ) : page === 'stun' ? (
+        <div className="flex w-full max-w-3xl flex-col p-4" data-settings-page="stun">
+          <StunPage
+            heading="h1"
+            onDone={() => {
+              nav.back();
+            }}
+          />
+        </div>
       ) : (
         <div className="flex w-full max-w-4xl flex-col gap-6 p-4" data-settings-page="devices">
           <div className="flex flex-col gap-2">
@@ -420,7 +433,9 @@ export function DevicesScreen({
             </h1>
             {only ? null : <p className="max-w-2xl text-muted">{m.settings.devicesIntro}</p>}
           </div>
-          <DeviceSettings controller={controller} session={session} nav={nav} open={focus} />
+          <OpenStun.Provider value={openStun}>
+            <DeviceSettings controller={controller} session={session} nav={nav} open={focus} />
+          </OpenStun.Provider>
         </div>
       )}
     </OpenBackup.Provider>
@@ -1079,7 +1094,7 @@ function hex(id: Uint8Array): string {
 }
 
 /** Renames a Device record, this device's own included (D118); no password, as a retirement. */
-function DeviceNameForm({
+export function DeviceNameForm({
   controller,
   deviceId,
   initial,
@@ -1241,11 +1256,19 @@ function DeviceSettings({
   // Two syncs on one day are told apart, as the last backup is (D226).
   const synced = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' });
   const state = peerSyncState(stage);
+  // "Go to Re-admit" from a pairing whose other device holds a vault: the re-admission opens anew.
+  const [readmitOpened, setReadmitOpened] = useState(0);
   const invite = (
     <InviteDevice
       controller={controller}
       session={session}
       open={open === 'pair'}
+      onReadmit={() => {
+        setReadmitOpened((n) => n + 1);
+      }}
+      onLocking={() => {
+        nav.open({ name: 'settings', page: 'locking' });
+      }}
       idle={(start) =>
         only ? (
           <Button
@@ -1268,9 +1291,10 @@ function DeviceSettings({
   );
   const readmit = (
     <ReadmitDevice
+      key={readmitOpened}
       controller={controller}
       session={session}
-      open={open === 'readmit'}
+      open={open === 'readmit' || readmitOpened > 0}
       idle={(start) =>
         only ? (
           <button

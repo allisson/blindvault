@@ -137,7 +137,7 @@ async function pair(browser: Browser, a: Page) {
   await button(a, 'Pair a device…').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   const offer = a.getByTestId('pairing-text');
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
 
@@ -147,9 +147,9 @@ async function pair(browser: Browser, a: Page) {
   await fillPassword(b.getByTestId('new-password'), PASSWORD_B);
   await fillPassword(b.getByTestId('confirm-password'), PASSWORD_B);
   await checkSameNetwork(b);
-  await button(b, 'Start pairing').click();
+  await button(b, 'Continue').click();
   await b.getByTestId('pairing-paste').fill(await offer.inputValue(), { timeout: 30_000 });
-  await button(b, 'Show my answer').click();
+  await button(b, 'Show my response').click();
   const answer = b.getByTestId('pairing-text');
   await expect(answer).not.toHaveValue('', { timeout: 30_000 });
   await a.getByTestId('pairing-paste').fill(await answer.inputValue());
@@ -158,11 +158,13 @@ async function pair(browser: Browser, a: Page) {
   await expect(b.getByTestId('pairing-sas')).toHaveText(/^\d{3} \d{3}$/, { timeout: 30_000 });
   await shoot(b, 'pairing');
 
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
   await expect(b.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
-  await expect(a.getByTestId('pairing-done')).toContainText('is paired', { timeout: 60_000 });
-  await button(a, 'Close').click();
+  await expect(a.getByTestId('pairing-done')).toContainText('holds the vault now', {
+    timeout: 60_000,
+  });
+  await button(a, 'Finish').click();
   await b.context().close();
   await button(a, 'Back').click();
   await button(a, 'Back').click();

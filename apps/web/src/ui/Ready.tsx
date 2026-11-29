@@ -12,9 +12,11 @@ import {
   readyLinks,
 } from '../app/ready';
 import { useMessages } from '../i18n/context';
-import { Badge, Button, TARGET } from './components';
+import { Badge, Button, CardMark, TARGET } from './components';
 import { Icon, type IconName } from './icons';
+import { joinSteps } from './Pairing';
 import { BlobNotices } from './RestoreVault';
+import { Wizard, WizardActions } from './Wizard';
 
 // "Vault ready" after a creation, a restore or a pairing (overview §13.3, D198, D203): the steps in
 // order, each opening Settings at its section, the pairing and the re-admission already open, then
@@ -88,6 +90,17 @@ export function Ready({
     passkey: session.passkeyCredentialId !== undefined,
     keystore: session.keystoreSetUp,
   };
+  if (ready.start === 'paired') {
+    return (
+      <Received
+        controller={controller}
+        nav={nav}
+        backup={advice.includes('backup') ? { done: done.backup === true } : undefined}
+        link={links[0]}
+        linkDone={links[0] ? linkDone[links[0]] === true : false}
+      />
+    );
+  }
   return (
     <section
       aria-labelledby="ready-title"
@@ -181,6 +194,102 @@ export function Ready({
       >
         {m.ready.open}
       </Button>
+    </section>
+  );
+}
+
+/**
+ * "Vault received", the joining device's last step (D316): the vault opens with the local password
+ * created there, unlock without typing it, a backup, then Open the vault.
+ */
+function Received({
+  controller,
+  nav,
+  backup,
+  link,
+  linkDone,
+}: {
+  readonly controller: VaultController;
+  readonly nav: Navigation;
+  readonly backup: { readonly done: boolean } | undefined;
+  /** Passkey unlock, or the Keystore's on Android (D292). */
+  readonly link: ReadyLink | undefined;
+  readonly linkDone: boolean;
+}) {
+  const m = useMessages();
+  const unlock = link === 'passkey' || link === 'keystore' ? link : undefined;
+  return (
+    <section
+      aria-labelledby="ready-title"
+      className="flex w-full max-w-md flex-col gap-4 p-4 max-sm:min-h-full"
+      data-testid="ready"
+    >
+      <Wizard steps={joinSteps(m)} step={4} screen={false}>
+        <CardMark name="check" tone="accent" />
+        <h1 id="ready-title" className="text-title">
+          {m.ready.receivedTitle}
+        </h1>
+        <p className="text-muted">{m.ready.receivedIntro}</p>
+        {unlock ? (
+          <div
+            className="flex items-start gap-3 rounded-card border border-line bg-raised p-4"
+            data-testid="ready-unlock"
+            data-done={linkDone ? 'true' : undefined}
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-10 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-text"
+            >
+              <Icon name="fingerprint" />
+            </span>
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className="font-semibold">
+                {m.ready.passkeyCardTitle}
+                {linkDone ? <Badge className="ms-2">{m.ready.done}</Badge> : null}
+              </span>
+              <span className="text-sm text-muted">{m.ready.passkeyCard}</span>
+            </span>
+          </div>
+        ) : null}
+        {backup ? (
+          <button
+            type="button"
+            className={`${TARGET} flex items-center gap-3 rounded-control px-1 py-2 text-start text-sm font-medium text-fg hover:bg-subtle`}
+            data-testid="ready-backup"
+            data-done={backup.done ? 'true' : undefined}
+            onClick={() => {
+              nav.openSettings('backup');
+            }}
+          >
+            <Icon name="upload" className="text-muted" />
+            <span className="flex-1">
+              {m.ready.backupAction}
+              {backup.done ? <Badge className="ms-2">{m.ready.done}</Badge> : null}
+            </span>
+            <Icon name="chevron-right" className="text-muted" />
+          </button>
+        ) : null}
+        <WizardActions>
+          <Button
+            onClick={() => {
+              controller.dismissReady();
+            }}
+          >
+            {m.ready.open}
+          </Button>
+          {unlock ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                nav.openSettings('passkey');
+              }}
+              data-testid="ready-passkey"
+            >
+              {unlock === 'passkey' ? m.ready.passkeySetUp : m.keystore.readyAction}
+            </Button>
+          ) : null}
+        </WizardActions>
+      </Wizard>
     </section>
   );
 }

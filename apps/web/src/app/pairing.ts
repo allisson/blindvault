@@ -170,8 +170,13 @@ export type PairingStage =
   /** `confirmed`: this device said the SAS matches, and waits for the other's. */
   | { readonly kind: 'sas'; readonly sas: string; readonly confirmed: boolean }
   | { readonly kind: 'transfer' }
-  /** A: B committed. `readmit`: recommend re-admission (D141). */
-  | { readonly kind: 'done'; readonly name: string; readonly readmit: boolean }
+  /** A: B committed, as `deviceId`, for a rename (D316). `readmit`: recommend re-admission (D141). */
+  | {
+      readonly kind: 'done';
+      readonly name: string;
+      readonly deviceId: Uint8Array;
+      readonly readmit: boolean;
+    }
   /**
    * A re-admission merged (§9, D207): the peer's name, the merge's result, and whether the peer's
    * `committed` came, otherwise its merge may not have completed.
@@ -492,7 +497,7 @@ export class Inviting extends Flow {
             }),
         },
       });
-      this.succeeded({ kind: 'done', name, readmit: this.#readmit });
+      this.succeeded({ kind: 'done', name, deviceId: peerDeviceId, readmit: this.#readmit });
     } catch (error) {
       this.failed(error);
     }
