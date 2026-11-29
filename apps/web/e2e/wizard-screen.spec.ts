@@ -28,12 +28,12 @@ test('on desktop, a wizard in Devices hides the rest of its screen (D254)', asyn
   await expect(page.getByRole('heading', { name: 'Pair a device', level: 2 })).toBeVisible();
   await expect(page.getByTestId('invite-password')).toBeFocused();
   await expect(page.getByTestId('readmission-start')).toBeHidden();
-  await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Confirm it is you');
+  await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Prepare');
   // The sidebar stays beside it (D316).
   await expect(page.getByTestId('nav-devices')).toHaveAttribute('aria-current', 'page');
 
   // Cancel sits beside the step's main action.
-  const actions = button(page, 'Start pairing').locator('..');
+  const actions = button(page, 'Continue').locator('..');
   await expect(actions.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
   await button(page, 'Cancel').click();
   await expect(page.getByTestId('wizard')).toHaveCount(0);
@@ -52,9 +52,9 @@ test('on a phone, Cancel is in the header and the main action stays at the botto
   const cancel = page.locator('header').getByRole('button', { name: 'Cancel', exact: true });
   await expect(cancel).toBeVisible();
   await expect(page.getByTestId('wizard').getByRole('button', { name: 'Cancel' })).toHaveCount(0);
-  const actions = button(page, 'Start pairing').locator('..');
+  const actions = button(page, 'Continue').locator('..');
   await expect(actions).toHaveCSS('position', 'sticky');
-  await expect(button(page, 'Start pairing')).toBeInViewport();
+  await expect(button(page, 'Continue')).toBeInViewport();
 
   await cancel.click();
   await expect(page.getByTestId('wizard')).toHaveCount(0);

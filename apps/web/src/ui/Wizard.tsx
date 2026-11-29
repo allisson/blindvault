@@ -20,10 +20,14 @@ import { useLayout } from './hooks';
 import { Icon } from './icons';
 import { bytes } from './StorageState';
 
-/** A step of a wizard: its name, and what to do meanwhile on the other device, if any (D253). */
+/**
+ * A step of a wizard: its name, and what to do meanwhile on the other device, if any (D253): a text,
+ * or a numbered list under `otherTitle` (D316).
+ */
 export interface WizardStep {
   readonly name: string;
-  readonly other?: string;
+  readonly other?: string | readonly string[];
+  readonly otherTitle?: string;
 }
 
 /** What a step's main action needs from its wizard: Cancel beside it, and its bar on a phone. */
@@ -45,7 +49,9 @@ export function Wizard({
   step,
   title,
   screen = true,
+  progress = true,
   onCancel,
+  cancelLabel,
   cancelTestId,
   children,
 }: {
@@ -56,7 +62,11 @@ export function Wizard({
   readonly title?: string | undefined;
   /** On a screen of its own in Settings (D254); a live sync's Done step is not (D255). */
   readonly screen?: boolean;
+  /** "Step N of M" and its bar; a failure's screen has none (D316). */
+  readonly progress?: boolean;
   readonly onCancel?: (() => void) | undefined;
+  /** Cancel's text, when it closes rather than cancels. */
+  readonly cancelLabel?: string | undefined;
   readonly cancelTestId?: string;
   readonly children: ReactNode;
 }) {
@@ -80,9 +90,12 @@ export function Wizard({
     if (!root.current?.contains(document.activeElement)) target.current?.focus();
   }, []);
   const current = steps[step - 1];
+  // A failure's screen says what to do itself: no step, so nothing for the other device.
+  const other = progress ? current?.other : undefined;
+  const otherTitle = current?.otherTitle;
   const cancel = onCancel ? (
     <Button variant="quiet" onClick={onCancel} data-testid={cancelTestId}>
-      {m.wizard.cancel}
+      {cancelLabel ?? m.wizard.cancel}
     </Button>
   ) : null;
   // Cancel moves to the header on a phone and on the start screens, and beside the step's main
@@ -100,53 +113,84 @@ export function Wizard({
     <ActionsContext.Provider value={actions}>
       <div
         ref={root}
-        className="flex w-full max-w-[35rem] flex-col gap-3 max-sm:flex-1 max-sm:[&>form]:flex-1"
+        className={`flex w-full flex-col gap-3 max-sm:flex-1 ${other ? 'max-w-[35rem] xl:max-w-none xl:flex-row xl:items-start xl:gap-8' : 'max-w-[35rem] max-sm:[&>form]:flex-1'}`}
         data-testid="wizard"
         data-wizard={screen || undefined}
+        data-aside={other ? true : undefined}
         data-step={step}
       >
-        {title ? (
-          <h2 ref={setTarget} tabIndex={-1} className="font-semibold">
-            {title}
-          </h2>
-        ) : null}
-        <div className="flex flex-col gap-1">
-          <p
-            ref={title ? undefined : setTarget}
-            tabIndex={title ? undefined : -1}
-            className="text-sm font-medium text-muted"
-            aria-live="polite"
-            data-testid="wizard-step"
-          >
-            {format(m.wizard.step, {
-              n: String(step),
-              total: String(steps.length),
-              name: current?.name ?? '',
-            })}
-          </p>
-          {/* A segment per step, unnamed: the line above names the current one (D316). */}
-          <ol className="flex gap-1" aria-hidden="true">
-            {steps.map((s, i) => (
-              <li
-                key={s.name}
-                className={`h-1 min-w-0 flex-1 rounded-full ${i < step ? 'bg-accent' : 'bg-line'}`}
-              />
-            ))}
-          </ol>
+        <div
+          className={
+            other
+              ? '@container flex min-w-0 flex-1 flex-col gap-3 max-sm:[&>form]:flex-1'
+              : 'contents'
+          }
+        >
+          {title ? (
+            <h2 ref={setTarget} tabIndex={-1} className="font-semibold">
+              {title}
+            </h2>
+          ) : null}
+          {progress ? (
+            <div className="flex flex-col gap-1">
+              <p
+                ref={title ? undefined : setTarget}
+                tabIndex={title ? undefined : -1}
+                className="text-sm font-medium text-muted"
+                aria-live="polite"
+                data-testid="wizard-step"
+              >
+                {format(m.wizard.step, {
+                  n: String(step),
+                  total: String(steps.length),
+                  name: current?.name ?? '',
+                })}
+              </p>
+              {/* A segment per step, unnamed: the line above names the current one (D316). */}
+              <ol className="flex gap-1" aria-hidden="true">
+                {steps.map((s, i) => (
+                  <li
+                    key={s.name}
+                    className={`h-1 min-w-0 flex-1 rounded-full ${i < step ? 'bg-accent' : 'bg-line'}`}
+                  />
+                ))}
+              </ol>
+            </div>
+          ) : null}
+          {children}
+          {/* A step with no main action (a wait) keeps Cancel at its foot. */}
+          {header === null && claimed === 0 && cancel ? (
+            <div className="self-start">{cancel}</div>
+          ) : null}
         </div>
-        {children}
-        {current?.other ? (
+        {other ? (
+          // Beside the step on a computer, under it elsewhere (D316).
           <aside
-            className="flex flex-col gap-1 rounded-card border border-line bg-raised p-3 text-sm"
+            className="flex flex-col gap-2 rounded-card border border-line bg-raised p-4 text-sm xl:w-64 xl:shrink-0"
             data-testid="wizard-other"
           >
-            <span className="font-semibold">{m.wizard.other}</span>
-            <span>{current.other}</span>
+            <span className="flex items-center gap-2 font-semibold">
+              <Icon name="smartphone" className="text-muted" />
+              {otherTitle ?? m.wizard.other}
+            </span>
+            {typeof other === 'string' ? (
+              <span>{other}</span>
+            ) : (
+              <ol className="flex flex-col gap-2">
+                {other.map((line, i) => (
+                  <li key={line} className="flex items-start gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="flex size-5 shrink-0 items-center justify-center rounded-full border border-line text-xs font-semibold"
+                    >
+                      {i + 1}
+                    </span>
+                    <span>{line}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
           </aside>
-        ) : null}
-        {/* A step with no main action (a wait) keeps Cancel at its foot. */}
-        {header === null && claimed === 0 && cancel ? (
-          <div className="self-start">{cancel}</div>
         ) : null}
       </div>
       {header && cancel ? createPortal(cancel, header) : null}

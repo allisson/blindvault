@@ -312,6 +312,7 @@ describe('pairing through the controller (§8.4, D202, D203)', () => {
     expect(await stage(a, 'done')).toEqual({
       kind: 'done',
       name: 'Firefox on Linux',
+      deviceId: session(b).deviceId,
       readmit: false,
     });
 
@@ -591,6 +592,7 @@ describe('pairing through the controller (§8.4, D202, D203)', () => {
     expect(await stage(a, 'done')).toEqual({
       kind: 'done',
       name: 'Firefox on Linux',
+      deviceId: session(b).deviceId,
       readmit: true,
     });
     const names = session(a)

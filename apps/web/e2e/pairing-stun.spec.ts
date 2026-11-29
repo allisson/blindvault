@@ -65,7 +65,7 @@ async function unreadableJoin(b: Page): Promise<void> {
   await button(b, 'Pair with an existing device').click();
 }
 
-test('a STUN list of its own: refused when invalid, saved, used by the pairing, then reset (D209)', async ({
+test('a STUN list of its own, on a page over Devices: refused when invalid, saved, used by the pairing, then reset (D209, D316)', async ({
   browser,
 }) => {
   const a = await device(browser);
@@ -76,18 +76,20 @@ test('a STUN list of its own: refused when invalid, saved, used by the pairing, 
   const hint = a.getByTestId('same-network-hint');
   await expect(hint).toContainText('(stun.l.google.com, stun.cloudflare.com)');
   await a.getByTestId('stun-open').click();
+  await expect(a.getByRole('heading', { level: 1, name: 'STUN servers' })).toBeVisible();
   await expect(
     a.getByText(
       'Unless the same network only is chosen, this device asks these STUN servers for its public address. Each one sees that address, and nothing of the vault.',
       { exact: true },
     ),
   ).toBeVisible();
-  const list = a.getByTestId('stun-list').getByRole('listitem');
-  await expect(list).toHaveText(['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478']);
-  await expect(a.getByTestId('stun-reset')).toHaveCount(0);
+  await expect(
+    a.getByText(
+      'The defaults are Google and Cloudflare. At most 8 STUN servers. TURN is not used.',
+    ),
+  ).toBeVisible();
 
   // Refused: TURN, a query and an empty list. Nothing is stored.
-  await a.getByTestId('stun-edit').click();
   const text = a.getByTestId('stun-text');
   await expect(text).toHaveValue('stun:stun.l.google.com:19302\nstun:stun.cloudflare.com:3478');
   for (const [value, message] of [
@@ -104,39 +106,41 @@ test('a STUN list of its own: refused when invalid, saved, used by the pairing, 
   }
   expect(await stored(a)).toBeNull();
 
-  // Saved: lowercased, blank lines skipped and duplicates dropped.
+  // Saved: lowercased, blank lines skipped and duplicates dropped; Save returns to Devices.
   await text.fill('stun:127.0.0.1:3478\n\nSTUN:Stun.Invalid:3479\nstun:127.0.0.1:3478');
   await a.getByTestId('stun-save').click();
-  await expect(list).toHaveText(['stun:127.0.0.1:3478', 'stun:stun.invalid:3479']);
-  await expect(hint).toContainText('(127.0.0.1, stun.invalid)');
+  await expect(a.getByTestId('stun')).toHaveCount(0);
   expect(await stored(a)).toBe('["stun:127.0.0.1:3478","stun:stun.invalid:3479"]');
 
   // The pairing hands exactly that list to the connection.
+  await button(a, 'Pair a device…').click();
+  await openAdvanced(a);
+  await expect(hint).toContainText('(127.0.0.1, stun.invalid)');
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   await expect(a.getByTestId('pairing-text')).not.toHaveValue('', { timeout: 30_000 });
   expect(await iceServersSeen(a)).toEqual([
     [{ urls: 'stun:127.0.0.1:3478' }, { urls: 'stun:stun.invalid:3479' }],
   ]);
   await button(a, 'Cancel').click();
 
-  // Cancelled and opened again, the screen reads the list again: it stays, until the defaults are
-  // restored.
+  // The page shows the list stored, until the defaults are restored.
   await button(a, 'Pair a device…').click();
-  await expect(a.getByTestId('invite-password')).toBeVisible();
   await openAdvanced(a);
   await a.getByTestId('stun-open').click();
-  await expect(list).toHaveText(['stun:127.0.0.1:3478', 'stun:stun.invalid:3479']);
+  await expect(text).toHaveValue('stun:127.0.0.1:3478\nstun:stun.invalid:3479');
   await a.getByTestId('stun-reset').click();
-  await expect(list).toHaveText(['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478']);
-  await expect(hint).toContainText('(stun.l.google.com, stun.cloudflare.com)');
-  expect(await stored(a)).toBeNull();
-
-  // The same network only hides the list and uses no STUN server.
-  await checkSameNetwork(a);
   await expect(a.getByTestId('stun')).toHaveCount(0);
+  expect(await stored(a)).toBeNull();
+  await button(a, 'Pair a device…').click();
+  await openAdvanced(a);
+  await expect(hint).toContainText('(stun.l.google.com, stun.cloudflare.com)');
+
+  // The same network only hides the link and uses no STUN server.
+  await checkSameNetwork(a);
+  await expect(a.getByTestId('stun-open')).toHaveCount(0);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   await expect(a.getByTestId('pairing-text')).not.toHaveValue('', { timeout: 30_000 });
   expect((await iceServersSeen(a)).at(-1)).toEqual([]);
 });
@@ -158,7 +162,7 @@ test('an unreadable stored list: the same network only, locked on, and the pairi
   await button(a, 'Pair a device…').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   const offerText = a.getByTestId('pairing-text');
   await expect(offerText).not.toHaveValue('', { timeout: 30_000 });
   const offer = await offerText.inputValue();
@@ -168,12 +172,11 @@ test('an unreadable stored list: the same network only, locked on, and the pairi
   await expect(sameNetwork).toBeChecked();
   await expect(sameNetwork).toBeDisabled();
   await expect(b.getByTestId('stun-unreadable')).toContainText('cannot be read');
-  await expect(b.getByTestId('stun-list')).toHaveCount(0);
   await fillPassword(b.getByTestId('new-password'), PASSWORD_B);
   await fillPassword(b.getByTestId('confirm-password'), PASSWORD_B);
-  await button(b, 'Start pairing').click();
+  await button(b, 'Continue').click();
   await b.getByTestId('pairing-paste').fill(offer, { timeout: 30_000 });
-  await button(b, 'Show my answer').click();
+  await button(b, 'Show my response').click();
   const answerText = b.getByTestId('pairing-text');
   await expect(answerText).not.toHaveValue('', { timeout: 30_000 });
   expect(await iceServersSeen(b)).toEqual([[]]);
@@ -187,11 +190,20 @@ test('an unreadable stored list: the same network only, locked on, and the pairi
   expect(await sasB.textContent()).toBe(await sasA.textContent());
 });
 
-test('an unreadable stored list is fixed by restoring the defaults (D209)', async ({ browser }) => {
+test('an unreadable stored list is fixed by restoring the defaults, on a screen of the first step (D209, D316)', async ({
+  browser,
+}) => {
   const b = await device(browser);
   await unreadableJoin(b);
   await expect(b.getByTestId('stun-unreadable')).toBeVisible();
+  // The start has no Devices: the STUN servers open within the wizard, the password kept.
+  await fillPassword(b.getByTestId('new-password'), PASSWORD_B);
+  await b.getByTestId('stun-open').click();
+  await expect(b.getByRole('heading', { name: 'STUN servers' })).toBeVisible();
+  await expect(b.getByTestId('stun-text')).toHaveValue('');
   await b.getByTestId('stun-reset').click();
+  await expect(b.getByTestId('stun')).toHaveCount(0);
+  await expect(b.getByTestId('new-password')).toHaveValue(PASSWORD_B);
   const sameNetwork = b.getByTestId('pairing-same-network');
   await expect(sameNetwork).toBeEnabled();
   await expect(sameNetwork).not.toBeChecked();

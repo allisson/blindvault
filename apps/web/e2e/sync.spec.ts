@@ -78,7 +78,7 @@ async function paired(browser: Browser, before?: (a: Page) => Promise<void>) {
   await button(a, 'Pair a device…').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-  await button(a, 'Start pairing').click();
+  await button(a, 'Continue').click();
   const offer = a.getByTestId('pairing-text');
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
 
@@ -87,19 +87,19 @@ async function paired(browser: Browser, before?: (a: Page) => Promise<void>) {
   await fillPassword(b.getByTestId('new-password'), PASSWORD_B);
   await fillPassword(b.getByTestId('confirm-password'), PASSWORD_B);
   await checkSameNetwork(b);
-  await button(b, 'Start pairing').click();
+  await button(b, 'Continue').click();
   await b.getByTestId('pairing-paste').fill(await offer.inputValue(), { timeout: 30_000 });
-  await button(b, 'Show my answer').click();
+  await button(b, 'Show my response').click();
   const answer = b.getByTestId('pairing-text');
   await expect(answer).not.toHaveValue('', { timeout: 30_000 });
   await a.getByTestId('pairing-paste').fill(await answer.inputValue());
   await button(a, 'Connect').click();
   await expect(a.getByTestId('pairing-sas')).toBeVisible({ timeout: 30_000 });
-  await button(a, 'Yes, the same').click();
-  await button(b, 'Yes, the same').click();
+  await button(a, 'Yes, it is the same').click();
+  await button(b, 'Yes, it is the same').click();
   await expect(b.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
   await expect(a.getByTestId('pairing-done')).toBeVisible({ timeout: 60_000 });
-  await button(a, 'Close').click();
+  await button(a, 'Finish').click();
   await openSettingsPage(b, 'devices');
   return { a, b, words };
 }

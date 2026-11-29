@@ -56,8 +56,8 @@ export type MainScreen =
   | {
       readonly name: 'devices';
       readonly focus?: DevicesFocus;
-      /** The retired devices, over Devices (D316). */
-      readonly page?: 'retired';
+      /** The retired devices, or the STUN servers, over Devices (D316). */
+      readonly page?: 'retired' | 'stun';
     }
   | { readonly name: 'notices' };
 

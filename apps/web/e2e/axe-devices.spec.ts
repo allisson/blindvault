@@ -73,7 +73,7 @@ for (const [layout, width] of WIDTHS) {
       await audit(a, 'the pairing password');
       await checkSameNetwork(a);
       await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
-      await button(a, 'Start pairing').click();
+      await button(a, 'Continue').click();
       const offer = a.getByTestId('pairing-text');
       await expect(offer).not.toHaveValue('', { timeout: 30_000 });
       await audit(a, "A's pairing text");
@@ -83,11 +83,11 @@ for (const [layout, width] of WIDTHS) {
       await fillPassword(b.getByTestId('new-password'), PASSWORD_B);
       await fillPassword(b.getByTestId('confirm-password'), PASSWORD_B);
       await checkSameNetwork(b);
-      await button(b, 'Start pairing').click();
+      await button(b, 'Continue').click();
       await expect(b.getByTestId('pairing-paste')).toBeVisible({ timeout: 30_000 });
       await audit(b, "B waiting for A's text");
       await b.getByTestId('pairing-paste').fill(await offer.inputValue());
-      await button(b, 'Show my answer').click();
+      await button(b, 'Show my response').click();
       const answer = b.getByTestId('pairing-text');
       await expect(answer).not.toHaveValue('', { timeout: 30_000 });
       await audit(b, "B's answer");
@@ -98,15 +98,15 @@ for (const [layout, width] of WIDTHS) {
       await expect(b.getByTestId('pairing-sas')).toBeVisible({ timeout: 30_000 });
       await audit(a, 'the SAS comparison on A');
       await audit(b, 'the SAS comparison on B');
-      await button(a, 'Yes, the same').click();
+      await button(a, 'Yes, it is the same').click();
       await expect(a.getByText('Waiting for the other device…')).toBeVisible();
       await audit(a, 'A waiting for B');
-      await button(b, 'Yes, the same').click();
+      await button(b, 'Yes, it is the same').click();
       await expect(b.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
       await audit(b, 'Vault ready after a pairing');
       await expect(a.getByTestId('pairing-done')).toBeVisible({ timeout: 60_000 });
       await audit(a, 'the paired device');
-      await button(a, 'Close').click();
+      await button(a, 'Finish').click();
       await audit(a, 'Devices with two devices');
 
       // Sync: A's code, B's answer, connected on both, then live in the vault.
