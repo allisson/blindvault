@@ -52,8 +52,8 @@ test('a row shows non-secret fields only and copies the password, cleared after 
   await page.getByTestId('input-Username').fill('ana.lima');
   await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
   await page.getByTestId('input-Website').fill('https://bank.example/login');
-  await page.getByTestId('add-field-type').selectOption('totp');
-  await button(page, 'Add').click();
+  await page.getByTestId('add-field').click();
+  await page.getByTestId('add-field-totp').click();
   await page.getByTestId('custom-label').fill('2FA');
   await page.getByTestId('input-2FA').fill(SECRET);
   await button(page, 'Save').click();

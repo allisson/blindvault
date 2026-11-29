@@ -41,8 +41,8 @@ test('logs nothing, and no secret, through a full use (CRYPTO-INV-005, 006)', as
   await page.getByTestId('item-title').fill('ACME');
   await page.getByTestId('input-Password').fill(SECRET);
   await page.getByTestId('item-notes').fill(NOTE);
-  await page.getByTestId('add-field-type').selectOption('totp');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByTestId('add-field').click();
+  await page.getByTestId('add-field-totp').click();
   await page.getByTestId('custom-label').fill('2FA');
   await page.getByTestId('input-2FA').fill(`otpauth://totp/x?secret=${TOTP}&digits=4`);
   await page.getByRole('button', { name: 'Save', exact: true }).click();

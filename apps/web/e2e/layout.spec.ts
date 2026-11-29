@@ -255,7 +255,7 @@ test('asks before leaving an editor with changes, by Cancel, Back or the browser
   }
   // Held by the browser's back, the entry is pushed again: the next back asks again.
   await page.goBack();
-  await page.getByRole('button', { name: 'Discard the changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(title).toHaveCount(0);
   await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
 
@@ -296,7 +296,7 @@ test('starts a new item with N, never from a text field, the editor or the trash
   await page.keyboard.press('n');
   await expect(page.getByTestId('item-title')).toHaveValue('Draft title');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await page.getByRole('button', { name: 'Discard the changes', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard', exact: true }).click();
 
   await folders(page).getByRole('button', { name: 'Trash', exact: true }).click();
   await blur();

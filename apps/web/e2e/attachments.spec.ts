@@ -37,10 +37,10 @@ test('adds an attachment, stores it encrypted, and downloads it from the item an
 }) => {
   await newNote(page, 'Lease');
   await attach(page, 'lease:v1.pdf', CONTENT);
-  // Shown by name and size, read only when saved.
-  await expect(page.getByTestId('attachment-file')).toHaveText(
-    `lease:v1.pdf · ${String(CONTENT.length)} byte`,
-  );
+  // Shown by name and size in the list of attachments, read only when saved (D316).
+  const row = page.getByTestId('attachment-row');
+  await expect(row).toContainText('lease:v1.pdf');
+  await expect(page.getByTestId('attachment-file')).toHaveText(`${String(CONTENT.length)} byte`);
   await button(page, 'Save').click();
   await expect(page.getByRole('heading', { name: 'Lease', level: 1 })).toBeVisible();
   // Without a label, the name is the field's label and shows once (D312).

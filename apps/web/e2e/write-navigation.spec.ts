@@ -51,7 +51,7 @@ test('New item pressed while a new item saves opens a fresh template picker (D21
   await page.getByTestId('item-title').fill('ACME');
   await together(button(page, 'Save'), button(page, 'New item'));
   await expect(button(page, 'ACME')).toBeVisible();
-  await expect(heading(page, 'Choose a template', 1)).toBeVisible();
+  await expect(heading(page, 'New item', 1)).toBeVisible();
   await button(page, 'Login').click();
   await expect(page.getByTestId('item-title')).toHaveValue('');
 });

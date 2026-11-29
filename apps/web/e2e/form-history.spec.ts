@@ -97,16 +97,14 @@ test('keeps vault content out of the form history and the spellchecker (D174, D1
   await button(page, 'New item').click();
   const templates = await page
     .getByRole('region', { name: 'Details' })
-    .getByRole('listitem')
-    .getByRole('button')
+    .getByTestId('template-name')
     .allTextContents();
   expect(templates.length).toBeGreaterThan(0);
   const types = await (async () => {
     await button(page, templates[0] ?? '').click();
     return page
-      .getByTestId('add-field-type')
-      .locator('option')
-      .evaluateAll((o) => o.map((e) => (e as HTMLOptionElement).value));
+      .locator('[data-testid^="add-field-"]')
+      .evaluateAll((o) => o.map((e) => (e as HTMLElement).dataset.testid?.slice(10) ?? ''));
   })();
   expect(types.length).toBeGreaterThan(0);
   for (const [i, template] of templates.entries()) {
@@ -115,15 +113,15 @@ test('keeps vault content out of the form history and the spellchecker (D174, D1
       await button(page, template).click();
     }
     for (const type of types) {
-      await page.getByTestId('add-field-type').selectOption(type);
-      await button(page, 'Add').click();
+      await page.getByTestId('add-field').click();
+      await page.getByTestId(`add-field-${type}`).click();
     }
     await button(page, 'Generate').first().click();
     await expectNoneKept(page);
     await page.keyboard.press('Escape');
     await button(page, 'Cancel').click();
     // The added fields are a change: leaving asks first (D234).
-    await button(page, 'Discard the changes').click();
+    await button(page, 'Discard').click();
   }
 
   // Search, then Settings: only the password fields name their purpose.

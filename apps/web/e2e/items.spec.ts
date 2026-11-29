@@ -127,7 +127,8 @@ test('refuses an invalid item with a message per field (record-content.md §3, �
   await expect(page.getByText('Enter a month as YYYY-MM.')).toBeVisible();
   await page.getByTestId('item-title').fill('Visa');
   await page.getByTestId('input-Expiry').fill('2027-05');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByTestId('add-field').click();
+  await page.getByTestId('add-field-text').click();
   await page.getByTestId('input-Text').fill('note');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Enter a label for this field.')).toBeVisible();
@@ -168,7 +169,11 @@ test('fills a secret from the password generator (D128)', async ({ page }) => {
   await page.getByRole('button', { name: 'Generate', exact: true }).click();
   await page.getByLabel('Words', { exact: true }).check();
   await expect(page.getByTestId('generator-entropy')).toHaveText('66 bits of entropy');
-  await page.getByLabel('Words (4–24)').fill('3');
+  // The slider moves the same count as the field (D316).
+  await page.getByTestId('generator-words-slider').fill('8');
+  await expect(page.getByRole('textbox', { name: 'Words (4–24)' })).toHaveValue('8');
+  await expect(page.getByTestId('generator-entropy')).toHaveText('88 bits of entropy');
+  await page.getByRole('textbox', { name: 'Words (4–24)' }).fill('3');
   await expect(page.getByRole('button', { name: 'Use this password', exact: true })).toBeDisabled();
 });
 
@@ -211,4 +216,26 @@ test('keeps "Match the whole domain" on a website through edits (extension.md §
   await expect(page.getByRole('heading', { name: TITLE })).toBeVisible();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(flag).not.toBeChecked();
+});
+
+test('New item describes each template and offers the import, with Cancel back to the list (D316)', async ({
+  page,
+}) => {
+  await create(page);
+  await page.getByRole('button', { name: 'New item', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'New item', level: 1 })).toBeVisible();
+  // The card is named by its template, its description read as its description.
+  const login = page.getByRole('button', { name: 'Login', exact: true });
+  await expect(login).toHaveAccessibleDescription('Username, password, site and 2FA.');
+  await expect(
+    page.getByRole('button', { name: 'Document', exact: true }),
+  ).toHaveAccessibleDescription('A file kept in the vault.');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(login).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'New item', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Import from another password manager', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Import', level: 1 })).toBeVisible();
 });

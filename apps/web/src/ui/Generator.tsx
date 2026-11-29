@@ -134,15 +134,35 @@ export function Generator({
           </div>
         </>
       ) : (
-        <Field
-          label={m.generator.wordCount}
-          inputMode="numeric"
-          value={words}
-          onChange={(e) => {
-            setWords(e.target.value);
-            update({ ...settings, words: Number(e.target.value) });
-          }}
-        />
+        // The word count takes a slider too, as the length (D316).
+        <div className="flex items-end gap-3">
+          <div className="w-32">
+            <Field
+              label={m.generator.wordCount}
+              inputMode="numeric"
+              value={words}
+              onChange={(e) => {
+                setWords(e.target.value);
+                update({ ...settings, words: Number(e.target.value) });
+              }}
+            />
+          </div>
+          <input
+            type="range"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={m.generator.wordCount}
+            min={GENERATOR_LIMITS.words.min}
+            max={GENERATOR_LIMITS.words.max}
+            value={settings.words}
+            onChange={(e) => {
+              setWords(e.target.value);
+              update({ ...settings, words: Number(e.target.value) });
+            }}
+            className={`${TARGET} min-w-0 flex-1 accent-accent`}
+            data-testid="generator-words-slider"
+          />
+        </div>
       )}
       <p className="text-sm text-muted" data-testid="generator-entropy">
         {bits === null

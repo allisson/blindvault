@@ -29,8 +29,8 @@ test('the detail shows chips, titled cards and the actions menu (D247)', async (
   await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
   await page.getByTestId('input-Website').fill('https://bank.example/login');
   await page.getByLabel('Tags').fill('bank, family');
-  await page.getByTestId('add-field-type').selectOption('text');
-  await button(page, 'Add').click();
+  await page.getByTestId('add-field').click();
+  await page.getByTestId('add-field-text').click();
   await page.getByTestId('custom-label').fill('Branch');
   await page.getByTestId('input-Branch').fill('0042');
   await page.getByLabel('Notes').fill('Call before noon.');

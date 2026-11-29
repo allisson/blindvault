@@ -116,7 +116,7 @@ test('a confirmation is a bottom sheet on a phone and a centered dialog wider (D
   expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBe(844);
   // The action first, both full width and at least 44 px tall.
   const buttons = sheet.getByRole('button');
-  await expect(buttons.first()).toHaveText('Discard the changes');
+  await expect(buttons.first()).toHaveText('Discard');
   for (const b of await buttons.all()) {
     const at = await b.boundingBox();
     expect(at?.height).toBeGreaterThanOrEqual(44);

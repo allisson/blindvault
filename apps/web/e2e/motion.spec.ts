@@ -80,8 +80,8 @@ test('under prefers-reduced-motion, the TOTP ring steps and the toast shows with
   await page.getByRole('button', { name: 'New item', exact: true }).click();
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   await page.getByTestId('item-title').fill('ACME');
-  await page.getByTestId('add-field-type').selectOption('totp');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByTestId('add-field').click();
+  await page.getByTestId('add-field-totp').click();
   await page.getByTestId('custom-label').fill('2FA');
   await page.getByTestId('input-2FA').fill(TOTP);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
