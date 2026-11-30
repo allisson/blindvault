@@ -149,6 +149,7 @@ const en = {
       'BlindVault on this phone holds no vault it can open. Create, restore or pair one in the app first.',
     app: 'App',
     binding: 'Checking that {domain} links this app…',
+    bound: '{domain} links this app.',
     unbound: '{app} is not linked to {domain}, so BlindVault hands it nothing.',
     unboundNone: 'The domain’s assetlinks.json does not name this app.',
     unboundRedirect:
@@ -913,6 +914,8 @@ const en = {
     title: 'Unlock the vault',
     password: 'Local password',
     submit: 'Unlock',
+    /** Between biometric unlock and the password (D316). */
+    or: 'or',
     working: 'Unlocking…',
     wrong: 'Wrong password.',
     passkey: 'Use the unlock passkey',
@@ -1657,6 +1660,7 @@ const ptBR: Messages = {
       'O BlindVault deste celular não tem um cofre que possa abrir. Crie, restaure ou pareie um no app antes.',
     app: 'App',
     binding: 'Conferindo se {domain} vincula este app…',
+    bound: '{domain} vincula este app.',
     unbound: '{app} não está vinculado a {domain}, então o BlindVault não entrega nada a ele.',
     unboundNone: 'O assetlinks.json do domínio não cita este app.',
     unboundRedirect:
@@ -2436,6 +2440,7 @@ const ptBR: Messages = {
     title: 'Desbloquear o cofre',
     password: 'Senha local',
     submit: 'Desbloquear',
+    or: 'ou',
     working: 'Desbloqueando…',
     wrong: 'Senha incorreta.',
     passkey: 'Usar a passkey de desbloqueio',

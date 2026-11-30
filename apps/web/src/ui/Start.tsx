@@ -233,6 +233,8 @@ export function Unlock({
   }[passkey];
   const eraseFailure = controller.eraseFailure;
   const waysId = useId();
+  // Biometric unlock leads, the password under "or" (D316): no keyboard over it on opening.
+  const biometricFirst = controller.hasKeystore && biometric;
   return (
     <Card title={m.unlock.title}>
       {eraseFailure ? (
@@ -258,10 +260,11 @@ export function Unlock({
       {controller.hasKeystore && !biometric ? (
         <p className="text-sm text-muted">{m.keystore.unavailable}</p>
       ) : null}
-      {controller.hasKeystore && biometric ? (
+      {biometricFirst ? (
         <div className="flex flex-col gap-2">
           <Button
             disabled={working}
+            className="inline-flex items-center justify-center gap-2"
             onClick={() => {
               setWrong(false);
               setKeystore('ok');
@@ -271,6 +274,7 @@ export function Unlock({
               });
             }}
           >
+            <Icon name="fingerprint" />
             {m.keystore.unlock}
           </Button>
           {keystoreText ? (
@@ -278,6 +282,11 @@ export function Unlock({
               {keystoreText}
             </p>
           ) : null}
+          <p className="flex items-center gap-3 text-sm text-muted">
+            <span aria-hidden="true" className="h-px flex-1 bg-line" />
+            {m.unlock.or}
+            <span aria-hidden="true" className="h-px flex-1 bg-line" />
+          </p>
         </div>
       ) : null}
       <form
@@ -294,7 +303,7 @@ export function Unlock({
           label={m.unlock.password}
           type="password"
           autoComplete="current-password"
-          autoFocus
+          autoFocus={!biometricFirst}
           value={password}
           onChange={(e) => {
             setPassword(e.target.value);
@@ -305,7 +314,11 @@ export function Unlock({
           error={wrong ? m.unlock.wrong : undefined}
           data-testid="unlock-password"
         />
-        <Button type="submit" disabled={password === '' || working}>
+        <Button
+          type="submit"
+          variant={biometricFirst ? 'secondary' : 'primary'}
+          disabled={password === '' || working}
+        >
           {working ? m.unlock.working : m.unlock.submit}
         </Button>
         {/* After the password, secondary, as the prototype draws it (D316). */}

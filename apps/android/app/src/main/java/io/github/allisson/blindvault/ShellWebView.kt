@@ -27,12 +27,12 @@ import androidx.webkit.WebViewCompat
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
-private const val SURFACE_LIGHT = 0xFFFAFAFA.toInt()
-private const val SURFACE_DARK = 0xFF09090B.toInt()
+private const val SURFACE_LIGHT = 0xFFEEF1F4.toInt()
+private const val SURFACE_DARK = 0xFF0D1218.toInt()
 
 /**
  * Dark system bar icons over the light theme, light ones over the dark, on the window's background in the
- * page's surface color, `--bv-surface` of apps/web's index.css (D314). The window handles a `uiMode` change
+ * page's surface color, `--bv-surface` of apps/web's index.css (D314, D316; `build/surface.test.ts`). The window handles a `uiMode` change
  * itself so the vault stays open, so the theme's attributes are not applied again: each window calls this at
  * creation and on every configuration change.
  */
@@ -41,7 +41,13 @@ fun Activity.followSystemBars() {
     val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
     // `decorView` creates the decor first: `window.insetsController` throws before `setContentView`.
     window.decorView.windowInsetsController?.setSystemBarsAppearance(if (night) 0 else light, light)
-    window.setBackgroundDrawable(ColorDrawable(if (night) SURFACE_DARK else SURFACE_LIGHT))
+    val surface = if (night) SURFACE_DARK else SURFACE_LIGHT
+    window.setBackgroundDrawable(ColorDrawable(surface))
+    // The three-button navigation bar is drawn by the system in a color of its own, over the window: in
+    // the surface too, with no contrast scrim over it (D316).
+    @Suppress("DEPRECATION")
+    window.navigationBarColor = surface
+    window.isNavigationBarContrastEnforced = false
 }
 
 /** `assets/web/`, apps/web's Android build, with the headers of every response. */

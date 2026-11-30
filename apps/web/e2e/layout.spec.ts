@@ -116,6 +116,33 @@ for (const [layout, width] of WIDTHS) {
   });
 }
 
+test('keeps the Settings rows on a phone screen with the system text enlarged (D317)', async ({
+  page,
+}) => {
+  // The A54's width, its text at the system's 115%, which the Android WebView applies; a row's
+  // value used to widen its group past the screen, inside a box that clips, so the page's
+  // scrollWidth did not show it.
+  // In Portuguese, whose values are the longest.
+  await create(page, 411);
+  await page.evaluate(() => {
+    localStorage.setItem('blindvault.language', 'pt-BR');
+  });
+  await page.reload();
+  await page.getByTestId('unlock-password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
+  await expect(page.getByTestId('lock-state')).toHaveText('Desbloqueado');
+  await page.getByRole('button', { name: 'Configurações', exact: true }).first().click();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '115%';
+  });
+  const past = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid^="settings-"]')]
+      .filter((row) => row.getBoundingClientRect().right > document.documentElement.clientWidth)
+      .map((row) => row.getAttribute('data-testid')),
+  );
+  expect(past).toEqual([]);
+});
+
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({
   page,
 }) => {

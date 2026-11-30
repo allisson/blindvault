@@ -254,7 +254,7 @@ function SettingsIndex({
                   <span className="min-w-0 flex-1 font-medium">{pageTitle(m, page, keystore)}</span>
                   {hint[page] ? (
                     <span
-                      className={`min-w-0 truncate text-sm ${page === 'backup' && last === undefined ? 'text-danger' : 'text-muted'}`}
+                      className={`min-w-0 max-w-1/2 truncate text-sm ${page === 'backup' && last === undefined ? 'text-danger' : 'text-muted'}`}
                     >
                       {hint[page]}
                     </span>
@@ -279,7 +279,8 @@ function SettingsGroup({
 }) {
   const id = useId();
   return (
-    <section {...(title ? { 'aria-labelledby': id } : {})} className="flex flex-col gap-2">
+    // min-w-0: a grid item, which a row's value would otherwise widen past the screen (D317).
+    <section {...(title ? { 'aria-labelledby': id } : {})} className="flex min-w-0 flex-col gap-2">
       {title ? (
         <h2 id={id} className="px-2 text-label font-semibold text-muted uppercase">
           {title}

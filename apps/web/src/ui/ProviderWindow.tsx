@@ -4,7 +4,7 @@ import { type VaultController } from '../app/controller';
 import { type ProviderFlow, type ProviderState, type Unbound } from '../app/provider-flow';
 import { useMessages } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
-import { Button, Card, Field, Notice, TARGET } from './components';
+import { Brand, Button, Card, Field, Notice, TARGET } from './components';
 import { ConfirmRequest, FACTS, Row } from './Confirm';
 import { Unlock } from './Start';
 
@@ -99,7 +99,9 @@ export function ProviderWindow({
           data-testid="provider"
           className="flex min-h-dvh flex-col gap-3 bg-surface p-4 text-fg"
         >
-          <header className="text-sm font-semibold">{m.app.name}</header>
+          <header>
+            <Brand preview={false} />
+          </header>
           <ConfirmRequest
             state={state.state}
             app={state.app}
@@ -156,7 +158,9 @@ function Password({
   }
   return (
     <main data-testid="provider" className="flex min-h-dvh flex-col gap-3 bg-surface p-4 text-fg">
-      <header className="text-sm font-semibold">{m.app.name}</header>
+      <header>
+        <Brand preview={false} />
+      </header>
       <h1 className="text-title">{m.confirm.passwordTitle}</h1>
       <dl className={FACTS}>
         {app ? (

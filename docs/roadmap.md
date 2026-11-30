@@ -556,7 +556,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Devices: the main screen with three cards, list, badges, End, More actions, Retire, one-device state; pairing in four steps on both sides, Rename on the holder's last step, Vault received; reconnect and three-step sync; pairing error screens with their action
 - [x] Settings: the grouped index with values (Preferences, Security, Data, Risk zone, About), each page, Backup with Merge, the Risk zone page
 - [x] Extension, Chrome and Firefox: popup, passkey window, vault tab welcome, version lock, Settings → Passkeys with the shortcut row, same-computer pairing panel; labelled copy and Lock (D313); shortcut copy per D283
-- [ ] Android: shell, biometric unlock and provider window in the new language on the A54
+- [x] Android: shell, biometric unlock and provider window in the new language on the A54
 - [ ] Copy: pt-BR and en in `messages.ts`, the glossary's pt-BR terms through the catalogs, e2e specs and `warnings.test.ts`; the facts the prototype gets wrong corrected
 - [ ] Release v1.0.0-rc.6 for a hands-on test
 - [ ] Audit every screen at 375, 800 and 1280 px in both themes, the extension in Chrome and Firefox, the Android app on the A54, as in D312–D314: each finding fixed or recorded with its reason to stay
