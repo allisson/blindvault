@@ -176,6 +176,13 @@ export function ConfirmRequest({
         {format(m.confirm.frame, { origin: state.topOrigin })}
       </Notice>
     ) : null;
+  // An app reaches this only once its rpId's assetlinks.json binds it (android.md §7.4, D303).
+  const bound =
+    app === undefined ? null : (
+      <Notice tone="success" icon="check">
+        <span data-testid="provider-bound">{format(m.confirm.bound, { domain: state.rpId })}</span>
+      </Notice>
+    );
   if (state.kind === 'get') {
     const chosen = picked ?? state.passkeys[0]?.credentialId;
     return (
@@ -183,6 +190,7 @@ export function ConfirmRequest({
         <h1 className="text-title">{m.confirm.getTitle}</h1>
         <Origins state={state} app={app} />
         {frame}
+        {bound}
         {state.passkeys.length === 0 ? (
           <Notice icon="info">{format(m.confirm.none, { rpId: state.rpId })}</Notice>
         ) : (
@@ -234,6 +242,7 @@ export function ConfirmRequest({
         </Row>
       </Origins>
       {frame}
+      {bound}
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-sm font-medium text-muted">{m.confirm.saveIn}</legend>
         {state.items.map((item) => (

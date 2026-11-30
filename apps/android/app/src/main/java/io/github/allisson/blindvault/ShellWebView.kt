@@ -27,12 +27,12 @@ import androidx.webkit.WebViewCompat
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 
-private const val SURFACE_LIGHT = 0xFFFAFAFA.toInt()
-private const val SURFACE_DARK = 0xFF09090B.toInt()
+private const val SURFACE_LIGHT = 0xFFEEF1F4.toInt()
+private const val SURFACE_DARK = 0xFF0D1218.toInt()
 
 /**
  * Dark system bar icons over the light theme, light ones over the dark, on the window's background in the
- * page's surface color, `--bv-surface` of apps/web's index.css (D314). The window handles a `uiMode` change
+ * page's surface color, `--bv-surface` of apps/web's index.css (D314, D316; `build/surface.test.ts`). The window handles a `uiMode` change
  * itself so the vault stays open, so the theme's attributes are not applied again: each window calls this at
  * creation and on every configuration change.
  */

@@ -98,9 +98,10 @@ export function AboutBuild() {
         href={RELEASES_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex items-center gap-2 self-start font-medium text-accent-text underline"
+        // An outlined button, as the prototype draws it (D316).
+        className="flex min-h-10 items-center justify-center gap-2 rounded-control border border-control bg-raised px-4 font-semibold text-fg pointer-coarse:min-h-11 hover:bg-subtle"
       >
-        <Icon name="globe" />
+        <Icon name="external-link" />
         {m.about.releases}
       </a>
     </div>

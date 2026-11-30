@@ -622,6 +622,8 @@ const NOTICE = {
   neutral: 'bg-subtle text-fg',
   /** Something done that still holds, such as the last backup (D317). */
   accent: 'bg-accent-soft text-accent-text',
+  /** A check that passed, such as the provider's link check (D316). */
+  success: 'bg-subtle text-success',
   warning: TONES.warning,
   danger: TONES.danger,
 } as const;
