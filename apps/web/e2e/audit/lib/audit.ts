@@ -93,7 +93,7 @@ export async function attempt(
     for (const state of states) {
       if (!current.snapped.has(state)) skip(state, reason.slice(0, 400));
     }
-    // AUDIT_DEBUG=1 keeps what each page showed when a part failed, in test-results/audit-debug/.
+    // AUDIT_DEBUG=1 keeps what each page showed when a part failed, in audit-results/debug/.
     if (process.env.AUDIT_DEBUG) {
       mkdirSync(DEBUG, { recursive: true });
       for (const [index, page] of current.pages.entries()) {

@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 const WEB = fileURLToPath(new URL('../../../', import.meta.url));
 
 /** The capture: `<run>/<state>-<theme>.png`, `checks.jsonl`, `skips.jsonl` and `sheets/`. */
-export const OUT = `${WEB}test-results/audit/`;
+export const OUT = `${WEB}audit-results/capture/`;
 /** The states the seed saves (`storageState` with IndexedDB) and the files the runs feed on. */
-export const SEED = `${WEB}test-results/audit-seed/`;
+export const SEED = `${WEB}audit-results/seed/`;
 /** Screenshots of the pages of a failed part, with AUDIT_DEBUG=1. */
-export const DEBUG = `${WEB}test-results/audit-debug/`;
+export const DEBUG = `${WEB}audit-results/debug/`;
 /** The prototype's artboards, `<theme>/<Artboard>.png`. */
 export const PROTOTYPES = fileURLToPath(
   new URL('../../../../../docs/prototypes/phase-11/', import.meta.url),
