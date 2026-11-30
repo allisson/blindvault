@@ -4,10 +4,12 @@ import {
   type PopupRuntime,
   copy,
   fill,
+  fillShortcut,
   matches,
   onLocked,
   openHost,
   search,
+  shortcutKeys,
   status,
 } from './popup-client';
 
@@ -138,5 +140,30 @@ describe('the popup’s messages (extension.md §4, D286)', () => {
     expect(closed).not.toHaveBeenCalled();
     hear({ v: 1, type: 'locked', id: 0 }, 'chrome-extension://abc/index.html');
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the fill shortcut the popup shows (§6.2)', () => {
+  it('reads the keys the browser holds for the fill command, none when cleared', async () => {
+    const getAll = vi.fn(() =>
+      Promise.resolve([
+        { name: '_execute_action', shortcut: 'Ctrl+Shift+Y' },
+        { name: 'fill', shortcut: 'Ctrl+Shift+L' },
+      ]),
+    );
+    vi.stubGlobal('chrome', { commands: { getAll } });
+    await expect(fillShortcut()).resolves.toBe('Ctrl+Shift+L');
+    getAll.mockResolvedValueOnce([{ name: 'fill', shortcut: '' }]);
+    await expect(fillShortcut()).resolves.toBeUndefined();
+    getAll.mockRejectedValueOnce(new Error('no commands'));
+    await expect(fillShortcut()).resolves.toBeUndefined();
+    vi.stubGlobal('chrome', undefined);
+    await expect(fillShortcut()).resolves.toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it('splits Windows and Linux keys by their +, and macOS symbols one by one', () => {
+    expect(shortcutKeys('Ctrl+Shift+L')).toEqual(['Ctrl', 'Shift', 'L']);
+    expect(shortcutKeys('⇧⌘L')).toEqual(['⇧', '⌘', 'L']);
   });
 });

@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { startAppearance } from './app/appearance';
-import { activeTab, popupRuntime } from './extension/popup-client';
+import { activeTab, fillShortcut, popupRuntime } from './extension/popup-client';
 import { LanguageProvider } from './i18n/context';
 import { Popup } from './ui/Popup';
 import './index.css';
@@ -24,6 +24,7 @@ if (runtime) {
         <Popup
           runtime={runtime}
           tab={activeTab}
+          shortcut={fillShortcut}
           close={() => {
             window.close();
           }}

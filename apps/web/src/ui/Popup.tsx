@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
 import {
   type PopupRuntime,
@@ -10,28 +10,34 @@ import {
   onLocked,
   openHost,
   search,
+  shortcutKeys,
   status,
 } from '../extension/popup-client';
 import { type Copyable, type Found, type Matched, type Refusal } from '../extension/rpc';
 import { useMessages } from '../i18n/context';
 import { format } from '../i18n/messages';
-import { Button, Field, Notice } from './components';
+import { Brand, Button, INPUT, Notice, describedBy } from './components';
 import { Icon } from './icons';
 import { Avatar } from './ItemRow';
+import { TOAST_MS } from './Toast';
 
 /**
  * The extension's popup (extension.md §6, D283, D286, D287): the vault's state, the Login items that
  * match the tab's page to fill or copy from, a search of every Login item to copy from, Lock and
- * Open. It never unlocks; a locked vault offers only to open the session host.
+ * Open, and the fill shortcut's keys. It never unlocks; a locked vault offers only to open the
+ * session host. Laid out from the prototype at its 320 px (D313, D316).
  */
 export function Popup({
   runtime,
   tab,
+  shortcut,
   close,
 }: {
   readonly runtime: PopupRuntime;
   /** The tab the popup was opened over. */
   readonly tab: () => Promise<number | undefined>;
+  /** The keys of the fill shortcut, as the browser holds them (§6.2). */
+  readonly shortcut: () => Promise<string | undefined>;
   readonly close: () => void;
 }) {
   const m = useMessages();
@@ -41,7 +47,26 @@ export function Popup({
   const [tabId, setTabId] = useState<number>();
   const [matched, setMatched] = useState<readonly Matched[] | 'page'>();
   const [note, setNote] = useState<string>();
+  const [copied, setCopied] = useState<{ readonly text: string; readonly n: number }>();
+  const [keys, setKeys] = useState<readonly string[]>();
   const main = useRef<HTMLElement>(null);
+  const searchLabel = useId();
+
+  useEffect(() => {
+    void shortcut().then((s) => {
+      setKeys(s === undefined ? undefined : shortcutKeys(s));
+    });
+  }, [shortcut]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => {
+      setCopied(undefined);
+    }, TOAST_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [copied]);
 
   const refusedNote = (refusal: Refusal | undefined): string => {
     switch (refusal) {
@@ -131,7 +156,11 @@ export function Popup({
       }
       try {
         await navigator.clipboard.writeText(result.value);
-        setNote(format(m.popup.copied, { seconds: String(result.clearSeconds) }));
+        setNote(undefined);
+        setCopied((last) => ({
+          text: format(m.popup.copied, { seconds: String(result.clearSeconds) }),
+          n: (last?.n ?? 0) + 1,
+        }));
       } catch {
         setNote(m.items.copyFailed);
       }
@@ -139,79 +168,111 @@ export function Popup({
   };
 
   return (
-    <main
-      ref={main}
-      data-testid="popup"
-      className="flex w-80 flex-col gap-3 bg-surface p-4 text-fg"
-    >
-      <header className="flex items-center gap-2 border-b border-line pb-3">
-        <span className="text-sm font-semibold">{m.app.name}</span>
+    <main ref={main} data-testid="popup" className="flex w-80 flex-col bg-surface text-fg">
+      <header className="flex items-center gap-2 border-b border-line px-4 py-3">
+        <Brand preview={false} />
         <span className="flex-1" />
         {state === 'unlocked' ? (
-          <Button
-            variant="quiet"
-            onClick={() => {
-              void lock(runtime).then(close);
-            }}
-          >
-            {m.app.lock}
-          </Button>
+          <>
+            <Button
+              variant="quiet"
+              className="px-2!"
+              aria-label={m.popup.open}
+              title={m.popup.open}
+              onClick={open}
+            >
+              <Icon name="external-link" />
+            </Button>
+            <Button
+              variant="quiet"
+              className="inline-flex items-center gap-2 px-3!"
+              onClick={() => {
+                void lock(runtime).then(close);
+              }}
+            >
+              <Icon name="lock" />
+              {m.app.lock}
+            </Button>
+          </>
         ) : null}
       </header>
       {state === 'locked' ? (
-        <div className="flex flex-col items-center gap-3 py-6 text-center">
+        <section className="flex flex-col items-center gap-3 px-6 py-10 text-center">
           <span className="grid size-12 place-items-center rounded-card bg-subtle text-muted">
             <Icon name="lock" className="size-6!" />
           </span>
-          <p className="text-sm">{m.popup.locked}</p>
-        </div>
+          <h1 className="text-lg font-semibold">{m.popup.locked}</h1>
+          <p className="text-sm text-muted">{m.popup.lockedIntro}</p>
+          <Button className="inline-flex w-full items-center justify-center gap-2" onClick={open}>
+            <Icon name="external-link" />
+            {m.popup.open}
+          </Button>
+          <p className="text-xs text-muted">{m.popup.lockedClose}</p>
+        </section>
       ) : null}
       {state === 'unlocked' ? (
-        <>
-          <Field
-            label={m.popup.search}
-            type="search"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-            }}
-          />
-          {query === '' ? (
-            <section className="flex flex-col gap-2">
-              <h2 className="text-label font-semibold text-muted uppercase">{m.popup.onPage}</h2>
-              {matched === 'page' ? <p className="text-sm text-muted">{m.popup.noPage}</p> : null}
-              {matched !== undefined && matched !== 'page' && matched.length === 0 ? (
-                <p className="text-sm text-muted">{m.popup.noMatch}</p>
-              ) : null}
-              <ul data-testid="popup-matches" className="flex flex-col gap-2">
-                {matched !== undefined && matched !== 'page'
-                  ? matched.map((item) => (
-                      <Row key={item.itemId} item={item} url={item.url}>
-                        {item.fields.some((f) => f !== 'totp') ? (
-                          <Button
-                            variant="primary"
-                            onClick={() => {
-                              fillItem(item.itemId);
-                            }}
-                          >
-                            {m.popup.fill}
-                          </Button>
-                        ) : null}
-                        <CopyButtons item={item} copyField={copyField} />
-                      </Row>
-                    ))
-                  : null}
+        <div className="flex flex-col gap-4 px-4 py-3">
+          <span id={searchLabel} hidden>
+            {m.popup.search}
+          </span>
+          <div className="relative flex items-center">
+            <Icon name="search" className="pointer-events-none absolute start-3 text-muted" />
+            <input
+              type="search"
+              aria-label={m.popup.search}
+              aria-describedby={describedBy('extension', searchLabel)}
+              placeholder={m.popup.search}
+              autoComplete="off"
+              spellCheck={false}
+              className={`${INPUT} w-full ps-10`}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+              }}
+            />
+          </div>
+          {query === '' && (matched === 'page' || matched?.length === 0) ? (
+            <Notice icon="info">{matched === 'page' ? m.popup.noPage : m.popup.noMatch}</Notice>
+          ) : null}
+          {query === '' && matched !== undefined && matched !== 'page' && matched.length > 0 ? (
+            <section className="flex flex-col gap-1 border-b border-line pb-3">
+              <h2 className="text-sm font-semibold">{m.popup.onPage}</h2>
+              <ul data-testid="popup-matches" className="flex flex-col">
+                {matched.map((item) => (
+                  <Row
+                    key={item.itemId}
+                    item={item}
+                    url={item.url}
+                    action={
+                      item.fields.some((f) => f !== 'totp') ? (
+                        <Button
+                          className="shrink-0 px-3!"
+                          onClick={() => {
+                            fillItem(item.itemId);
+                          }}
+                        >
+                          {m.popup.fill}
+                        </Button>
+                      ) : null
+                    }
+                  >
+                    <CopyButtons item={item} copyField={copyField} />
+                  </Row>
+                ))}
               </ul>
             </section>
           ) : null}
           {items?.length === 0 ? <p className="text-sm text-muted">{m.popup.none}</p> : null}
-          <section className="flex flex-col gap-2">
+          <section className="flex flex-col gap-1">
             {/* Under the page's matches, every Login item: named, so a match listed twice reads as
                 such (D313). */}
             {query === '' && items !== undefined && items.length > 0 ? (
-              <h2 className="text-label font-semibold text-muted uppercase">{m.popup.all}</h2>
+              <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+                {m.popup.all}
+                <span className="text-xs font-normal text-muted">{m.popup.allHint}</span>
+              </h2>
             ) : null}
-            <ul data-testid="popup-items" className="flex flex-col gap-2">
+            <ul data-testid="popup-items" className="flex flex-col">
               {items?.map((item) => (
                 <Row key={item.itemId} item={item}>
                   <CopyButtons item={item} copyField={copyField} />
@@ -219,41 +280,69 @@ export function Popup({
               ))}
             </ul>
           </section>
-        </>
+          {note === undefined ? null : <Notice>{note}</Notice>}
+        </div>
       ) : null}
-      {note === undefined ? null : <Notice>{note}</Notice>}
-      {state === 'checking' ? null : (
-        <Button variant={state === 'locked' ? 'primary' : 'secondary'} onClick={open}>
-          {m.popup.open}
-        </Button>
-      )}
+      {state === 'unlocked' && keys !== undefined ? (
+        // The shortcut fills only when exactly one login matches (D283); its keys are the browser's.
+        <footer
+          data-testid="popup-shortcut"
+          className="flex flex-wrap items-center gap-1 border-t border-line bg-raised px-4 py-3 text-xs text-muted"
+        >
+          {keys.map((key, i) => (
+            <kbd
+              key={`${String(i)}${key}`}
+              className="rounded-control border border-line bg-surface px-2 py-1 font-mono font-semibold text-fg"
+            >
+              {key}
+            </kbd>
+          ))}
+          <span className="ms-1">{m.popup.shortcut}</span>
+        </footer>
+      ) : null}
+      {/* The copy toast says clearing is not guaranteed (D54). */}
+      <div role="status" className="pointer-events-none fixed inset-x-3 bottom-3 flex">
+        {copied ? (
+          <p
+            key={copied.n}
+            data-testid="toast"
+            className="flex w-full items-start gap-2 rounded-card bg-fg px-4 py-3 text-sm text-surface shadow-raised motion-safe:animate-enter"
+          >
+            <Icon name="check" className="mt-1 shrink-0" />
+            {copied.text}
+          </p>
+        ) : null}
+      </div>
     </main>
   );
 }
 
-/** One Login item of a list: its title, user name and, for a match, the URL that matched. */
+/** One Login item of a list: its title, user name, the URL that matched, its fill and copies. */
 function Row({
   item,
   url,
+  action,
   children,
 }: {
   readonly item: Found;
   readonly url?: string;
+  readonly action?: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
-    <li className="flex flex-col gap-3 rounded-card border border-line bg-raised p-3">
-      <span className="flex items-start gap-3">
+    <li className="flex flex-col gap-2 py-2">
+      <span className="flex items-center gap-3">
         <Avatar title={item.title} />
-        <span className="flex min-w-0 flex-col">
-          <span className="text-sm font-medium break-words">{item.title}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-sm font-semibold break-words">{item.title}</span>
           {item.username === undefined ? null : (
             <span className="text-xs text-muted break-all">{item.username}</span>
           )}
           {url === undefined ? null : <span className="text-xs text-muted break-all">{url}</span>}
         </span>
+        {action}
       </span>
-      <span className="flex flex-wrap gap-1">{children}</span>
+      <span className="flex flex-wrap gap-1 ps-12">{children}</span>
     </li>
   );
 }
@@ -270,6 +359,7 @@ function CopyButtons({
     <Button
       key={field}
       variant="secondary"
+      className="px-3! py-1! text-xs!"
       onClick={() => {
         copyField(item.itemId, field);
       }}
