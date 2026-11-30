@@ -4,7 +4,15 @@
 
 import { type Page, expect, test } from '@playwright/test';
 
-import { backButton, createVault, openDevices, openSettings, startScreen, toList } from './create';
+import {
+  backButton,
+  createVault,
+  openDevices,
+  openSettings,
+  readPhrase,
+  startScreen,
+  toList,
+} from './create';
 
 // Creating a vault calibrates Argon2id at about 1 s (D9).
 test.setTimeout(120_000);
@@ -163,6 +171,28 @@ test('shows the phone bottom bar labels whole at 375 px in Portuguese (D318)', a
     spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
   );
   expect(clipped).toEqual([]);
+});
+
+test('never breaks a Recovery Phrase word, the longest of the list included, down to 320 px (D237, D318)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/');
+  await readPhrase(page);
+  for (const width of [320, 344, 375, 800, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    // Eight letters, the longest word of the BIP39 list.
+    const broken = await page.evaluate(() => {
+      const words = Array.from(document.querySelectorAll('[data-testid^="phrase-word-"]'));
+      for (const word of words) word.textContent = 'kangaroo';
+      return words.filter((word) => {
+        const { height } = word.getBoundingClientRect();
+        return height > parseFloat(getComputedStyle(word).lineHeight) + 1;
+      }).length;
+    });
+    expect(broken, `words on more than one line at ${String(width)} px`).toBe(0);
+    await noOverflow(page, `the phrase at ${String(width)} px`);
+  }
 });
 
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({

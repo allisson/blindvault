@@ -31,16 +31,17 @@ export function PhraseWords({
       ) : null}
       <p className="text-sm">{m.create.phraseIntro}</p>
       {/* No copy or download: the clipboard and downloaded files are outside the app (D179). Three
-          columns, numbered, in a card, at every width (D316). */}
+          columns, numbered, in a card, at every width (D316); a word never breaks, and the longest
+          of the list, eight letters, fits at 320 px (D237). */}
       <ol
         data-testid="recovery-phrase"
-        className="grid grid-cols-3 gap-x-2 gap-y-3 rounded-card border border-line bg-raised p-4 text-sm"
+        className="grid grid-cols-3 gap-x-1 gap-y-3 rounded-card border border-line bg-raised p-3 text-sm max-[344px]:text-xs sm:gap-x-2 sm:p-4"
       >
         {words.map((word, i) => (
-          <li key={i} className="flex min-w-0 items-baseline gap-2">
-            <span className="w-5 shrink-0 text-end text-xs text-muted">{i + 1}</span>
+          <li key={i} className="flex min-w-0 items-baseline gap-1 sm:gap-2">
+            <span className="w-4 shrink-0 text-end text-xs text-muted sm:w-5">{i + 1}</span>
             <span
-              className="min-w-0 font-mono font-semibold break-all"
+              className="min-w-0 font-mono font-semibold whitespace-nowrap"
               data-testid={`phrase-word-${String(i + 1)}`}
             >
               {word}
