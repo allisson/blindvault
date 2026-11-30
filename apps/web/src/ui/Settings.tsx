@@ -656,7 +656,7 @@ function LockSettings({
       after={
         <>
           <span className="flex-1">{unit}</span>
-          <span className="text-sm">
+          <span className="text-sm whitespace-nowrap">
             {format(m.settings.range, { min: String(min), max: String(max) })}
           </span>
         </>

@@ -273,6 +273,21 @@ test('puts a device row actions and the merge card button under their text on a 
   await under(page.getByText('Merge a backup', { exact: true }), page.getByTestId('merge-open'));
 });
 
+test('keeps each range hint of Locking in one line at 375 px in Portuguese (D318)', async ({
+  page,
+}) => {
+  await create(page, 375);
+  await inPortuguese(page);
+  await page.getByRole('button', { name: 'Configurações', exact: true }).first().click();
+  await page.getByTestId('settings-locking').click();
+  const hints = page.getByText(/^de \d+ a \d+$/);
+  await expect(hints).toHaveCount(3);
+  const heights = await hints.evaluateAll((spans) =>
+    spans.map((span) => span.getBoundingClientRect().height),
+  );
+  for (const height of heights) expect(height).toBeLessThan(24);
+});
+
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({
   page,
 }) => {
