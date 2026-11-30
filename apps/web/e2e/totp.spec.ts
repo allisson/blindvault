@@ -50,6 +50,32 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('never runs the code under its Copy code button when the row is narrow (D318)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await create(page);
+  await page.getByRole('button', { name: 'New item', exact: true }).click();
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await page.getByTestId('item-title').fill('ACME');
+  await page.getByTestId('add-field').click();
+  await page.getByTestId('add-field-totp').click();
+  await page.getByTestId('custom-label').fill('2FA');
+  await page.getByTestId('input-2FA').fill(URI);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const shown = page.getByTestId('totp-2FA');
+  await expect(shown).toHaveText(/^[0-9]{3} [0-9]{3}$/);
+  const copy = page.getByRole('button', { name: 'Copy code: 2FA', exact: true });
+  const [code, button] = await Promise.all([shown.boundingBox(), copy.boundingBox()]);
+  if (!code || !button) throw new Error('the code and its button are shown');
+  const apart =
+    button.x >= code.x + code.width ||
+    button.x + button.width <= code.x ||
+    button.y >= code.y + code.height ||
+    button.y + button.height <= code.y;
+  expect(apart, 'the code and its button share no area').toBe(true);
+});
+
 test('adds a TOTP field from an otpauth:// link, masks its TOTP secret and shows the code (D127)', async ({
   page,
 }) => {
