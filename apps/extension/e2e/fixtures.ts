@@ -10,11 +10,12 @@ export const PACKAGE = fileURLToPath(new URL('../dist/chrome', import.meta.url))
 /**
  * A copy of the package, for tests only, whose manifest grants `hosts` (D287): Playwright cannot
  * click the toolbar or press a command, the gestures that grant `activeTab`, so the copy holds the
- * host permission the gesture would. The released package has none.
+ * host permission the gesture would. The released package has none. `from` is Chrome's package
+ * unless the screen audit copies Firefox's.
  */
-export function withHosts(hosts: readonly string[]): string {
+export function withHosts(hosts: readonly string[], from = PACKAGE): string {
   const dir = mkdtempSync(join(tmpdir(), 'blindvault-extension-'));
-  cpSync(PACKAGE, dir, { recursive: true });
+  cpSync(from, dir, { recursive: true });
   const file = join(dir, 'manifest.json');
   const manifest = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
   writeFileSync(file, JSON.stringify({ ...manifest, host_permissions: hosts }));

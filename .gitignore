@@ -152,7 +152,8 @@ vite.config.ts.timestamp-*
 .tsbuild/
 playwright-report/
 test-results/
-# The screen audit (apps/web/e2e/audit/): outside test-results/, which every Playwright run clears.
+# The screen audits (apps/web/e2e/audit/, apps/extension/e2e/audit/): outside test-results/, which
+# every Playwright run clears.
 audit-results/
 dist-extension/
 dist-android/
