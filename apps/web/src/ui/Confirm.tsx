@@ -6,7 +6,15 @@ import { type PopupRuntime, openHost } from '../extension/popup-client';
 import { type ConfirmChoice, type ConfirmState } from '../extension/rpc';
 import { useMessages } from '../i18n/context';
 import { format } from '../i18n/messages';
-import { Button, Notice, TARGET } from './components';
+import { Brand, Button, Notice, TARGET } from './components';
+import { Icon } from './icons';
+
+/** The facts of a request, a label beside each value, in a card (D316). */
+export const FACTS =
+  'grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-card border border-line bg-raised px-4 py-3 text-sm';
+
+/** The window's actions, at its foot: each the window's width. */
+const FOOT = 'mt-auto flex flex-col gap-2 [&>button]:w-full';
 
 /**
  * The passkey confirmation window (extension.md §7.4, D268, D289): a page of the extension's origin,
@@ -49,10 +57,77 @@ export function Confirm({
     });
   };
 
-  const others = (
+  let body: ReactNode = null;
+  if (state === 'ended') {
+    body = (
+      <>
+        <section className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <span className="grid size-12 place-items-center rounded-card bg-subtle text-muted">
+            <Icon name="clock" className="size-6!" />
+          </span>
+          <h1 className="text-title">{m.confirm.ended}</h1>
+        </section>
+        <div className={FOOT}>
+          <Button variant="secondary" onClick={close}>
+            {m.confirm.close}
+          </Button>
+        </div>
+      </>
+    );
+  } else if (state !== 'loading' && state.kind === 'locked') {
+    // The locked state carries no request (§7.4): the window says so, and comes back with it.
+    body = (
+      <>
+        <section className="flex flex-col items-center gap-2 rounded-card bg-subtle px-4 py-6 text-center">
+          <Icon name="lock" className="size-6! text-muted" />
+          <h1 className="text-lg font-semibold">{m.confirm.lockedTitle}</h1>
+          <p className="text-sm text-muted">{m.confirm.locked}</p>
+        </section>
+        <div className={FOOT}>
+          <Button
+            variant="primary"
+            className="inline-flex items-center justify-center gap-2"
+            onClick={() => {
+              void openHost(runtime);
+            }}
+          >
+            <Icon name="external-link" />
+            {m.confirm.unlock}
+          </Button>
+          <Others busy={busy} choose={choose} />
+        </div>
+      </>
+    );
+  } else if (state !== 'loading') {
+    body = <ConfirmRequest state={state} busy={busy} choose={choose} />;
+  }
+
+  return (
+    <main data-testid="confirm" className="flex min-h-dvh flex-col gap-3 bg-surface p-4 text-fg">
+      <header>
+        <Brand preview={false} />
+      </header>
+      {body}
+      {note === undefined ? null : <Notice>{note}</Notice>}
+    </main>
+  );
+}
+
+/** Another authenticator and Cancel, under Confirm. */
+function Others({
+  busy,
+  choose,
+  lead = false,
+}: {
+  readonly busy: boolean;
+  readonly choose: (choice: ConfirmChoice) => void;
+  readonly lead?: boolean;
+}) {
+  const m = useMessages();
+  return (
     <>
       <Button
-        variant="secondary"
+        variant={lead ? 'primary' : 'secondary'}
         disabled={busy}
         onClick={() => {
           choose({ choice: 'browser' });
@@ -70,43 +145,6 @@ export function Confirm({
         {m.confirm.cancel}
       </Button>
     </>
-  );
-
-  let body: ReactNode = null;
-  if (state === 'ended') {
-    body = (
-      <>
-        <p className="text-sm">{m.confirm.ended}</p>
-        <Button variant="secondary" onClick={close}>
-          {m.confirm.close}
-        </Button>
-      </>
-    );
-  } else if (state !== 'loading' && state.kind === 'locked') {
-    body = (
-      <>
-        <p className="text-sm">{m.confirm.locked}</p>
-        <Button
-          variant="primary"
-          onClick={() => {
-            void openHost(runtime);
-          }}
-        >
-          {m.confirm.unlock}
-        </Button>
-        {others}
-      </>
-    );
-  } else if (state !== 'loading') {
-    body = <ConfirmRequest state={state} busy={busy} choose={choose} />;
-  }
-
-  return (
-    <main data-testid="confirm" className="flex min-h-dvh flex-col gap-3 bg-surface p-4 text-fg">
-      <header className="text-sm font-semibold">{m.app.name}</header>
-      {body}
-      {note === undefined ? null : <Notice>{note}</Notice>}
-    </main>
   );
 }
 
@@ -132,40 +170,24 @@ export function ConfirmRequest({
   // Confirm waits a moment after the request shows and after each focus (P-02).
   const [armed, setArmed] = useState(false);
   useEffect(() => armAfterDelay(window, setArmed), []);
-  const none = state.kind === 'get' && state.passkeys.length === 0;
-  const others = (
-    <>
-      <Button
-        variant={none ? 'primary' : 'secondary'}
-        disabled={busy}
-        onClick={() => {
-          choose({ choice: 'browser' });
-        }}
-      >
-        {m.confirm.browser}
-      </Button>
-      <Button
-        variant="quiet"
-        disabled={busy}
-        onClick={() => {
-          choose({ choice: 'cancel' });
-        }}
-      >
-        {m.confirm.cancel}
-      </Button>
-    </>
-  );
+  const frame =
+    app === undefined && state.topOrigin !== undefined ? (
+      <Notice tone="warning" icon="app-window">
+        {format(m.confirm.frame, { origin: state.topOrigin })}
+      </Notice>
+    ) : null;
   if (state.kind === 'get') {
     const chosen = picked ?? state.passkeys[0]?.credentialId;
     return (
       <>
         <h1 className="text-title">{m.confirm.getTitle}</h1>
         <Origins state={state} app={app} />
+        {frame}
         {state.passkeys.length === 0 ? (
-          <p className="text-sm">{format(m.confirm.none, { rpId: state.rpId })}</p>
+          <Notice icon="info">{format(m.confirm.none, { rpId: state.rpId })}</Notice>
         ) : (
           <fieldset className="flex flex-col gap-2">
-            <legend className="text-xs font-semibold text-muted">{m.confirm.choose}</legend>
+            <legend className="mb-1 text-sm font-medium text-muted">{m.confirm.choose}</legend>
             {state.passkeys.map((p) => (
               <Choice
                 key={p.credentialId}
@@ -180,20 +202,22 @@ export function ConfirmRequest({
             ))}
           </fieldset>
         )}
-        {/* With no passkey, Confirm could do nothing: another authenticator leads (D313). */}
-        {chosen === undefined ? null : (
-          <Button
-            variant="primary"
-            disabled={busy || !armed}
-            onClick={() => {
-              choose({ choice: 'use', credentialId: chosen });
-            }}
-            data-testid="confirm-use"
-          >
-            {m.confirm.confirm}
-          </Button>
-        )}
-        {others}
+        <div className={FOOT}>
+          {/* With no passkey, Confirm could do nothing: another authenticator leads (D313). */}
+          {chosen === undefined ? null : (
+            <Button
+              variant="primary"
+              disabled={busy || !armed}
+              onClick={() => {
+                choose({ choice: 'use', credentialId: chosen });
+              }}
+              data-testid="confirm-use"
+            >
+              {m.confirm.confirm}
+            </Button>
+          )}
+          <Others busy={busy} choose={choose} lead={chosen === undefined} />
+        </div>
       </>
     );
   }
@@ -209,8 +233,9 @@ export function ConfirmRequest({
             : `${state.displayName} (${state.userName})`}
         </Row>
       </Origins>
+      {frame}
       <fieldset className="flex flex-col gap-2">
-        <legend className="text-xs font-semibold text-muted">{m.confirm.saveIn}</legend>
+        <legend className="mb-1 text-sm font-medium text-muted">{m.confirm.saveIn}</legend>
         {state.items.map((item) => (
           <Choice
             key={item.itemId}
@@ -233,25 +258,31 @@ export function ConfirmRequest({
           detail={state.rpName === '' ? state.rpId : state.rpName}
         />
       </fieldset>
-      {state.replaces ? <Notice>{m.confirm.replaces}</Notice> : null}
-      <Button
-        variant="primary"
-        disabled={busy || !armed}
-        onClick={() => {
-          choose(target === 'new' ? { choice: 'save-new' } : { choice: 'save', itemId: target });
-        }}
-        data-testid="confirm-save"
-      >
-        {m.confirm.confirm}
-      </Button>
-      {others}
+      {state.replaces ? (
+        <Notice tone="warning" icon="triangle-alert">
+          {m.confirm.replaces}
+        </Notice>
+      ) : null}
+      <div className={FOOT}>
+        <Button
+          variant="primary"
+          disabled={busy || !armed}
+          onClick={() => {
+            choose(target === 'new' ? { choice: 'save-new' } : { choice: 'save', itemId: target });
+          }}
+          data-testid="confirm-save"
+        >
+          {m.confirm.confirm}
+        </Button>
+        <Others busy={busy} choose={choose} />
+      </div>
     </>
   );
 }
 
 /**
- * The site's origin as the browser reported it, the frame's top origin, and the `rpId`; for an
- * Android app, its package in place of the site.
+ * The site's origin as the browser reported it and the `rpId`; for an Android app, its package in
+ * place of the site. A frame's top origin is a warning under them.
  */
 function Origins({
   state,
@@ -264,15 +295,10 @@ function Origins({
 }) {
   const m = useMessages();
   return (
-    <dl className="flex flex-col gap-2">
+    <dl className={FACTS}>
       {app === undefined ? (
         <Row label={m.confirm.site}>
           <span data-testid="confirm-origin">{state.origin}</span>
-          {state.topOrigin === undefined ? null : (
-            <span className="block text-xs text-muted">
-              {format(m.confirm.frame, { origin: state.topOrigin })}
-            </span>
-          )}
         </Row>
       ) : (
         <Row label={m.confirm.app}>
@@ -285,12 +311,13 @@ function Origins({
   );
 }
 
+/** One fact of a `FACTS` card: its label, then its value. */
 export function Row({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
-    <div className="flex flex-col">
-      <dt className="text-xs font-semibold text-muted">{label}</dt>
-      <dd className="text-sm break-all">{children}</dd>
-    </div>
+    <>
+      <dt className="text-muted">{label}</dt>
+      <dd className="min-w-0 font-semibold break-all">{children}</dd>
+    </>
   );
 }
 
@@ -310,11 +337,11 @@ function Choice({
   const detailId = useId();
   return (
     <label
-      className={`${TARGET} flex items-start gap-2 rounded-card border border-line bg-raised p-3 text-sm has-checked:border-accent`}
+      className={`${TARGET} flex items-start gap-3 rounded-card border border-line bg-raised p-3 text-sm has-checked:border-accent has-checked:bg-accent-soft has-checked:ring-1 has-checked:ring-accent`}
     >
       <input
         type="radio"
-        className="mt-1"
+        className="mt-1 size-4 shrink-0 accent-accent"
         name={name}
         checked={checked}
         onChange={onChange}
@@ -322,9 +349,9 @@ function Choice({
         aria-describedby={detail === undefined ? undefined : detailId}
       />
       <span className="flex min-w-0 flex-col">
-        <span className="font-medium break-words">{title}</span>
+        <span className="font-semibold break-words">{title}</span>
         {detail === undefined ? null : (
-          <span id={detailId} className="text-xs text-muted break-all">
+          <span id={detailId} className="text-muted break-all">
             {detail}
           </span>
         )}
