@@ -137,11 +137,11 @@ function tabbed(screen: Screen): boolean {
 }
 
 /**
- * Devices opened as a main destination (D316): no Back above it where Menu or the sidebar leads
- * elsewhere; a page over it, the retired devices or the STUN servers, keeps its own (D318).
+ * Devices or the Settings index opened as a main destination (D316): no Back above it where Menu or
+ * the sidebar leads elsewhere; a page over it keeps its own (D318).
  */
-function devicesHome(screen: Screen): boolean {
-  return screen.name === 'devices' && !screen.page;
+function destinationHome(screen: Screen): boolean {
+  return (screen.name === 'devices' || screen.name === 'settings') && !screen.page;
 }
 
 /**
@@ -175,7 +175,7 @@ function Header({
     ? isDetail(screen) ||
       screen.name === 'notices' ||
       ((screen.name === 'settings' || screen.name === 'devices') && !!screen.page)
-    : isMain(screen) && !devicesHome(screen);
+    : isMain(screen) && !destinationHome(screen);
   // Under "Vault ready" a new item would open unseen (D198).
   const adds = isList(screen) && screen.name !== 'trash' && session.writable && !controller.ready;
   const lockButton = (
@@ -479,8 +479,8 @@ export function VaultShell({
             <SharedOriginWarning />
             <UpdateDialog />
             {/* A desktop has no header: a main destination's Back sits above it (D316), naming
-                the Settings screen it returns to (D317); Devices has none (D318). */}
-            {layout === 'desktop' && main && !devicesHome(screen) ? (
+                the Settings screen it returns to (D317); Devices and the Settings index have none (D318). */}
+            {layout === 'desktop' && main && !destinationHome(screen) ? (
               <div className="px-2 pt-2">
                 <Button
                   variant="quiet"

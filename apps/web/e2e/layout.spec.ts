@@ -318,6 +318,23 @@ test('starts the Notices page where the content of Settings starts, on a tablet 
   }
 });
 
+test('has no Back over Devices or the Settings index, main destinations, on a tablet and a desktop (D316, D318)', async ({
+  page,
+}) => {
+  await create(page, 800);
+  for (const width of [800, 1280]) {
+    await resize(page, width);
+    await openDevices(page);
+    await expect(backButton(page), `Back over Devices at ${String(width)} px`).toHaveCount(0);
+    await openSettings(page);
+    await expect(backButton(page), `Back over Settings at ${String(width)} px`).toHaveCount(0);
+    // A page of Settings keeps its Back to the index (D317).
+    await page.getByTestId('settings-locking').click();
+    await expect(backButton(page)).toBeVisible();
+    await toList(page);
+  }
+});
+
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({
   page,
 }) => {

@@ -124,8 +124,8 @@ export async function openSettings(page: Page): Promise<void> {
 
 /**
  * Back to a list from a detail, a page of Settings, Devices or Notices: Back where there is one,
- * then the phone's Items tab for the Settings index and Devices, which have none (D316); Devices
- * has no Back beside the sidebar either, so All items leads from it (D318).
+ * then the phone's Items tab for the Settings index and Devices, which have none (D316); they have
+ * no Back beside the sidebar either, so All items leads from them (D318).
  */
 export async function toList(page: Page): Promise<void> {
   const back = backButton(page);
@@ -139,12 +139,13 @@ export async function toList(page: Page): Promise<void> {
   if ((await items.isVisible()) && (await items.getAttribute('aria-current')) === null) {
     await items.click();
   }
-  if (await page.getByTestId('devices').isVisible()) {
+  const home = page.getByTestId('devices').or(page.getByTestId('settings-appearance'));
+  if (await home.isVisible()) {
     const all = page.getByRole('button', { name: 'All items', exact: true });
     if (!(await all.isVisible()))
       await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await all.click();
-    await expect(page.getByTestId('devices')).toBeHidden();
+    await expect(home).toBeHidden();
   }
 }
 
