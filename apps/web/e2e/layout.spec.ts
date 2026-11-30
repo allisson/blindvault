@@ -377,6 +377,15 @@ test('asks before leaving an editor with changes, by Cancel, Back or the browser
   await page.getByRole('button', { name: 'New item', exact: true }).click();
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   await title.fill('Unsaved');
+  // On a phone the note sits on a line of its own above the buttons, in one line (D318).
+  const note = page.getByTestId('unsaved');
+  const [noteBox, cancelBox] = await Promise.all([
+    note.boundingBox(),
+    page.getByRole('button', { name: 'Cancel', exact: true }).boundingBox(),
+  ]);
+  if (!noteBox || !cancelBox) throw new Error('the note and Cancel are shown');
+  expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(cancelBox.y);
+  expect(noteBox.height).toBeLessThan(24);
   const confirm = page.getByTestId('discard-confirm');
   for (const leave of [
     () => page.getByRole('button', { name: 'Cancel', exact: true }).click(),
