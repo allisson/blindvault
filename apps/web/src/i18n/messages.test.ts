@@ -46,6 +46,17 @@ describe('UI copy (D165)', () => {
     }
   });
 
+  it('uses the glossary’s pt-BR terms, and sends to Devices, not Settings (D316)', () => {
+    for (const [path, value] of leaves(MESSAGES['pt-BR'])) {
+      expect(String(value), path).not.toMatch(/dispositivo|readmi/i);
+    }
+    for (const language of LANGUAGES) {
+      for (const [path, value] of leaves(MESSAGES[language])) {
+        expect(String(value), path).not.toMatch(/(Settings|Configurações) → (Devices|Aparelhos)/);
+      }
+    }
+  });
+
   it('picks the first supported language of the browser, en otherwise', () => {
     expect(pickLanguage(['pt-BR', 'en'])).toBe('pt-BR');
     expect(pickLanguage(['pt-PT'])).toBe('pt-BR');

@@ -497,7 +497,7 @@ const en = {
     intro:
       'Two devices of this vault get to know each other and merge everything they hold, both ways: a device restored from a backup becomes registered, and two devices that never synced meet. No key leaves either device.',
     start: 'Re-admit with another device of this vault…',
-    how: 'On the other device, open Settings → Devices → “Re-admit with another device of this vault…” too. One device shows its text first; the other pastes it.',
+    how: 'On the other device, open Devices → “Re-admit with another device of this vault…” too. One device shows its text first; the other pastes it.',
     steps: {
       role: 'Choose a role',
       codes: 'Exchange the codes',
@@ -564,8 +564,8 @@ const en = {
     title: 'Sync with {name}',
     notifyTitle: 'Tell {name} it is retired',
     notifyHow:
-      'On {name}, open Settings → Devices and choose “Sync” next to this device. This device sends {name} only its Device record, marked retired, and the sync ends: {name} then shows that it was retired and stops syncing.',
-    how: 'On {name}, open Settings → Devices and choose “Sync” next to this device too. One device shows its code first; the other scans or pastes it.',
+      'On {name}, open Devices and choose “Sync” next to this device. This device sends {name} only its Device record, marked retired, and the sync ends: {name} then shows that it was retired and stops syncing.',
+    how: 'On {name}, open Devices and choose “Sync” next to this device too. One device shows its code first; the other scans or pastes it.',
     liveNote: 'Once the codes are exchanged, the sync stays live while BlindVault is open on both.',
     steps: {
       role: 'Choose a role',
@@ -726,7 +726,7 @@ const en = {
       'This vault was restored with an export password. In Settings, check that your Recovery Phrase still opens it.',
     dismiss: 'Dismiss',
     readmit:
-      'This device was restored from a backup and is not registered: until another device of the vault re-admits it, it exchanges data with them only through backups. Settings lists those devices.',
+      'This device was restored from a backup and is not registered: until another device of the vault re-admits it, it exchanges data with them only through backups. The Devices screen lists them.',
     openSettings: 'Open Settings',
     blobsStopped:
       'The backup file changed or could not be read while its attachments were copied. The records are saved; the attachments not copied wait for a sync with a device that holds them.',
@@ -1532,7 +1532,7 @@ const ptBR: Messages = {
     menu: 'Menu',
     notices: 'Avisos',
     noticesIntro:
-      'O que precisa de atenção neste dispositivo. Um aviso some quando o motivo dele acaba.',
+      'O que precisa de atenção neste aparelho. Um aviso some quando o motivo dele acaba.',
     noticesOne: '1 aviso',
     noticesMany: '{n} avisos',
     lastBackup: 'Último backup: {date}',
@@ -1540,11 +1540,11 @@ const ptBR: Messages = {
     live: 'Ao vivo com {name}',
     summary: {
       safariTab: 'Aberto numa aba comum do Safari.',
-      notKept: 'Só este dispositivo tem o cofre.',
+      notKept: 'Só este aparelho tem o cofre.',
       nearlyFull: 'Armazenamento quase cheio.',
       backup: 'Hora de fazer um backup.',
       clock: 'Só leitura: o relógio voltou.',
-      retired: 'Este dispositivo foi aposentado.',
+      retired: 'Este aparelho foi aposentado.',
       checkPhrase: 'Confira a Frase de Recuperação.',
       refounded: 'O cofre foi refundado.',
       leftoverPasskey: 'Sobrou uma passkey de desbloqueio antiga.',
@@ -1703,13 +1703,13 @@ const ptBR: Messages = {
   storage: {
     details: 'Detalhes',
     less: 'Menos',
-    title: 'Este dispositivo',
+    title: 'Este aparelho',
     kept: 'O navegador mantém o armazenamento deste cofre, mesmo quando falta espaço.',
     notKept:
       'O navegador pode apagar o armazenamento deste cofre quando faltar espaço. O armazenamento do navegador nunca é permanente: tenha um backup recente.',
     unknown: 'Este navegador não informa se mantém o armazenamento deste cofre.',
     usage:
-      'Espaço usado pelo BlindVault neste dispositivo: {used} de {quota} disponíveis ({percent}).',
+      'Espaço usado pelo BlindVault neste aparelho: {used} de {quota} disponíveis ({percent}).',
     usageUnknown: 'Este navegador não informa quanto espaço o BlindVault usa.',
     usageTitle: 'Espaço usado pelo BlindVault',
     usageValue: '{used} de {quota} disponíveis ({percent})',
@@ -1724,15 +1724,15 @@ const ptBR: Messages = {
     safariTabNoVault:
       'O Safari pode apagar o que você criar nesta aba depois de sete dias de uso do Safari sem abrir o BlindVault. Instale o app (Compartilhar → Adicionar à Tela de Início no iPhone e no iPad, Arquivo → Adicionar ao Dock no Mac) e comece por lá: o app instalado não compartilha o armazenamento desta aba.',
     notKeptOnly:
-      'O navegador pode apagar o armazenamento deste cofre, e este é o único dispositivo do cofre: se isso acontecer, só um backup e a Frase de Recuperação trazem o cofre de volta. Faça um backup e pareie outro dispositivo.',
+      'O navegador pode apagar o armazenamento deste cofre, e este é o único aparelho do cofre: se isso acontecer, só um backup e a Frase de Recuperação trazem o cofre de volta. Faça um backup e pareie outro aparelho.',
     nearlyFull:
-      'O espaço neste dispositivo está quase cheio: o BlindVault usa {percent} do que o navegador permite. Libere espaço, ou o navegador pode recusar salvar alterações.',
+      'O espaço neste aparelho está quase cheio: o BlindVault usa {percent} do que o navegador permite. Libere espaço, ou o navegador pode recusar salvar alterações.',
     androidKept:
       'O cofre fica nos dados do app: só some se o app for desinstalado ou se os dados dele forem apagados. Tenha um backup recente.',
     androidNotKeptOnly:
-      'Este é o único dispositivo do cofre: se o app for desinstalado ou os dados dele forem apagados, só um backup e a Frase de Recuperação trazem o cofre de volta. Faça um backup e pareie outro dispositivo.',
+      'Este é o único aparelho do cofre: se o app for desinstalado ou os dados dele forem apagados, só um backup e a Frase de Recuperação trazem o cofre de volta. Faça um backup e pareie outro aparelho.',
     androidNearlyFull:
-      'O espaço neste dispositivo está quase cheio: o BlindVault usa {percent} do que o app pode usar. Libere espaço, ou o app pode não conseguir salvar alterações.',
+      'O espaço neste aparelho está quase cheio: o BlindVault usa {percent} do que o app pode usar. Libere espaço, ou o app pode não conseguir salvar alterações.',
   },
   framed: {
     title: 'Abra numa aba própria',
@@ -1752,7 +1752,7 @@ const ptBR: Messages = {
     corrupt: 'A Configuração Local deste cofre não pode ser lida.',
     unsupported: 'Este navegador não tem IndexedDB ou Web Locks, de que o BlindVault precisa.',
     chooseIntro:
-      'O BlindVault não tem conta nem servidor: seu cofre existe só nos seus dispositivos e nos seus backups.',
+      'O BlindVault não tem conta nem servidor: seu cofre existe só nos seus aparelhos e nos seus backups.',
     noReset:
       'Ninguém, nem o BlindVault, consegue redefinir sua senha local ou recuperar seu cofre por você.',
     recoveryOnly: 'Sua Frase de Recuperação e um backup são o único jeito de recuperar o cofre.',
@@ -1773,13 +1773,11 @@ const ptBR: Messages = {
       'Esta aba vai guardar o cofre aberto. Ela fica fixada no navegador, e fechá-la bloqueia o cofre.',
     extensionBuild: 'v{version}, hash {hash}…',
     androidDevice:
-      'Este app é um dispositivo à parte do seu cofre, com cópia própria, separada do BlindVault no seu navegador.',
-    androidPair:
-      'Pareie-o com o app BlindVault no seu navegador ou outro dispositivo do seu cofre.',
-    androidSync:
-      'Ele só vê itens criados nos seus outros dispositivos depois de uma sincronização.',
+      'Este app é um aparelho à parte do seu cofre, com cópia própria, separada do BlindVault no seu navegador.',
+    androidPair: 'Pareie-o com o app BlindVault no seu navegador ou outro aparelho do seu cofre.',
+    androidSync: 'Ele só vê itens criados nos seus outros aparelhos depois de uma sincronização.',
     create: 'Criar um cofre novo',
-    pair: 'Parear com um dispositivo existente',
+    pair: 'Parear com um aparelho existente',
     restore: 'Restaurar de um backup',
     headline: 'Seu cofre de senhas fica nos seus aparelhos. Só neles.',
     chooseTitle: 'Como você quer começar?',
@@ -1798,34 +1796,34 @@ const ptBR: Messages = {
   },
   wizard: {
     step: 'Passo {n} de {total}: {name}',
-    other: 'No outro dispositivo',
+    other: 'No outro aparelho',
     cancel: 'Cancelar',
     advanced: 'Opções de conexão',
     whatToDo: 'O que fazer',
     codes:
-      'Um dispositivo mostra um código e o outro o escaneia ou cola; a resposta volta do mesmo jeito.',
-    sas: 'Os mesmos seis dígitos aparecem lá: responda nos dois dispositivos.',
+      'Um aparelho mostra um código e o outro o escaneia ou cola; a resposta volta do mesmo jeito.',
+    sas: 'Os mesmos seis dígitos aparecem lá: responda nos dois aparelhos.',
     chooseFile: 'Escolher um arquivo',
     change: 'Trocar',
     drop: 'ou solte aqui · {types}',
     continue: 'Continuar',
     close: 'Fechar',
-    roleQuestion: 'Qual papel este dispositivo faz?',
+    roleQuestion: 'Qual papel este aparelho faz?',
     roleRead: 'Ler o código do outro',
-    roleReadHint: 'Use a câmera deste dispositivo na tela do outro, ou cole o texto.',
+    roleReadHint: 'Use a câmera deste aparelho na tela do outro, ou cole o texto.',
     roleShow: 'Mostrar meu código',
-    roleShowHint: 'O outro dispositivo lê esta tela.',
-    roleDiffer: 'Escolha uma opção diferente em cada dispositivo. Tanto faz qual.',
+    roleShowHint: 'O outro aparelho lê esta tela.',
+    roleDiffer: 'Escolha uma opção diferente em cada aparelho. Tanto faz qual.',
     yourCode: 'Seu código',
     yourAnswer: 'Sua resposta',
   },
   pairing: {
-    title: 'Parear um dispositivo',
+    title: 'Parear um aparelho',
     intro:
-      'O outro dispositivo recebe este cofre inteiro. Nele, abra o BlindVault e escolha “Parear com um dispositivo existente”.',
-    start: 'Parear um dispositivo…',
-    prepareTitle: 'Parear um dispositivo novo',
-    auth: 'O dispositivo novo vai receber uma cópia completa deste cofre, com a Chave Mestra, para sempre. Por isso, confirme que é você.',
+      'O outro aparelho recebe este cofre inteiro. Nele, abra o BlindVault e escolha “Parear com um aparelho existente”.',
+    start: 'Parear um aparelho…',
+    prepareTitle: 'Parear um aparelho novo',
+    auth: 'O aparelho novo vai receber uma cópia completa deste cofre, com a Chave Mestra, para sempre. Por isso, confirme que é você.',
     password: 'Senha local',
     begin: 'Continuar',
     passkey: 'Usar a passkey de desbloqueio',
@@ -1834,37 +1832,37 @@ const ptBR: Messages = {
     passkeyFailed: 'A passkey de desbloqueio não abriu este cofre. Use a senha.',
     unavailable: 'Este navegador não consegue parear: ele não oferece WebRTC.',
     readOnly:
-      'O relógio do dispositivo voltou, então o cofre está somente leitura: o pareamento volta quando a escrita voltar.',
-    retired: 'Este dispositivo foi aposentado: ele não pode parear outro dispositivo.',
+      'O relógio do aparelho voltou, então o cofre está somente leitura: o pareamento volta quando a escrita voltar.',
+    retired: 'Este aparelho foi aposentado: ele não pode parear outro aparelho.',
     corrupt:
-      'Este dispositivo tem um registro que não consegue ler: parear o passaria adiante. Refunde o cofre ou restaure um backup.',
+      'Este aparelho tem um registro que não consegue ler: parear o passaria adiante. Refunde o cofre ou restaure um backup.',
     sameNetwork: 'Somente na mesma rede (sem servidor STUN)',
     sameNetworkHint:
-      'Os dois dispositivos precisam então estar na mesma rede. Sem isso, um servidor STUN ({hosts}) vê o endereço público deste dispositivo.',
+      'Os dois aparelhos precisam então estar na mesma rede. Sem isso, um servidor STUN ({hosts}) vê o endereço público deste aparelho.',
     preparing: 'Preparando a conexão…',
     offerIntro:
-      'Escaneie este código com o outro dispositivo, na tela de pareamento dele, ou copie o texto para ele. Depois escaneie ou cole a resposta dele abaixo.',
-    offerLabel: 'Texto de pareamento deste dispositivo',
-    qrLabel: 'Código deste dispositivo, para o outro dispositivo escanear',
+      'Escaneie este código com o outro aparelho, na tela de pareamento dele, ou copie o texto para ele. Depois escaneie ou cole a resposta dele abaixo.',
+    offerLabel: 'Texto de pareamento deste aparelho',
+    qrLabel: 'Código deste aparelho, para o outro aparelho escanear',
     codesTitle: 'Troquem os códigos',
     inviteBadge: '1. Código de convite',
     answerBadge: '2. Código de resposta',
-    inviteHint: 'Aponte a câmera do dispositivo novo para este código.',
-    answerHint: 'Depois, o dispositivo novo mostra uma resposta. Leia aqui.',
+    inviteHint: 'Aponte a câmera do aparelho novo para este código.',
+    answerHint: 'Depois, o aparelho novo mostra uma resposta. Leia aqui.',
     waitingAnswer: 'Aguardando o código de resposta…',
     inviteChannel:
-      'Quem vê o código de convite descobre só os endereços de rede deste dispositivo. O número do passo 3 protege o pareamento.',
+      'Quem vê o código de convite descobre só os endereços de rede deste aparelho. O número do passo 3 protege o pareamento.',
     copy: 'Copiar como texto',
     copied: 'Copiado',
     showText: 'Ver o texto',
     paste: 'Colar',
     cameraOff: 'Câmera desligada',
     channel:
-      'Quem vir este código, ou o que levar este texto, uma mensagem ou um e-mail, vê os endereços de rede deste dispositivo. Mais nada: os números comparados em seguida protegem o pareamento.',
+      'Quem vir este código, ou o que levar este texto, uma mensagem ou um e-mail, vê os endereços de rede deste aparelho. Mais nada: os números comparados em seguida protegem o pareamento.',
     scan: 'Ler com a câmera',
     scanStop: 'Parar a câmera',
-    scanning: 'Aponte a câmera para o código que o outro dispositivo mostra.',
-    noCamera: 'Este dispositivo não tem câmera: cole o texto.',
+    scanning: 'Aponte a câmera para o código que o outro aparelho mostra.',
+    noCamera: 'Este aparelho não tem câmera: cole o texto.',
     cameraDenied: 'A câmera foi negada: permita nas configurações do navegador ou cole o texto.',
     cameraFailed: 'A câmera não iniciou: cole o texto.',
     readerFailed: 'O leitor de código não carregou: cole o texto.',
@@ -1872,23 +1870,23 @@ const ptBR: Messages = {
       'Sair do BlindVault para copiar ou colar conta como ocultá-lo: se ele ficar oculto por {seconds} segundos, o pareamento termina.',
     leavingImmediate:
       'Este cofre bloqueia assim que o BlindVault fica oculto, o que termina o pareamento: copie e cole sem sair do app, ou mude o bloqueio do app oculto em Configurações → Bloqueio.',
-    answerPaste: 'Resposta do outro dispositivo',
+    answerPaste: 'Resposta do outro aparelho',
     connect: 'Conectar',
     connecting: 'Conectando…',
     sasTitle: 'Os números são iguais?',
-    sasQuestion: 'Os dois dispositivos mostram um número agora: compare dígito por dígito.',
+    sasQuestion: 'Os dois aparelhos mostram um número agora: compare dígito por dígito.',
     sasNote:
-      'Nada é enviado até você confirmar nos dois dispositivos. Se forem diferentes, alguém pode ter mudado os códigos no caminho: cancele e pareie de novo, levando os códigos por outro meio.',
+      'Nada é enviado até você confirmar nos dois aparelhos. Se forem diferentes, alguém pode ter mudado os códigos no caminho: cancele e pareie de novo, levando os códigos por outro meio.',
     match: 'Sim, é o mesmo',
     differ: 'Não, é diferente',
-    waiting: 'Aguardando o outro dispositivo…',
+    waiting: 'Aguardando o outro aparelho…',
     sending: 'Enviando o cofre…',
     done: '{name} tem o cofre agora',
     doneIntro:
-      'Este cofre está em {n} dispositivos. Para trocar alterações depois, abra Dispositivos e use Sincronizar ao lado dele.',
+      'Este cofre está em {n} aparelhos. Para trocar alterações depois, abra Aparelhos e use Sincronizar ao lado dele.',
     finish: 'Concluir',
     readmit:
-      'Os outros dispositivos deste cofre ainda não conhecem este dispositivo nem {name}: readmita este dispositivo com um deles, para que possam sincronizar com os dois.',
+      'Os outros aparelhos deste cofre ainda não conhecem este aparelho nem {name}: reconecte este aparelho com um deles, para que possam sincronizar com os dois.',
     close: 'Fechar',
     again: 'Começar de novo',
     steps: {
@@ -1897,12 +1895,12 @@ const ptBR: Messages = {
       sas: 'Conferir número',
       done: 'Pronto',
     },
-    otherFirst: 'Enquanto isso, no dispositivo novo',
-    otherNext: 'No dispositivo novo',
+    otherFirst: 'Enquanto isso, no aparelho novo',
+    otherNext: 'No aparelho novo',
     other: {
       auth: [
         'Abra o BlindVault.',
-        'Escolha “Parear com um dispositivo existente”.',
+        'Escolha “Parear com um aparelho existente”.',
         'Crie a senha local dele.',
       ],
       codes: [
@@ -1910,52 +1908,52 @@ const ptBR: Messages = {
         'Ele mostra o código de resposta.',
         'Você lê a resposta aqui.',
       ],
-      sas: ['O mesmo número aparece lá.', 'Responda nos dois dispositivos.'],
+      sas: ['O mesmo número aparece lá.', 'Responda nos dois aparelhos.'],
     },
     errors: {
       title: 'O pareamento parou',
       sasTitle: 'O pareamento parou e nada foi enviado',
       sasWhy:
-        'Os números eram diferentes nos dois dispositivos. Alguém pode ter mudado os códigos no caminho.',
+        'Os números eram diferentes nos dois aparelhos. Alguém pode ter mudado os códigos no caminho.',
       sasDo:
-        'Comece de novo e leve os códigos por outro meio. O mais seguro é ler o QR direto na tela do outro dispositivo.',
+        'Comece de novo e leve os códigos por outro meio. O mais seguro é ler o QR direto na tela do outro aparelho.',
       timeTitle: 'O pareamento expirou',
       timeDo:
         'Para copiar e colar os códigos, volte ao app logo. Se o cofre bloqueia assim que o app sai da tela, ajuste em Configurações, Bloqueio.',
       openLocking: 'Abrir Bloqueio',
-      vaultTitle: 'Esse dispositivo já tem um cofre',
+      vaultTitle: 'Esse aparelho já tem um cofre',
       vaultWhy:
-        'O código veio de um dispositivo que já guarda um cofre. Pareamento é só para dispositivos sem cofre.',
+        'O código veio de um aparelho que já guarda um cofre. Pareamento é só para aparelhos sem cofre.',
       vaultDo:
-        'Se for o mesmo cofre, cancele e escolha Readmitir nos dois dispositivos. Se for outro cofre e você quiser trocá-lo por este, bloqueie lá e escolha substituir pareando.',
-      goReadmit: 'Ir para Readmitir',
+        'Se for o mesmo cofre, cancele e escolha Reconectar nos dois aparelhos. Se for outro cofre e você quiser trocá-lo por este, bloqueie lá e escolha substituir pareando.',
+      goReadmit: 'Ir para Reconectar',
     },
     pasteInvalid: 'Isto não é um texto de pareamento do BlindVault. Copie-o de novo, inteiro.',
-    pasteVersion: 'Este texto vem de outra versão do BlindVault: atualize os dois dispositivos.',
+    pasteVersion: 'Este texto vem de outra versão do BlindVault: atualize os dois aparelhos.',
     pasteWrongSession: 'Esta resposta é de outro pareamento: cole a resposta ao texto acima.',
     pasteOutdated:
-      'O outro dispositivo roda um BlindVault que não comporta este cofre: atualize o app nele e pareie de novo.',
+      'O outro aparelho roda um BlindVault que não comporta este cofre: atualize o app nele e pareie de novo.',
     pastePeerHoldsVault:
-      'Esse dispositivo já tem um cofre: para readmiti-lo, cancele aqui e escolha “Readmitir com outro dispositivo deste cofre…” nos dois dispositivos.',
+      'Esse aparelho já tem um cofre: para reconectá-lo, cancele aqui e escolha “Reconectar com outro aparelho deste cofre…” nos dois aparelhos.',
     pastePeerNoVault:
-      'Este texto vem de um dispositivo sem cofre: comece o pareamento no dispositivo que tem o cofre.',
+      'Este texto vem de um aparelho sem cofre: comece o pareamento no aparelho que tem o cofre.',
     failed: {
-      cancelled: 'O pareamento foi cancelado neste dispositivo.',
-      cancelledRemote: 'O pareamento foi cancelado no outro dispositivo.',
+      cancelled: 'O pareamento foi cancelado neste aparelho.',
+      cancelledRemote: 'O pareamento foi cancelado no outro aparelho.',
       sasMismatch:
         'Os números são diferentes, então o pareamento parou e nada foi enviado. Alguém pode ter alterado os textos no caminho: pareie de novo e leve-os por outro meio.',
       locked:
         'Um cofre bloqueou, ou o BlindVault ficou oculto por tempo demais, então o pareamento parou.',
       expired: 'O pareamento demorou demais e expirou.',
       retiredPeer:
-        'O dispositivo que tem o cofre foi aposentado, então nenhum dispositivo pode entrar por ele: pareie com outro dispositivo do cofre.',
-      differentVaults: 'Os dois dispositivos têm cofres diferentes.',
+        'O aparelho que tem o cofre foi aposentado, então nenhum aparelho pode entrar por ele: pareie com outro aparelho do cofre.',
+      differentVaults: 'Os dois aparelhos têm cofres diferentes.',
       unsupportedFormat:
-        'O cofre tem registros que este BlindVault não consegue ler: atualize o app no outro dispositivo e pareie de novo.',
+        'O cofre tem registros que este BlindVault não consegue ler: atualize o app no outro aparelho e pareie de novo.',
       verificationFailed:
-        'Um registro falhou na verificação, então o pareamento parou e o outro dispositivo não guardou nada.',
-      version: 'Os dispositivos rodam versões do BlindVault que não pareiam: atualize os dois.',
-      protocolError: 'O outro dispositivo enviou algo inesperado, então o pareamento parou.',
+        'Um registro falhou na verificação, então o pareamento parou e o outro aparelho não guardou nada.',
+      version: 'Os aparelhos rodam versões do BlindVault que não pareiam: atualize os dois.',
+      protocolError: 'O outro aparelho enviou algo inesperado, então o pareamento parou.',
       closed: 'A conexão fechou, então o pareamento parou.',
     },
   },
@@ -1963,14 +1961,14 @@ const ptBR: Messages = {
     open: 'Servidores STUN',
     title: 'Servidores STUN',
     intro:
-      'A menos que somente a mesma rede seja escolhida, este dispositivo pede a esses servidores STUN o seu endereço público. Cada um vê esse endereço, e nada do cofre.',
+      'A menos que somente a mesma rede seja escolhida, este aparelho pede a esses servidores STUN o seu endereço público. Cada um vê esse endereço, e nada do cofre.',
     footnote: 'Os padrões são Google e Cloudflare. No máximo 8 servidores STUN. TURN não é usado.',
     label: 'Servidores STUN, um por linha, como stun:stun.example.org:3478',
     save: 'Salvar',
     cancel: 'Cancelar',
     reset: 'Restaurar os padrões',
     unreadable:
-      'A lista de STUN guardada neste dispositivo não pode ser lida, então nenhum servidor STUN é usado e os dois dispositivos precisam estar na mesma rede: corrija a lista ou restaure os padrões.',
+      'A lista de STUN guardada neste aparelho não pode ser lida, então nenhum servidor STUN é usado e os dois aparelhos precisam estar na mesma rede: corrija a lista ou restaure os padrões.',
     notSaved: 'Este navegador não salvou a lista.',
     problems: {
       scheme:
@@ -1984,17 +1982,17 @@ const ptBR: Messages = {
     },
   },
   join: {
-    title: 'Receber um cofre de outro dispositivo',
-    intro: 'Primeiro, crie a senha local que vai abrir o cofre neste dispositivo.',
+    title: 'Receber um cofre de outro aparelho',
+    intro: 'Primeiro, crie a senha local que vai abrir o cofre neste aparelho.',
     submit: 'Continuar',
     scanIntro:
-      'Aponte a câmera deste dispositivo para o código que o outro mostra, ou cole o texto dele.',
-    offerPaste: 'Texto do convite, copiado do outro dispositivo',
+      'Aponte a câmera deste aparelho para o código que o outro mostra, ou cole o texto dele.',
+    offerPaste: 'Texto do convite, copiado do outro aparelho',
     next: 'Mostrar minha resposta',
     inviteRead: '1. Código de convite lido',
-    answerIntro: 'Mostre esta tela ao outro dispositivo, que lê o código com a câmera dele.',
-    answerLabel: 'Resposta deste dispositivo',
-    waitingConnection: 'Aguardando o outro dispositivo ler…',
+    answerIntro: 'Mostre esta tela ao outro aparelho, que lê o código com a câmera dele.',
+    answerLabel: 'Resposta deste aparelho',
+    waitingConnection: 'Aguardando o outro aparelho ler…',
     invitePasted: '1. Código de convite colado',
     answerPasteIntro: 'Cole este texto no app, no campo de resposta.',
     waitingApp: 'Aguardando o app se conectar…',
@@ -2006,78 +2004,78 @@ const ptBR: Messages = {
       done: 'Pronto',
     },
     other: {
-      prepare: 'No dispositivo que tem o cofre: Dispositivos, depois Parear um dispositivo.',
+      prepare: 'No aparelho que tem o cofre: Aparelhos, depois Parear um aparelho.',
       codes: 'Ele mostra o código de convite: leia aqui, depois ele lê a sua resposta.',
     },
   },
   readmission: {
-    title: 'Readmitir um dispositivo',
+    title: 'Reconectar um aparelho',
     intro:
-      'Dois dispositivos deste cofre passam a se conhecer e mesclam tudo o que têm, nos dois sentidos: um dispositivo restaurado de um backup fica registrado, e dois dispositivos que nunca sincronizaram se encontram. Nenhuma chave sai de nenhum dos dois.',
-    start: 'Readmitir com outro dispositivo deste cofre…',
-    how: 'No outro dispositivo, abra também Configurações → Dispositivos → “Readmitir com outro dispositivo deste cofre…”. Um dispositivo mostra o texto dele primeiro; o outro o cola.',
+      'Dois aparelhos deste cofre passam a se conhecer e mesclam tudo o que têm, nos dois sentidos: um aparelho restaurado de um backup fica registrado, e dois aparelhos que nunca sincronizaram se encontram. Nenhuma chave sai de nenhum dos dois.',
+    start: 'Reconectar com outro aparelho deste cofre…',
+    how: 'No outro aparelho, abra também Aparelhos → “Reconectar com outro aparelho deste cofre…”. Um aparelho mostra o texto dele primeiro; o outro o cola.',
     steps: {
       role: 'Escolher papel',
       codes: 'Trocar os códigos',
       sas: 'Conferir o número',
       done: 'Pronto',
     },
-    otherDone: 'Ele mostra a readmissão concluída.',
+    otherDone: 'Ele mostra a reconexão concluída.',
     readOnly:
-      'O relógio do dispositivo voltou, então o cofre está somente leitura: a readmissão volta quando a escrita voltar.',
+      'O relógio do aparelho voltou, então o cofre está somente leitura: a reconexão volta quando a escrita voltar.',
     retired:
-      'Este dispositivo foi aposentado: ele não pode ser readmitido. Substitua-o por pareamento para sincronizar.',
+      'Este aparelho foi aposentado: ele não pode ser reconectado. Substitua-o por pareamento para sincronizar.',
     corrupt:
-      'Este dispositivo tem um registro que não consegue ler: a readmissão o passaria adiante. Refunde o cofre ou restaure um backup.',
+      'Este aparelho tem um registro que não consegue ler: a reconexão o passaria adiante. Refunde o cofre ou restaure um backup.',
     offerIntro:
-      'Mostre esta tela ao outro dispositivo, que lê o código na tela de readmissão dele, ou copie o texto para ele.',
-    answerPaste: 'Resposta do outro dispositivo',
-    answerHint: 'Leia a resposta que o outro dispositivo mostra, ou cole o texto dela.',
-    theirCode: 'Código do outro dispositivo',
-    codeRead: 'Código do outro dispositivo lido',
-    waitingAnswer: 'Aguardando a resposta do outro dispositivo…',
+      'Mostre esta tela ao outro aparelho, que lê o código na tela de reconexão dele, ou copie o texto para ele.',
+    answerPaste: 'Resposta do outro aparelho',
+    answerHint: 'Leia a resposta que o outro aparelho mostra, ou cole o texto dela.',
+    theirCode: 'Código do outro aparelho',
+    codeRead: 'Código do outro aparelho lido',
+    waitingAnswer: 'Aguardando a resposta do outro aparelho…',
     scanIntro:
-      'Escaneie o código que o outro dispositivo mostra, ou cole aqui o texto de readmissão dele.',
-    offerPaste: 'Texto de readmissão do outro dispositivo',
+      'Escaneie o código que o outro aparelho mostra, ou cole aqui o texto de reconexão dele.',
+    offerPaste: 'Texto de reconexão do outro aparelho',
     answerIntro:
-      'Mostre este código ao outro dispositivo, que o escaneia abaixo do dele, ou copie esta resposta de volta para ele.',
-    merging: 'Mesclando os registros dos dois dispositivos…',
-    done: 'Readmitido com {name}',
-    doneIntro: 'Os dois dispositivos se conhecem e têm os mesmos registros.',
+      'Mostre este código ao outro aparelho, que o escaneia abaixo do dele, ou copie esta resposta de volta para ele.',
+    merging: 'Mesclando os registros dos dois aparelhos…',
+    done: 'Reconectado com {name}',
+    doneIntro: 'Os dois aparelhos se conhecem e têm os mesmos registros.',
     notCommitted:
-      'Este dispositivo mesclou, mas o outro pode não ter terminado: confira nele. Readmitir de novo é seguro.',
+      'Este aparelho mesclou, mas o outro pode não ter terminado: confira nele. Reconectar de novo é seguro.',
     rejected:
-      '{n} registros do outro dispositivo foram rejeitados e não mesclados: {records}. O resto foi mesclado.',
+      '{n} registros do outro aparelho foram rejeitados e não mesclados: {records}. O resto foi mesclado.',
     rejectedNoKey: 'um registro que não decodifica',
     rejectedReasons: {
       'verification-failed': 'não verifica',
-      'future-clock': 'com data à frente do relógio deste dispositivo',
+      'future-clock': 'com data à frente do relógio deste aparelho',
       'immutable-record': 'uma cópia alterada de um registro que nunca muda',
-      'unsupported-format': 'de uma versão mais nova do BlindVault: atualize este dispositivo',
+      'unsupported-format': 'de uma versão mais nova do BlindVault: atualize este aparelho',
     },
     pastePeerNoVault:
-      'Este texto vem de um dispositivo sem cofre: pareie-o em vez disso, com “Parear um dispositivo…”.',
+      'Este texto vem de um aparelho sem cofre: pareie-o em vez disso, com “Parear um aparelho…”.',
     failed: {
-      cancelled: 'A readmissão foi cancelada neste dispositivo.',
-      cancelledRemote: 'A readmissão foi cancelada no outro dispositivo.',
+      cancelled: 'A reconexão foi cancelada neste aparelho.',
+      cancelledRemote: 'A reconexão foi cancelada no outro aparelho.',
       sasMismatch:
-        'Os números são diferentes, então a readmissão parou e nada foi enviado. Alguém pode ter alterado os textos no caminho: comece de novo e leve-os por outro meio.',
+        'Os números são diferentes, então a reconexão parou e nada foi enviado. Alguém pode ter alterado os textos no caminho: comece de novo e leve-os por outro meio.',
       locked:
-        'Um cofre bloqueou, ou o BlindVault ficou oculto por tempo demais, então a readmissão parou.',
-      expired: 'A readmissão demorou demais e expirou.',
+        'Um cofre bloqueou, ou o BlindVault ficou oculto por tempo demais, então a reconexão parou.',
+      expired: 'A reconexão demorou demais e expirou.',
       retiredPeer:
-        'Um dos dois dispositivos foi aposentado, então a readmissão parou: readmita com outro dispositivo do cofre.',
+        'Um dos dois aparelhos foi aposentado, então a reconexão parou: reconecte com outro aparelho do cofre.',
       differentVaults:
-        'Os dois dispositivos têm cofres diferentes, e nada foi escrito. Para que um deles tenha este cofre, bloqueie-o e escolha “Substituir por pareamento com outro dispositivo…” na tela de desbloqueio dele.',
+        'Os dois aparelhos têm cofres diferentes, e nada foi escrito. Para que um deles tenha este cofre, bloqueie-o e escolha “Substituir por pareamento com outro aparelho…” na tela de desbloqueio dele.',
       unsupportedFormat:
-        'O outro dispositivo tem registros que este BlindVault não consegue ler: atualize o app neste dispositivo e readmita de novo.',
+        'O outro aparelho tem registros que este BlindVault não consegue ler: atualize o app neste aparelho e reconecte de novo.',
       unsupportedFormatRemote:
-        'Este dispositivo tem registros que o BlindVault do outro dispositivo não consegue ler: atualize o app nele e readmita de novo.',
+        'Este aparelho tem registros que o BlindVault do outro aparelho não consegue ler: atualize o app nele e reconecte de novo.',
       verificationFailed:
-        'Um registro guardado falhou na verificação, então a readmissão parou antes da mesclagem.',
-      version: 'Os dispositivos rodam versões do BlindVault que não readmitem: atualize os dois.',
-      protocolError: 'O outro dispositivo enviou algo inesperado, então a readmissão parou.',
-      closed: 'A conexão fechou, então a readmissão parou.',
+        'Um registro guardado falhou na verificação, então a reconexão parou antes da mesclagem.',
+      version: 'Os aparelhos rodam versões do BlindVault que não reconectam: atualize os dois.',
+      protocolError: 'O outro aparelho enviou algo inesperado, então a reconexão parou.',
+      closed: 'A conexão fechou, então a reconexão parou.',
     },
   },
   sync: {
@@ -2085,8 +2083,8 @@ const ptBR: Messages = {
     title: 'Sincronizar com {name}',
     notifyTitle: 'Avisar {name} que foi aposentado',
     notifyHow:
-      'Em {name}, abra Configurações → Dispositivos e escolha “Sincronizar” ao lado deste dispositivo. Este dispositivo envia a {name} só o Registro de dispositivo dele, marcado como aposentado, e a sincronização termina: {name} então mostra que foi aposentado e para de sincronizar.',
-    how: 'Em {name}, abra também Configurações → Dispositivos e escolha “Sincronizar” ao lado deste dispositivo. Um dispositivo mostra o código dele primeiro; o outro o escaneia ou cola.',
+      'Em {name}, abra Aparelhos e escolha “Sincronizar” ao lado deste aparelho. Este aparelho envia a {name} só o Registro de aparelho dele, marcado como aposentado, e a sincronização termina: {name} então mostra que foi aposentado e para de sincronizar.',
+    how: 'Em {name}, abra também Aparelhos e escolha “Sincronizar” ao lado deste aparelho. Um aparelho mostra o código dele primeiro; o outro o escaneia ou cola.',
     liveNote:
       'Depois da troca de códigos, a sincronização fica ao vivo enquanto o BlindVault estiver aberto nos dois.',
     steps: {
@@ -2095,22 +2093,22 @@ const ptBR: Messages = {
       sync: 'Sincronizar',
     },
     other: {
-      sync: '{name} troca os registros dele com este dispositivo e mostra a sincronização concluída.',
+      sync: '{name} troca os registros dele com este aparelho e mostra a sincronização concluída.',
     },
     unavailable: 'Este navegador não consegue sincronizar: ele não oferece WebRTC.',
     refused: {
       unregistered:
-        'Este dispositivo ainda não tem o próprio Registro de dispositivo: readmita-o antes com outro dispositivo deste cofre.',
+        'Este aparelho ainda não tem o próprio Registro de aparelho: reconecte-o antes com outro aparelho deste cofre.',
       retired:
-        'Este dispositivo foi aposentado: ele não pode sincronizar. Substitua-o por pareamento.',
+        'Este aparelho foi aposentado: ele não pode sincronizar. Substitua-o por pareamento.',
       'unknown-peer':
-        'Este dispositivo não conhece {name}: sincronize antes com o dispositivo que o pareou.',
+        'Este aparelho não conhece {name}: sincronize antes com o aparelho que o pareou.',
       'retired-peer': '{name} foi aposentado: ele não pode sincronizar.',
       'not-retired': '{name} não está aposentado.',
     },
     offerIntro:
       'Mostre esta tela a {name}, que lê o código na tela de sincronização dele, ou copie o texto para ele.',
-    offerLabel: 'Texto de sincronização deste dispositivo',
+    offerLabel: 'Texto de sincronização deste aparelho',
     answerPaste: 'Resposta de {name}',
     answerHint: 'Leia a resposta que {name} mostra, ou cole o texto dela.',
     theirCode: 'Código de {name}',
@@ -2122,7 +2120,7 @@ const ptBR: Messages = {
     next: 'Mostrar minha resposta',
     answerIntro:
       'Mostre este código a {name}, que o escaneia abaixo do dele, ou copie esta resposta de volta para ele.',
-    answerLabel: 'Resposta deste dispositivo',
+    answerLabel: 'Resposta deste aparelho',
     channel:
       'Este código é cifrado para {name}: quem o vê, ou o que leva o texto, só fica sabendo que um código foi enviado.',
     waiting: 'Esperando a conexão…',
@@ -2131,7 +2129,7 @@ const ptBR: Messages = {
     connected: 'Conectado a {name}, com a identidade verificada. Trocando registros…',
     synced: 'Sincronizado com {name}',
     syncedIntro:
-      'Cada dispositivo agora tem o que o outro tinha. Enquanto esta sincronização ficar aberta, uma alteração feita num dispositivo chega ao outro na hora, em qualquer parte do cofre.',
+      'Cada aparelho agora tem o que o outro tinha. Enquanto esta sincronização ficar aberta, uma alteração feita num aparelho chega ao outro na hora, em qualquer parte do cofre.',
     liveBadge: 'Ao vivo',
     liveVerified: 'Conectado, identidade verificada.',
     live: 'Sincronização ao vivo com {name}: as alterações feitas aqui chegam a ele na hora.',
@@ -2149,41 +2147,41 @@ const ptBR: Messages = {
     paste: {
       malformed:
         'Este não é um texto de sincronização do BlindVault inteiro. Copie-o de novo, inteiro.',
-      version: 'Este texto vem de outra versão do BlindVault: atualize os dois dispositivos.',
+      version: 'Este texto vem de outra versão do BlindVault: atualize os dois aparelhos.',
       'not-from-peer':
-        'Este código não é de {name} para este dispositivo: confira se cada dispositivo escolheu o outro.',
+        'Este código não é de {name} para este aparelho: confira se cada aparelho escolheu o outro.',
     },
     failed: {
       expired: 'A sincronização demorou demais e expirou.',
       closed: 'A conexão fechou, então a sincronização parou.',
       error: 'Não foi possível montar a conexão, então a sincronização parou.',
       unverified:
-        'Este dispositivo não conseguiu verificar {name}, então a sincronização parou. Gere um novo código nos dois dispositivos.',
+        'Este aparelho não conseguiu verificar {name}, então a sincronização parou. Gere um novo código nos dois aparelhos.',
       ended: '{name} encerrou a sincronização.',
       locked: '{name} bloqueou o cofre, então a sincronização parou.',
       version:
-        '{name} usa outra versão do BlindVault, então a sincronização parou: atualize os dois dispositivos.',
+        '{name} usa outra versão do BlindVault, então a sincronização parou: atualize os dois aparelhos.',
       'protocol-error':
-        '{name} enviou algo que este dispositivo não espera, então a sincronização parou. Atualize os dois dispositivos e tente de novo.',
+        '{name} enviou algo que este aparelho não espera, então a sincronização parou. Atualize os dois aparelhos e tente de novo.',
       'retired-peer':
-        '{name} está aposentado: este dispositivo o avisou e não enviou mais nada, e a sincronização terminou.',
+        '{name} está aposentado: este aparelho o avisou e não enviou mais nada, e a sincronização terminou.',
       retired:
-        'Este dispositivo foi aposentado em outro dispositivo, e {name} repassou isso, então a sincronização terminou. Este dispositivo não pode mais sincronizar.',
+        'Este aparelho foi aposentado em outro aparelho, e {name} repassou isso, então a sincronização terminou. Este aparelho não pode mais sincronizar.',
       'verification-failed':
-        'O registro de {name} neste dispositivo falhou na verificação, então nada foi enviado e a sincronização parou.',
+        'O registro de {name} neste aparelho falhou na verificação, então nada foi enviado e a sincronização parou.',
       'send-failed':
-        'Um registro deste dispositivo, {record}, falhou na verificação, então a sincronização parou antes de enviá-lo. Nada foi mesclado.',
+        'Um registro deste aparelho, {record}, falhou na verificação, então a sincronização parou antes de enviá-lo. Nada foi mesclado.',
       'peer-verification-failed':
         'Um registro em {name} falhou na verificação, então a sincronização parou: {name} diz qual. Nada foi mesclado.',
     },
   },
   crash: {
     title: 'Algo deu errado',
-    text: 'O BlindVault encontrou um erro inesperado e bloqueou o cofre. Nada do que foi salvo se perdeu: continua neste dispositivo.',
+    text: 'O BlindVault encontrou um erro inesperado e bloqueou o cofre. Nada do que foi salvo se perdeu: continua neste aparelho.',
   },
   ready: {
     title: 'Cofre pronto',
-    intro: 'Seu cofre está neste dispositivo. Antes de começar:',
+    intro: 'Seu cofre está neste aparelho. Antes de começar:',
     passkey: 'Configure uma passkey de desbloqueio para abrir o cofre sem digitar a senha local.',
     passkeyAction: 'Configurar uma passkey de desbloqueio',
     phrase: 'Frase de Recuperação anotada: guarde o papel em um lugar seguro.',
@@ -2191,18 +2189,18 @@ const ptBR: Messages = {
     checkPhrase:
       'Este cofre foi restaurado com uma senha de exportação: confira se a sua Frase de Recuperação ainda o abre.',
     checkPhraseAction: 'Conferir a Frase de Recuperação',
-    readmitAction: 'Ver os dispositivos',
-    pair: 'Pareie outro dispositivo, para que o cofre tenha uma segunda cópia com a qual você possa sincronizar.',
-    pairAction: 'Parear um dispositivo',
+    readmitAction: 'Ver os aparelhos',
+    pair: 'Pareie outro aparelho, para que o cofre tenha uma segunda cópia com a qual você possa sincronizar.',
+    pairAction: 'Parear um aparelho',
     backup:
-      'Faça um backup e guarde-o fora deste dispositivo: com a Frase de Recuperação, ele traz o cofre de volta se este dispositivo for perdido.',
+      'Faça um backup e guarde-o fora deste aparelho: com a Frase de Recuperação, ele traz o cofre de volta se este aparelho for perdido.',
     backupAction: 'Fazer um backup',
     done: 'Feito',
     open: 'Abrir o cofre',
     receivedTitle: 'Cofre recebido',
-    receivedIntro: 'Ele abre com a senha local que você criou neste dispositivo.',
+    receivedIntro: 'Ele abre com a senha local que você criou neste aparelho.',
     passkeyCardTitle: 'Desbloquear sem digitar a senha',
-    passkeyCard: 'Configure uma passkey de desbloqueio, com a biometria ou o PIN do dispositivo.',
+    passkeyCard: 'Configure uma passkey de desbloqueio, com a biometria ou o PIN do aparelho.',
     passkeySetUp: 'Configurar a passkey',
   },
   restore: {
@@ -2228,7 +2226,7 @@ const ptBR: Messages = {
     wrongPassword: 'O backup não abriu com esta senha de exportação.',
     noPasswordKeyslot: 'Este backup não tem senha de exportação: use a Frase de Recuperação.',
     kdfFailed:
-      'Este dispositivo não conseguiu derivar a chave da senha de exportação, talvez por falta de memória. Use a Frase de Recuperação.',
+      'Este aparelho não conseguiu derivar a chave da senha de exportação, talvez por falta de memória. Use a Frase de Recuperação.',
     corrupt: 'Este backup está danificado ou incompleto. Ele não pode ser restaurado.',
     corruptRecord:
       'Este backup contém um registro que não verifica: {type} {id}. Ele não pode ser restaurado.',
@@ -2237,7 +2235,7 @@ const ptBR: Messages = {
       'Este backup não confere com a própria Frase de Recuperação. Ele não pode ser restaurado.',
     opened: 'Backup feito em {date}, verificado.',
     passwordIntro:
-      'Escolha a senha local deste dispositivo. Ela não é a senha de exportação e não fica no backup.',
+      'Escolha a senha local deste aparelho. Ela não é a senha de exportação e não fica no backup.',
     local: 'Senha local',
     confirm: 'Repita a senha',
     submit: 'Restaurar',
@@ -2247,12 +2245,12 @@ const ptBR: Messages = {
       'Este cofre foi restaurado com uma senha de exportação. Em Configurações, confira se a sua Frase de Recuperação ainda o abre.',
     dismiss: 'Dispensar',
     readmit:
-      'Este dispositivo foi restaurado de um backup e não está registrado: até que outro dispositivo do cofre o readmita, ele troca dados com eles só por backups. Configurações lista esses dispositivos.',
+      'Este aparelho foi restaurado de um backup e não está registrado: até que outro aparelho do cofre o reconecte, ele troca dados com eles só por backups. A tela Aparelhos lista esses aparelhos.',
     openSettings: 'Abrir Configurações',
     blobsStopped:
-      'O arquivo de backup mudou ou não pôde ser lido enquanto os anexos eram copiados. Os registros foram salvos; os anexos não copiados esperam uma sincronização com um dispositivo que os tenha.',
+      'O arquivo de backup mudou ou não pôde ser lido enquanto os anexos eram copiados. Os registros foram salvos; os anexos não copiados esperam uma sincronização com um aparelho que os tenha.',
     blobsMissing:
-      'O backup não tem os anexos de: {titles}. Eles esperam uma sincronização com um dispositivo que os tenha.',
+      'O backup não tem os anexos de: {titles}. Eles esperam uma sincronização com um aparelho que os tenha.',
   },
   reset: {
     steps: { phrase: 'Digitar a Frase de Recuperação', password: 'Escolher a nova senha' },
@@ -2261,10 +2259,10 @@ const ptBR: Messages = {
     count: '{n} de 24 palavras',
     title: 'Redefinir a senha local',
     intro:
-      'A sua Frase de Recuperação define uma nova senha local neste dispositivo, mantendo tudo o que o cofre guarda aqui.',
-    hint: 'Use a frase que este dispositivo conhece: se ela foi regenerada em outro dispositivo e este não sincronizou desde então, é a antiga.',
+      'A sua Frase de Recuperação define uma nova senha local neste aparelho, mantendo tudo o que o cofre guarda aqui.',
+    hint: 'Use a frase que este aparelho conhece: se ela foi regenerada em outro aparelho e este não sincronizou desde então, é a antiga.',
     next: 'Avançar',
-    passwordIntro: 'Agora escolha a nova senha local deste dispositivo.',
+    passwordIntro: 'Agora escolha a nova senha local deste aparelho.',
     submit: 'Redefinir a senha',
     working: 'Redefinindo a senha…',
     wrongPhrase: 'Esta frase não abre o Envelope de Recuperação deste cofre.',
@@ -2275,18 +2273,18 @@ const ptBR: Messages = {
   },
   replace: {
     choose: 'Substituir por um backup…',
-    chooseNote: 'O cofre deste dispositivo é trocado pelo do arquivo.',
+    chooseNote: 'O cofre deste aparelho é trocado pelo do arquivo.',
     title: 'Substituir este cofre por um backup',
     warning:
-      'O cofre deste dispositivo é apagado e substituído pelo backup, seja ele deste cofre ou de outro. As alterações que só existem neste dispositivo se perdem. Se você ainda consegue desbloquear o cofre, faça um backup antes, em Configurações.',
+      'O cofre deste aparelho é apagado e substituído pelo backup, seja ele deste cofre ou de outro. As alterações que só existem neste aparelho se perdem. Se você ainda consegue desbloquear o cofre, faça um backup antes, em Configurações.',
     retire:
-      'Depois, aposente o Registro de dispositivo deste dispositivo a partir de outro dispositivo do cofre substituído: até lá, eles continuam a oferecê-lo para sincronizar. O nome dele não pode ser mostrado com o cofre bloqueado.',
-    pairChoose: 'Substituir por pareamento com outro dispositivo…',
-    pairChooseNote: 'Recebe o cofre de outro dispositivo seu.',
+      'Depois, aposente o Registro de aparelho deste aparelho a partir de outro aparelho do cofre substituído: até lá, eles continuam a oferecê-lo para sincronizar. O nome dele não pode ser mostrado com o cofre bloqueado.',
+    pairChoose: 'Substituir por pareamento com outro aparelho…',
+    pairChooseNote: 'Recebe o cofre de outro aparelho seu.',
     pairTitle: 'Substituir este cofre por pareamento',
     pairWarning:
-      'O cofre deste dispositivo é apagado e substituído pelo cofre do dispositivo com que você parear, seja ele este cofre ou outro. As alterações que só existem neste dispositivo se perdem. Se você ainda consegue desbloquear o cofre, faça um backup antes, em Configurações.',
-    understand: 'Entendo que o cofre deste dispositivo será substituído',
+      'O cofre deste aparelho é apagado e substituído pelo cofre do aparelho com que você parear, seja ele este cofre ou outro. As alterações que só existem neste aparelho se perdem. Se você ainda consegue desbloquear o cofre, faça um backup antes, em Configurações.',
+    understand: 'Entendo que o cofre deste aparelho será substituído',
     checkFirst: 'Marque a confirmação acima para continuar.',
     submit: 'Substituir',
     replacing: 'Substituindo o cofre…',
@@ -2294,26 +2292,26 @@ const ptBR: Messages = {
       'A passkey de desbloqueio do cofre substituído não desbloqueia mais nada: apague no seu gerenciador de passkeys a passkey "BlindVault" que você não usa mais.',
   },
   erase: {
-    choose: 'Apagar este cofre deste dispositivo…',
-    title: 'Apagar este cofre deste dispositivo',
+    choose: 'Apagar este cofre deste aparelho…',
+    title: 'Apagar este cofre deste aparelho',
     intro:
-      'Remove o cofre e a Configuração Local dele só deste dispositivo. Os outros dispositivos e os backups mantêm a cópia deles.',
+      'Remove o cofre e a Configuração Local dele só deste aparelho. Os outros aparelhos e os backups mantêm a cópia deles.',
     warning:
-      'As alterações que só existem neste dispositivo se perdem. Faça um backup antes, se você ainda consegue desbloquear o cofre.',
-    onlyDevice: 'Este é o único dispositivo com o cofre: sem um backup, ele se perde de vez.',
+      'As alterações que só existem neste aparelho se perdem. Faça um backup antes, se você ainda consegue desbloquear o cofre.',
+    onlyDevice: 'Este é o único aparelho com o cofre: sem um backup, ele se perde de vez.',
     named:
-      'Depois, aposente o Registro de dispositivo deste dispositivo, "{name}", a partir de outro dispositivo: até lá, eles continuam a oferecê-lo para sincronizar.',
+      'Depois, aposente o Registro de aparelho deste aparelho, "{name}", a partir de outro aparelho: até lá, eles continuam a oferecê-lo para sincronizar.',
     locked:
-      'Depois, aposente o Registro de dispositivo deste dispositivo a partir de outro dispositivo: até lá, eles continuam a oferecê-lo para sincronizar. O nome dele não pode ser mostrado com o cofre bloqueado.',
-    unregistered: 'Este dispositivo não tem Registro de dispositivo a aposentar.',
-    understand: 'Entendo que o cofre deste dispositivo será apagado',
+      'Depois, aposente o Registro de aparelho deste aparelho a partir de outro aparelho: até lá, eles continuam a oferecê-lo para sincronizar. O nome dele não pode ser mostrado com o cofre bloqueado.',
+    unregistered: 'Este aparelho não tem Registro de aparelho a aposentar.',
+    understand: 'Entendo que o cofre deste aparelho será apagado',
     submit: 'Apagar',
     cancel: 'Cancelar',
     erasing: 'Apagando o cofre…',
     backupNow: 'Fazer um backup agora',
     busy: 'O BlindVault está ocupado em outra janela. Nada foi apagado.',
-    failed: 'Não foi possível apagar o cofre. Ele continua neste dispositivo, bloqueado.',
-    done: 'O cofre foi apagado deste dispositivo.',
+    failed: 'Não foi possível apagar o cofre. Ele continua neste aparelho, bloqueado.',
+    done: 'O cofre foi apagado deste aparelho.',
     leftoverPasskey:
       'A passkey de desbloqueio do cofre apagado não desbloqueia mais nada: apague no seu gerenciador de passkeys a passkey "BlindVault" que você não usa mais.',
   },
@@ -2342,22 +2340,22 @@ const ptBR: Messages = {
     immutable:
       'Este backup contém uma cópia alterada de um registro que nunca muda: {type} {id}. Ele não pode ser mesclado: só alguém com a Chave Mestra, ou um defeito, cria uma assim.',
     futureClock:
-      'Este backup contém registros com data à frente do relógio deste dispositivo. Ele pode ser mesclado a partir de {date}.',
+      'Este backup contém registros com data à frente do relógio deste aparelho. Ele pode ser mesclado a partir de {date}.',
     locked: 'A mesclagem parou antes de salvar qualquer coisa. Abra o arquivo de novo.',
     phraseChanged:
-      'A Frase de Recuperação foi regenerada em outro dispositivo: a nova, {id}, foi criada em {date}. Os novos backups só abrem com ela: confira a sua em Configurações → Frase de Recuperação.',
+      'A Frase de Recuperação foi regenerada em outro aparelho: a nova, {id}, foi criada em {date}. Os novos backups só abrem com ela: confira a sua em Configurações → Frase de Recuperação.',
     phraseSuperseded:
-      'A Frase de Recuperação que você anotou para este dispositivo, {id}, criada em {date}, foi substituída por uma regenerada em outro dispositivo. Os backups feitos com ela só abrem com ela, então guarde-a até ter um novo backup. Os novos backups só abrem com a frase nova.',
+      'A Frase de Recuperação que você anotou para este aparelho, {id}, criada em {date}, foi substituída por uma regenerada em outro aparelho. Os backups feitos com ela só abrem com ela, então guarde-a até ter um novo backup. Os novos backups só abrem com a frase nova.',
     backupNow: 'Fazer um backup agora',
     newDevices:
-      'Dispositivos que este dispositivo nunca tinha visto: {names}. Um dispositivo que você não pareou significa que alguém com a Chave Mestra o adicionou.',
+      'Aparelhos que este aparelho nunca tinha visto: {names}. Um aparelho que você não pareou significa que alguém com a Chave Mestra o adicionou.',
     alreadyRetired: '{name} (já aposentado)',
     retiredDevices:
-      'Dispositivos agora aposentados: {names}. Se não foi você quem os aposentou, foi alguém com a Chave Mestra.',
+      'Aparelhos agora aposentados: {names}. Se não foi você quem os aposentou, foi alguém com a Chave Mestra.',
     droppedLosers:
-      'Uma edição mais antiga feita neste dispositivo não cabe mais no histórico de: {titles}. Ela foi descartada.',
+      'Uma edição mais antiga feita neste aparelho não cabe mais no histórico de: {titles}. Ela foi descartada.',
     ownRetired:
-      'Este dispositivo foi aposentado do cofre. Para sincronizar de novo, substitua-o pareando com outro dispositivo. Se não foi você quem o aposentou, foi alguém com a Chave Mestra: refunde o cofre.',
+      'Este aparelho foi aposentado do cofre. Para sincronizar de novo, substitua-o pareando com outro aparelho. Se não foi você quem o aposentou, foi alguém com a Chave Mestra: refunde o cofre.',
   },
   import: {
     steps: {
@@ -2400,7 +2398,7 @@ const ptBR: Messages = {
     invalidItem: 'O item {number} deste arquivo está malformado. Nada foi importado.',
     notThisFormat: 'Este arquivo não é uma exportação do {source}.',
     kdfFailed:
-      'Este dispositivo não conseguiu abrir a exportação .blindpass: a chave dela precisa de 1 GiB de memória. Importe em outro dispositivo deste cofre e sincronize.',
+      'Este aparelho não conseguiu abrir a exportação .blindpass: a chave dela precisa de 1 GiB de memória. Importe em outro aparelho deste cofre e sincronize.',
   },
   create: {
     steps: {
@@ -2410,7 +2408,7 @@ const ptBR: Messages = {
     },
     title: 'Criar um cofre',
     intro:
-      'O BlindVault não tem servidor: ninguém pode redefinir a sua senha local ou recuperar o seu cofre por você. Seus dados ficam nos seus dispositivos.',
+      'O BlindVault não tem servidor: ninguém pode redefinir a sua senha local ou recuperar o seu cofre por você. Seus dados ficam nos seus aparelhos.',
     password: 'Senha local',
     confirm: 'Repita a senha',
     submit: 'Criar cofre',
@@ -2422,7 +2420,7 @@ const ptBR: Messages = {
       'Não deixe o navegador salvar esta senha: dependendo do navegador, uma cópia dos dados dele poderia bastar para abrir o cofre.',
     phraseTitle: 'Sua Frase de Recuperação',
     phraseIntro:
-      'Estas 24 palavras, junto com um backup, recuperam o cofre se você esquecer a senha local ou perder este dispositivo. O BlindVault não tem servidor, então ninguém mais pode recuperá-lo por você. Anote-as em papel, na ordem, e guarde em um lugar seguro.',
+      'Estas 24 palavras, junto com um backup, recuperam o cofre se você esquecer a senha local ou perder este aparelho. O BlindVault não tem servidor, então ninguém mais pode recuperá-lo por você. Anote-as em papel, na ordem, e guarde em um lugar seguro.',
     phraseOnce: 'Elas aparecem só agora: o BlindVault não as guarda e não pode mostrá-las de novo.',
     phraseNoPhoto:
       'Não tire captura de tela nem foto: elas vão para a galeria e para o backup dela na nuvem.',
@@ -2434,7 +2432,7 @@ const ptBR: Messages = {
     confirmBack: 'Voltar e ver a frase',
     confirmWrong:
       'Essas palavras não conferem. Compare o que você anotou com a frase e confirme de novo.',
-    passwordIntro: 'Por último, defina a senha local que desbloqueia o cofre neste dispositivo.',
+    passwordIntro: 'Por último, defina a senha local que desbloqueia o cofre neste aparelho.',
   },
   unlock: {
     title: 'Desbloquear o cofre',
@@ -2459,7 +2457,7 @@ const ptBR: Messages = {
     items: 'Itens',
     detail: 'Detalhes',
     firstSteps: 'Primeiros passos',
-    firstStepsIntro: 'Seu cofre vive só nos seus dispositivos. Para começar:',
+    firstStepsIntro: 'Seu cofre vive só nos seus aparelhos. Para começar:',
     stepCreated: 'Criar o cofre e guardar a Frase de Recuperação',
     stepItem: 'Criar o primeiro item: um login, um cartão, uma nota segura…',
     stepImport: 'Importar de outro gerenciador de senhas.',
@@ -2481,17 +2479,17 @@ const ptBR: Messages = {
     allFolders: 'Todas as pastas',
     copyPassword: 'Copiar a senha',
     clockBehind:
-      'O relógio deste dispositivo voltou, então o cofre está somente leitura até {date}. A sincronização continua recebendo registros.',
+      'O relógio deste aparelho voltou, então o cofre está somente leitura até {date}. A sincronização continua recebendo registros.',
     clockFar:
-      'As alterações feitas com o relógio errado existem só neste dispositivo, porque os seus outros dispositivos as rejeitaram, e continuam legíveis para você copiá-las à mão. Para escrever antes disso, refunde o cofre.',
+      'As alterações feitas com o relógio errado existem só neste aparelho, porque os seus outros aparelhos as rejeitaram, e continuam legíveis para você copiá-las à mão. Para escrever antes disso, refunde o cofre.',
     clockPairAgain:
-      'Ou substitua o cofre deste dispositivo por pareamento com outro dispositivo: bloqueie e escolha “Substituir por pareamento com outro dispositivo…”.',
+      'Ou substitua o cofre deste aparelho por pareamento com outro aparelho: bloqueie e escolha “Substituir por pareamento com outro aparelho…”.',
     reminderNever:
-      'Nenhum backup foi feito neste dispositivo: faça um, para poder restaurar o cofre se perder este dispositivo.',
+      'Nenhum backup foi feito neste aparelho: faça um, para poder restaurar o cofre se perder este aparelho.',
     reminderStale:
-      'O último backup feito neste dispositivo é de {date}, há mais de 30 dias: faça um novo.',
+      'O último backup feito neste aparelho é de {date}, há mais de 30 dias: faça um novo.',
     reminderOldPhrase:
-      'Nenhum backup feito neste dispositivo abre com a Frase de Recuperação atual: faça um novo.',
+      'Nenhum backup feito neste aparelho abre com a Frase de Recuperação atual: faça um novo.',
     reminderBackup: 'Fazer um backup',
   },
   items: {
@@ -2512,7 +2510,7 @@ const ptBR: Messages = {
     attachmentUnreadable:
       'Não foi possível ler um arquivo escolhido. Remova o anexo dele, adicione o arquivo de novo e salve.',
     attachmentWaiting:
-      'Este arquivo ainda não está neste dispositivo. Ele chega com uma sincronização com um dispositivo que o tenha.',
+      'Este arquivo ainda não está neste aparelho. Ele chega com uma sincronização com um aparelho que o tenha.',
     attachmentCorrupt: 'Este anexo está corrompido e não pode ser baixado.',
     attachmentNotSaved: 'Não foi possível salvar este anexo.',
     download: 'Baixar',
@@ -2542,7 +2540,7 @@ const ptBR: Messages = {
     readOnlyNewer:
       'Este item foi salvo por uma versão mais nova do BlindVault. Atualize o app para editá-lo ou duplicá-lo.',
     readOnlyClock:
-      'Este item tem data à frente do relógio deste dispositivo. Ele pode ser alterado quando o relógio chegar a essa data.',
+      'Este item tem data à frente do relógio deste aparelho. Ele pode ser alterado quando o relógio chegar a essa data.',
     inTrash: 'Na lixeira. Ele só pode ser restaurado da lixeira; será removido de vez em {date}.',
     multiLine: 'Mostre o valor para digitar várias linhas.',
     checksum: 'O checksum desta frase-semente não confere. Confira as palavras.',
@@ -2560,14 +2558,14 @@ const ptBR: Messages = {
     strengthAdvice: 'Uma senha mais longa, ou uma do gerador, é mais difícil de adivinhar.',
     historyTitle: 'Histórico de {title}',
     historyNote:
-      'Valores antigos ficam neste histórico, em todos os dispositivos e nos backups seguintes, em até 20 versões. Para removê-los, duplique o item e mova o original para a lixeira: o histórico dele é apagado quando ele é removido de vez da lixeira.',
+      'Valores antigos ficam neste histórico, em todos os aparelhos e nos backups seguintes, em até 20 versões. Para removê-los, duplique o item e mova o original para a lixeira: o histórico dele é apagado quando ele é removido de vez da lixeira.',
     noHistory: 'Nenhuma versão anterior.',
     historyLoading: 'Carregando o histórico…',
     backToItem: 'Voltar ao item',
     restoreVersion: 'Restaurar esta versão',
     versionNewer: 'Salva por uma versão mais nova do BlindVault: não pode ser restaurada aqui.',
     versionClock:
-      'Com data à frente do relógio deste dispositivo: pode ser restaurada quando o relógio chegar a essa data.',
+      'Com data à frente do relógio deste aparelho: pode ser restaurada quando o relógio chegar a essa data.',
     copy: 'Copiar',
     copyCode: 'Copiar código',
     copied:
@@ -2616,7 +2614,7 @@ const ptBR: Messages = {
     restoreShort: 'Restaurar',
     blocked: 'Nada foi alterado: estes itens ou pastas estão somente leitura.',
     'newer-content': 'salvo por uma versão mais nova do BlindVault',
-    'future-clock': 'com data à frente do relógio deste dispositivo',
+    'future-clock': 'com data à frente do relógio deste aparelho',
     nameRequired: 'Digite um nome para a pasta.',
     nameTooLong: 'O nome passa de 256 caracteres.',
     nameSingleLine: 'O nome aceita uma única linha.',
@@ -2671,7 +2669,7 @@ const ptBR: Messages = {
     groups: {
       preferences: 'Preferências',
       security: 'Segurança',
-      devices: 'Dispositivos',
+      devices: 'Aparelhos',
       data: 'Dados',
       danger: 'Zona de risco',
     },
@@ -2684,14 +2682,14 @@ const ptBR: Messages = {
       sitePasskeys: 'Passkeys',
       recovery: 'Frase de Recuperação',
       regenerate: 'Regenerar a Frase de Recuperação',
-      devices: 'Dispositivos',
+      devices: 'Aparelhos',
       backup: 'Backup',
       merge: 'Mesclar um backup',
       import: 'Importar',
-      storage: 'Este dispositivo',
+      storage: 'Este aparelho',
       risk: 'Zona de risco',
       refound: 'Refundar o cofre',
-      erase: 'Apagar deste dispositivo',
+      erase: 'Apagar deste aparelho',
       about: 'Sobre o BlindVault',
     },
     hintMinutes: 'Após {n} min',
@@ -2712,7 +2710,7 @@ const ptBR: Messages = {
       rose: 'Rosa',
     },
     passwordIntro:
-      'Troca a senha que abre o cofre neste dispositivo. Os outros dispositivos mantêm a senha deles.',
+      'Troca a senha que abre o cofre neste aparelho. Os outros aparelhos mantêm a senha deles.',
     current: 'Senha atual',
     next: 'Nova senha',
     confirm: 'Repita a nova senha',
@@ -2720,7 +2718,7 @@ const ptBR: Messages = {
     changing: 'Trocando a senha…',
     changed: 'Senha trocada.',
     wrong: 'A senha atual está incorreta.',
-    lockingIntro: 'Quando o cofre se fecha sozinho neste dispositivo.',
+    lockingIntro: 'Quando o cofre se fecha sozinho neste aparelho.',
     autoLock: 'Bloquear após inatividade',
     hiddenLock: 'Bloquear após o app ficar oculto',
     hiddenImmediate:
@@ -2735,16 +2733,16 @@ const ptBR: Messages = {
     language: 'Idioma',
     passkey: 'Passkey de desbloqueio',
     passkeyIntro:
-      'Uma passkey de desbloqueio abre o cofre neste dispositivo sem digitar a senha local. A senha continua funcionando.',
+      'Uma passkey de desbloqueio abre o cofre neste aparelho sem digitar a senha local. A senha continua funcionando.',
     passkeyLostDevice:
-      'Com uma passkey de desbloqueio, quem estiver com este dispositivo precisa apenas do bloqueio de tela, da digital ou do rosto, ou do PIN da chave de segurança, não da senha local. Use um PIN forte no dispositivo.',
+      'Com uma passkey de desbloqueio, quem estiver com este aparelho precisa apenas do bloqueio de tela, da digital ou do rosto, ou do PIN da chave de segurança, não da senha local. Use um PIN forte no aparelho.',
     passkeyPassword: 'Senha local',
     passkeySetUp: 'Configurar passkey de desbloqueio',
     passkeySettingUp: 'Configurando a passkey de desbloqueio…',
-    passkeyOn: 'Uma passkey de desbloqueio está configurada neste dispositivo.',
+    passkeyOn: 'Uma passkey de desbloqueio está configurada neste aparelho.',
     passkeyDone: 'Passkey de desbloqueio configurada.',
     passkeySynced:
-      'Esta passkey de desbloqueio é sincronizada por uma conta de plataforma, como o Porta-chaves do iCloud ou o Gerenciador de Senhas do Google. Quem controlar essa conta e obtiver uma cópia do armazenamento deste dispositivo pode desbloquear o cofre sem este dispositivo: o cofre agora também depende da segurança dessa conta.',
+      'Esta passkey de desbloqueio é sincronizada por uma conta de plataforma, como o Porta-chaves do iCloud ou o Gerenciador de Senhas do Google. Quem controlar essa conta e obtiver uma cópia do armazenamento deste aparelho pode desbloquear o cofre sem este aparelho: o cofre agora também depende da segurança dessa conta.',
     passkeyRemove: 'Remover passkey de desbloqueio',
     passkeyRemoved:
       'Passkey de desbloqueio removida. O seu gerenciador de passkeys foi solicitado a apagá-la.',
@@ -2768,7 +2766,7 @@ const ptBR: Messages = {
     recovery: 'Frase de Recuperação',
     recoveryCreated: 'A Frase de Recuperação atual foi criada em {date} ({id}).',
     recoveryNoBackup:
-      'Nenhum backup feito neste dispositivo abre com a Frase de Recuperação atual ainda: faça um em Configurações → Backup.',
+      'Nenhum backup feito neste aparelho abre com a Frase de Recuperação atual ainda: faça um em Configurações → Backup.',
     regenSteps: {
       warn: 'Ler o aviso',
       phrase: 'Anotar a nova frase',
@@ -2780,9 +2778,9 @@ const ptBR: Messages = {
     regenIntro:
       'Se você perdeu a Frase de Recuperação, regenere-a com o cofre desbloqueado: uma frase nova substitui a atual, e nada no cofre muda.',
     regenExposed:
-      'Regenerar não adianta se outra pessoa viu ou copiou a atual: ela continua abrindo todos os backups feitos com ela e o Envelope de Recuperação de qualquer dispositivo que ainda não sincronizou, e assim entrega a Chave Mestra. Uma frase exposta exige refundar o cofre.',
+      'Regenerar não adianta se outra pessoa viu ou copiou a atual: ela continua abrindo todos os backups feitos com ela e o Envelope de Recuperação de qualquer aparelho que ainda não sincronizou, e assim entrega a Chave Mestra. Uma frase exposta exige refundar o cofre.',
     regenBackups:
-      'Os backups feitos até agora só abrem com a frase atual. Os seus outros dispositivos continuam com ela, e continuam fazendo backups para ela, até sincronizarem com este.',
+      'Os backups feitos até agora só abrem com a frase atual. Os seus outros aparelhos continuam com ela, e continuam fazendo backups para ela, até sincronizarem com este.',
     regenStart: 'Regenerar a Frase de Recuperação…',
     regenContinue: 'Mostrar a nova frase',
     regenPhraseTitle: 'Sua nova Frase de Recuperação',
@@ -2798,16 +2796,16 @@ const ptBR: Messages = {
     regenPasskeyFailed: 'A passkey de desbloqueio não abriu o cofre. Use a senha.',
     regenDone: 'A Frase de Recuperação foi regenerada: {id}, criada em {date}.',
     regenOtherDevices:
-      'A nova frase ainda não está nos seus outros dispositivos: eles a recebem quando sincronizarem com este, e até lá os backups deles só abrem com a frase anterior.',
+      'A nova frase ainda não está nos seus outros aparelhos: eles a recebem quando sincronizarem com este, e até lá os backups deles só abrem com a frase anterior.',
     regenOldBackups:
       'Os backups feitos antes de agora só abrem com a frase anterior. Faça um novo backup agora.',
     regenBackupNow: 'Fazer um backup agora',
     regenNewer:
       'O Envelope de Recuperação foi gravado por uma versão mais nova do BlindVault. Atualize o app para regenerar a Frase de Recuperação.',
     regenFutureClock:
-      'O Envelope de Recuperação tem data à frente do relógio deste dispositivo. A Frase de Recuperação pode ser regenerada a partir de {date}.',
+      'O Envelope de Recuperação tem data à frente do relógio deste aparelho. A Frase de Recuperação pode ser regenerada a partir de {date}.',
     regenReadOnly:
-      'O relógio deste dispositivo voltou, então o cofre está somente leitura. A Frase de Recuperação pode ser regenerada a partir de {date}.',
+      'O relógio deste aparelho voltou, então o cofre está somente leitura. A Frase de Recuperação pode ser regenerada a partir de {date}.',
     recoveryIntro:
       'Digite as 24 palavras que você anotou para confirmar que elas abrem este cofre e os backups dele. Nada do que você digita é guardado.',
     recoveryCheckTitle: 'Conferir se você ainda tem a frase certa',
@@ -2826,17 +2824,17 @@ const ptBR: Messages = {
     recoveryNone:
       'Este cofre não tem Frase de Recuperação: a versão de prévia o criou, e ele não pode ser recuperado. Crie um novo cofre para ter uma.',
     recoveryCorrupt:
-      'O Envelope de Recuperação neste dispositivo está danificado, então a Frase de Recuperação não pode ser verificada. Regenere a Frase de Recuperação para substituí-lo.',
+      'O Envelope de Recuperação neste aparelho está danificado, então a Frase de Recuperação não pode ser verificada. Regenere a Frase de Recuperação para substituí-lo.',
     backup: 'Backup',
     backupIntro:
-      'Um backup é um arquivo criptografado com uma cópia completa deste cofre. A sua Frase de Recuperação sempre o abre. Guarde cópias fora deste dispositivo, para poder restaurar se perdê-lo.',
-    backupLast: 'Último backup feito neste dispositivo: {date}.',
-    backupNever: 'Nenhum backup foi feito neste dispositivo ainda.',
+      'Um backup é um arquivo criptografado com uma cópia completa deste cofre. A sua Frase de Recuperação sempre o abre. Guarde cópias fora deste aparelho, para poder restaurar se perdê-lo.',
+    backupLast: 'Último backup feito neste aparelho: {date}.',
+    backupNever: 'Nenhum backup foi feito neste aparelho ainda.',
     backupIncomplete:
       'Registros de {names} foram rejeitados porque precisam de uma versão mais nova do app, então este backup pode estar incompleto. Atualize o app e sincronize com eles antes.',
     backupIncompleteDismiss: 'Dispensar para {name}…',
     backupIncompleteWarning:
-      'Os registros de {name} que este app rejeitou não estão neste dispositivo, e todo backup feito aqui continuará sem eles. Dispense só para um dispositivo perdido ou aposentado.',
+      'Os registros de {name} que este app rejeitou não estão neste aparelho, e todo backup feito aqui continuará sem eles. Dispense só para um aparelho perdido ou aposentado.',
     backupIncompleteConfirm: 'Dispensar o aviso para {name}',
     backupIncompleteCancel: 'Cancelar',
     backupNone:
@@ -2844,7 +2842,7 @@ const ptBR: Messages = {
     backupProtect: 'Proteger também com uma senha de exportação',
     backupNotSaved: 'O arquivo do backup não foi salvo. Faça o backup de novo para salvá-lo.',
     backupMissing:
-      'Este backup não tem os anexos de: {titles}. Os arquivos deles ainda não estão neste dispositivo: sincronize com um dispositivo que os tenha e faça um novo backup.',
+      'Este backup não tem os anexos de: {titles}. Os arquivos deles ainda não estão neste aparelho: sincronize com um aparelho que os tenha e faça um novo backup.',
     backupMasterKey:
       'Quem abrir este backup com a senha de exportação passa a ter a Chave Mestra do cofre para sempre. Se a senha de exportação e uma cópia do backup forem expostas juntas, o cofre precisará ser refundado.',
     exportPassword: 'Senha de exportação',
@@ -2862,10 +2860,10 @@ const ptBR: Messages = {
     backupExporting: 'Exportando…',
     backupPasskey: 'Exportar com a passkey de desbloqueio',
     backupDone:
-      'Backup exportado. Ele abre com a Frase de Recuperação {id}, criada em {date}. Guarde-o em outro lugar além deste dispositivo.',
+      'Backup exportado. Ele abre com a Frase de Recuperação {id}, criada em {date}. Guarde-o em outro lugar além deste aparelho.',
     backupWrong: 'Senha incorreta. Nenhum backup foi feito.',
     backupCorrupt:
-      'Um registro falhou na verificação, então nenhum backup foi feito: {type} {id}. Nada foi alterado neste dispositivo.',
+      'Um registro falhou na verificação, então nenhum backup foi feito: {type} {id}. Nada foi alterado neste aparelho.',
     backupPasskeyCancelled:
       'O pedido da passkey de desbloqueio foi fechado. Nenhum backup foi feito.',
     backupPasskeyRejected: 'Esta passkey não desbloqueia este cofre. Use a senha.',
@@ -2874,16 +2872,16 @@ const ptBR: Messages = {
     backupPasskeyUnavailable:
       'O autenticador não forneceu o que o BlindVault precisa. Use a senha.',
     backupKdfFailed:
-      'Este dispositivo não conseguiu derivar uma chave, talvez por falta de memória. Feche outras abas e apps e tente de novo.',
+      'Este aparelho não conseguiu derivar uma chave, talvez por falta de memória. Feche outras abas e apps e tente de novo.',
     backupHidden:
       'O cofre bloqueia assim que o app fica oculto: se o navegador o ocultar enquanto salva o arquivo, o cofre bloqueia e a exportação precisa ser repetida.',
-    devices: 'Dispositivos',
+    devices: 'Aparelhos',
     devicesIntro:
-      'Cada dispositivo guarda uma cópia completa do cofre. Não existe servidor no meio: para trocar alterações, você abre o BlindVault nos dois e eles conversam direto.',
+      'Cada aparelho guarda uma cópia completa do cofre. Não existe servidor no meio: para trocar alterações, você abre o BlindVault nos dois e eles conversam direto.',
     devicesSyncTitle: 'Sincronizar',
     devicesSyncIntro:
-      'Troca as alterações com um dispositivo que já tem o cofre. Use o botão ao lado dele na lista abaixo.',
-    devicesThis: 'Este dispositivo',
+      'Troca as alterações com um aparelho que já tem o cofre. Use o botão ao lado dele na lista abaixo.',
+    devicesThis: 'Este aparelho',
     devicesRegistered: 'Registrado em {date}',
     devicesLastSync: 'Última sincronização: {date}',
     devicesNeverSynced: 'Nunca sincronizado',
@@ -2894,52 +2892,52 @@ const ptBR: Messages = {
     devicesMore: 'Mais ações',
     devicesPendingBadge: 'Pareamento não confirmado',
     devicesPending:
-      'Pareamento não concluído: este dispositivo nunca recebeu a confirmação de que o outro guardou o cofre.',
+      'Pareamento não concluído: este aparelho nunca recebeu a confirmação de que o outro guardou o cofre.',
     devicesPendingRetire:
       'Antes de aposentar {name}, olhe para ele: se ele mostra o cofre, o pareamento deu certo e só a confirmação se perdeu.',
-    devicesRetiredOne: '1 dispositivo aposentado não aparece aqui',
-    devicesRetiredMany: '{n} dispositivos aposentados não aparecem aqui',
+    devicesRetiredOne: '1 aparelho aposentado não aparece aqui',
+    devicesRetiredMany: '{n} aparelhos aposentados não aparecem aqui',
     devicesReadmit:
-      'Este dispositivo não está registrado: ele foi restaurado de um backup, e os outros dispositivos não o conhecem. Até que um dos dispositivos abaixo o readmita, ele troca dados com eles só por backups.',
-    devicesOnlyTitle: 'Seu cofre só existe neste dispositivo',
+      'Este aparelho não está registrado: ele foi restaurado de um backup, e os outros aparelhos não o conhecem. Até que um dos aparelhos abaixo o reconecte, ele troca dados com eles só por backups.',
+    devicesOnlyTitle: 'Seu cofre só existe neste aparelho',
     devicesOnly:
-      'Este é o único dispositivo deste cofre. Se este navegador perder o armazenamento, só um backup e a Frase de Recuperação trazem o cofre de volta: faça um backup e pareie outro dispositivo.',
+      'Este é o único aparelho deste cofre. Se este navegador perder o armazenamento, só um backup e a Frase de Recuperação trazem o cofre de volta: faça um backup e pareie outro aparelho.',
     devicesOnlyAndroid:
-      'Este é o único dispositivo deste cofre. Se o app for desinstalado ou os dados dele forem apagados, só um backup e a Frase de Recuperação trazem o cofre de volta: faça um backup e pareie outro dispositivo.',
+      'Este é o único aparelho deste cofre. Se o app for desinstalado ou os dados dele forem apagados, só um backup e a Frase de Recuperação trazem o cofre de volta: faça um backup e pareie outro aparelho.',
     devicesRetire: 'Aposentar',
     devicesRetireTitle: 'Aposentar {name}?',
     devicesRetireLead: 'Ele deixa de sincronizar com este cofre, e isso não tem volta.',
     devicesNotRevoked: 'Aposentar não é revogar.',
     devicesNotRevokedWhy:
-      'O que esse dispositivo já tem continua legível para quem estiver com ele. Se ele pode estar nas mãos de outra pessoa, refunde o cofre.',
+      'O que esse aparelho já tem continua legível para quem estiver com ele. Se ele pode estar nas mãos de outra pessoa, refunde o cofre.',
     devicesRetireLearns:
-      'Ele só descobre que foi aposentado quando sincronizar com um dispositivo seu.',
+      'Ele só descobre que foi aposentado quando sincronizar com um aparelho seu.',
     devicesRetireCancel: 'Cancelar',
     devicesRetired: '{name} foi aposentado.',
-    devicesRetiredList: 'Dispositivos aposentados',
+    devicesRetiredList: 'Aparelhos aposentados',
     devicesRetiredBadge: 'Aposentado',
     devicesRetiredOn: 'Aposentado em {date}',
     devicesRetiredNotify:
-      'Um dispositivo aposentado só fica sabendo quando é avisado: sincronize com ele daqui, e ele recebe só o Registro de dispositivo dele, marcado como aposentado.',
+      'Um aparelho aposentado só fica sabendo quando é avisado: sincronize com ele daqui, e ele recebe só o Registro de aparelho dele, marcado como aposentado.',
     devicesNotify: 'Avisar {name}',
     devicesRename: 'Renomear',
-    devicesName: 'Nome do dispositivo',
+    devicesName: 'Nome do aparelho',
     devicesNameSave: 'Salvar',
-    devicesNameRequired: 'Digite um nome para o dispositivo.',
+    devicesNameRequired: 'Digite um nome para o aparelho.',
     devicesNameTooLong: 'O nome passa de 64 caracteres.',
     devicesNameSingleLine: 'O nome aceita uma única linha.',
     devicesRenameBlocked:
-      'Este dispositivo ainda não pode renomeá-lo: o relógio dele está atrás da última alteração desse nome. Tente mais tarde.',
-    devicesRenameRefused: 'Esse dispositivo não está mais neste cofre.',
+      'Este aparelho ainda não pode renomeá-lo: o relógio dele está atrás da última alteração desse nome. Tente mais tarde.',
+    devicesRenameRefused: 'Esse aparelho não está mais neste cofre.',
     devicesRefused:
-      'Esse dispositivo não pode ser aposentado: é este dispositivo, ou já está aposentado.',
+      'Esse aparelho não pode ser aposentado: é este aparelho, ou já está aposentado.',
     recordTypes: {
       item: 'Item',
       folder: 'Pasta',
       itemVersion: 'Versão do Item',
       vaultKey: 'Chave do Cofre',
       recoveryEnvelope: 'Envelope de Recuperação',
-      device: 'Registro de dispositivo',
+      device: 'Registro de aparelho',
     },
   },
   refound: {
@@ -2952,23 +2950,23 @@ const ptBR: Messages = {
     },
     title: 'Refundar o cofre',
     intro:
-      'Se outra pessoa pode ter a Chave Mestra (uma Frase de Recuperação ou senha de exportação exposta, uma aposentadoria que você não fez, um dispositivo que você não pareou), refunde o cofre: o que este dispositivo tem passa para um cofre novo, com chaves totalmente novas.',
+      'Se outra pessoa pode ter a Chave Mestra (uma Frase de Recuperação ou senha de exportação exposta, uma aposentadoria que você não fez, um aparelho que você não pareou), refunde o cofre: o que este aparelho tem passa para um cofre novo, com chaves totalmente novas.',
     start: 'Refundar o cofre…',
     before: 'Antes de refundar',
     warnSync:
-      'Antes, sincronize este dispositivo com todos os outros que ainda estão com você: as alterações que não estão neste dispositivo se perdem. Depois, substitua o cofre de cada um dos outros dispositivos por pareamento com este e destrua os backups do cofre antigo: eles ainda o abrem com a Frase de Recuperação antiga.',
+      'Antes, sincronize este aparelho com todos os outros que ainda estão com você: as alterações que não estão neste aparelho se perdem. Depois, substitua o cofre de cada um dos outros aparelhos por pareamento com este e destrua os backups do cofre antigo: eles ainda o abrem com a Frase de Recuperação antiga.',
     warnRetired:
-      'Este dispositivo foi aposentado, então não pode sincronizar antes: as alterações que só existem em outros dispositivos se perdem. Se um dispositivo não aposentado ainda está com você, refunde por ele.',
+      'Este aparelho foi aposentado, então não pode sincronizar antes: as alterações que só existem em outros aparelhos se perdem. Se um aparelho não aposentado ainda está com você, refunde por ele.',
     warnTrash:
       'A lixeira e o histórico de todos os itens são esvaziados. Antes, restaure da lixeira o que você ainda precisar.',
     openTrash: 'Abrir a lixeira',
-    warnCorrupt: 'Registros que este dispositivo não consegue ler e que não são levados: {n}.',
+    warnCorrupt: 'Registros que este aparelho não consegue ler e que não são levados: {n}.',
     warnCopied:
       'Refundar protege só o que acontece depois: quem já copiou o cofre antigo continua com ele.',
     warnRejected:
-      'Este dispositivo recusou registros de {names}, feitos por uma versão mais nova do app. Eles não estão neste dispositivo e serão perdidos: atualize o app e sincronize com esses dispositivos antes.',
+      'Este aparelho recusou registros de {names}, feitos por uma versão mais nova do app. Eles não estão neste aparelho e serão perdidos: atualize o app e sincronize com esses aparelhos antes.',
     understand:
-      'Entendo que as alterações que não estão neste dispositivo, a lixeira e o histórico se perdem, e que os outros dispositivos e os backups antigos ficam com o cofre antigo.',
+      'Entendo que as alterações que não estão neste aparelho, a lixeira e o histórico se perdem, e que os outros aparelhos e os backups antigos ficam com o cofre antigo.',
     understandRejected: 'Entendo que os registros de {names} se perdem.',
     continue: 'Continuar',
     authIntro:
@@ -2980,13 +2978,13 @@ const ptBR: Messages = {
     passkeyCancelled: 'O pedido da passkey de desbloqueio foi fechado.',
     passkeyFailed: 'A passkey de desbloqueio não abriu o cofre. Use a senha.',
     phraseTitle: 'A Frase de Recuperação do cofre novo',
-    passwordIntro: 'Escolha a senha local do cofre novo neste dispositivo.',
+    passwordIntro: 'Escolha a senha local do cofre novo neste aparelho.',
     password: 'Nova senha local',
     confirmPassword: 'Repita a nova senha local',
     submit: 'Refundar',
     working: 'Refundando o cofre…',
     busy: 'O BlindVault está ocupado em outra janela. Tente de novo quando ela terminar.',
-    done: 'O cofre foi refundado. Faça agora um backup do cofre novo, substitua por pareamento com este o cofre dos outros dispositivos e destrua os backups do cofre antigo. Uma passkey de desbloqueio pode ser configurada de novo em Configurações.',
+    done: 'O cofre foi refundado. Faça agora um backup do cofre novo, substitua por pareamento com este o cofre dos outros aparelhos e destrua os backups do cofre antigo. Uma passkey de desbloqueio pode ser configurada de novo em Configurações.',
   },
   templates: {
     login: 'Login',
