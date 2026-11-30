@@ -2,7 +2,7 @@
 // breakpoints, the tablet drawer, the system's back, the keyboard shortcuts and the touch targets.
 // The checks are structural, not pixel screenshots, whose baselines change with each OS and browser.
 
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 
 import {
   backButton,
@@ -250,6 +250,27 @@ test('puts a wizard step main action at the foot of a phone screen, on the page 
   await expect(page.getByTestId('wizard')).toBeVisible();
   const merge = await wizardBar(page);
   expect(merge.gap, 'the merge bar, from the foot of the screen').toBeLessThanOrEqual(24);
+});
+
+test('puts a device row actions and the merge card button under their text on a phone (D318)', async ({
+  page,
+}) => {
+  await create(page, 375);
+  const under = async (text: Locator, action: Locator) => {
+    const [t, a] = await Promise.all([text.boundingBox(), action.boundingBox()]);
+    if (!t || !a) throw new Error('the text and its action are shown');
+    // The text takes the row's width, and the action starts below it.
+    expect(a.y).toBeGreaterThanOrEqual(t.y + t.height);
+  };
+  await openDevices(page);
+  const row = page.getByTestId('device').first();
+  await under(row.getByTestId('device-label'), row.getByTestId('device-rename'));
+  // The name stays on one line.
+  const name = await row.getByTestId('device-label').boundingBox();
+  expect(name?.height).toBeLessThan(30);
+  await openSettings(page);
+  await page.getByTestId('settings-backup').click();
+  await under(page.getByText('Merge a backup', { exact: true }), page.getByTestId('merge-open'));
 });
 
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({

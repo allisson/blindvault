@@ -1573,7 +1573,8 @@ function DeviceSettings({
               data-testid="device"
             >
               <Tile icon="monitor-smartphone" tone={d.own ? 'accent' : 'neutral'} />
-              <span className="flex min-w-0 flex-1 basis-32 flex-col gap-1">
+              {/* On a phone the text takes the row's width and the actions go on a line under it (D318). */}
+              <span className="flex min-w-0 flex-1 basis-32 flex-col gap-1 max-sm:basis-[calc(100%-3.5rem)]">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold break-words" data-testid="device-label">
                     {name}
@@ -1620,11 +1621,16 @@ function DeviceSettings({
                 )}
               </span>
               {d.own ? (
-                <Button variant="quiet" onClick={rename} data-testid="device-rename">
+                <Button
+                  variant="quiet"
+                  className="max-sm:ms-10"
+                  onClick={rename}
+                  data-testid="device-rename"
+                >
                   {m.settings.devicesRename}
                 </Button>
               ) : (
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-2 max-sm:ms-14">
                   {rowState ? (
                     <Button
                       variant="secondary"
@@ -2018,15 +2024,16 @@ function BackupSettings({
     setExportPassword(p);
   }, []);
   const merge = (
-    <div className="flex items-center gap-3 rounded-card border border-line bg-raised p-4">
+    // On a phone the text takes the card's width and the button goes under it (D318).
+    <div className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-raised p-4">
       <Tile icon="git-merge" tone="neutral" />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col max-sm:basis-[calc(100%-3.25rem)]">
         <span className="font-semibold">{m.merge.title}</span>
         <span className="text-sm text-muted">{m.merge.card}</span>
       </span>
       <Button
         variant="secondary"
-        className="shrink-0"
+        className="shrink-0 max-sm:ms-13"
         data-testid="merge-open"
         onClick={() => {
           nav.open({ name: 'settings', page: 'merge' });
