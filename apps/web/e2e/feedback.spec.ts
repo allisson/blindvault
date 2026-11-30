@@ -154,6 +154,9 @@ test('a render error locks the vault and clears the clipboard before its failure
 
   await expect(page.getByTestId('crash')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+  // The card names the app with its icon, as the start cards do (D318).
+  await expect(page.getByTestId('crash').getByTestId('brand-icon')).toBeVisible();
+  await expect(page.getByTestId('crash').getByText('BlindVault', { exact: true })).toBeVisible();
   await expect(page.getByText('ACME')).toHaveCount(0);
   await expect(page.getByTestId('lock-state')).toHaveCount(0);
   await expect.poll(() => writes(page)).toEqual([SECRET, '']);
