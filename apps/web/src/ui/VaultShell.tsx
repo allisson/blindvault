@@ -417,7 +417,8 @@ export function VaultShell({
           />
         </div>
       ) : screen.name === 'notices' ? (
-        <div className={place}>
+        // From the same edge as Settings' pages, not centered (D318).
+        <div className={`${place} justify-start!`}>
           <NoticesScreen controller={controller} session={session} nav={nav} />
         </div>
       ) : null}

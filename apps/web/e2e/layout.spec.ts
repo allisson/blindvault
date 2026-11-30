@@ -9,6 +9,7 @@ import {
   confirmPhrase,
   createVault,
   openDevices,
+  openNotices,
   openSettings,
   readPhrase,
   startScreen,
@@ -290,6 +291,31 @@ test('keeps each range hint of Locking in one line at 375 px in Portuguese (D318
   await expect(page.getByTestId('hidden-lock-hint')).toContainText(
     'Pareamento e sincronização também terminam quando o cofre bloqueia',
   );
+});
+
+test('starts the Notices page where the content of Settings starts, on a tablet and a desktop (D318)', async ({
+  page,
+}) => {
+  for (const width of [800, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    if (width === 800) await createVault(page, PASSWORD);
+    else {
+      await page.getByTestId('unlock-password').fill(PASSWORD);
+      await page.getByRole('button', { name: 'Unlock', exact: true }).click();
+      await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+    }
+    await openNotices(page);
+    const notices = await page.getByRole('heading', { name: 'Notices', exact: true }).boundingBox();
+    await openSettings(page);
+    const settings = await page
+      .getByRole('heading', { name: 'Settings', exact: true })
+      .boundingBox();
+    expect(notices?.x, `the Notices page's edge at ${String(width)} px`).toBeCloseTo(
+      settings?.x ?? -1,
+      0,
+    );
+  }
 });
 
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({
