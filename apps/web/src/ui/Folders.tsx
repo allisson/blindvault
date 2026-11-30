@@ -417,11 +417,14 @@ export function TrashedFolder({
   session,
   id,
   name,
+  purge,
   onChange,
 }: {
   readonly session: VaultSession;
   readonly id: Uint8Array;
   readonly name: string;
+  /** When the purge removes it, as a line (D318). */
+  readonly purge?: string | undefined;
   readonly onChange: () => void;
 }) {
   const m = useMessages();
@@ -439,7 +442,10 @@ export function TrashedFolder({
         </span>
         <span className="flex min-w-24 flex-1 flex-col text-sm">
           <span className="truncate font-medium">{name}</span>
-          <span className="truncate text-xs text-muted">{m.folders.folder}</span>
+          <span className="truncate text-xs text-muted">
+            <span>{m.folders.folder}</span>
+            {purge === undefined ? null : <span> · {purge}</span>}
+          </span>
         </span>
         {restorable ? (
           <Button

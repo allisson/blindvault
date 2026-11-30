@@ -67,9 +67,12 @@ export function ItemRow({
   selected,
   onSelect,
   onCopy,
+  note,
 }: {
   readonly name: string;
   readonly item?: Item | undefined;
+  /** Under the title in place of the subtitle: a trashed item's purge date (D318). */
+  readonly note?: string | undefined;
   readonly selected: boolean;
   readonly onSelect: () => void;
   readonly onCopy: (password: string) => void;
@@ -77,7 +80,7 @@ export function ItemRow({
   const m = useMessages();
   const id = useId();
   const template = item !== undefined && known(item.templateId) ? item.templateId : undefined;
-  const sub = item ? subtitle(item) || (template ? m.templates[template] : '') : '';
+  const sub = note ?? (item ? subtitle(item) || (template ? m.templates[template] : '') : '');
   const password = item ? rowPassword(item) : undefined;
   return (
     <div className="flex items-center gap-1 rounded-control pe-1 hover:bg-subtle has-aria-[current]:bg-accent-soft">

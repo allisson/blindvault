@@ -942,6 +942,9 @@ const en = {
     nothingSelected: 'Select an item.',
     trash: 'Trash',
     trashEmpty: 'The trash is empty.',
+    trashIntro:
+      'Items and folders stay here until they are purged, each on its own date. Nothing in the trash is edited or moved: only restored.',
+    purgedOn: 'Purged on {date}',
     search: 'Search',
     searchHint:
       'Searches titles, tags, folders, notes and fields that are not secret. ↓ moves to the list; Esc clears.',
@@ -2466,6 +2469,9 @@ const ptBR: Messages = {
     nothingSelected: 'Selecione um item.',
     trash: 'Lixeira',
     trashEmpty: 'A lixeira está vazia.',
+    trashIntro:
+      'Itens e pastas ficam aqui até serem removidos de vez na data de cada um. Na lixeira, nada é editado nem movido: só restaurado.',
+    purgedOn: 'Removido de vez em {date}',
     search: 'Buscar',
     searchHint:
       'Busca em títulos, tags, pastas, notas e campos que não são secretos. ↓ leva à lista; Esc limpa.',

@@ -14,6 +14,7 @@ import { type Navigation } from '../app/nav';
 import { letter } from '../app/row';
 import { type SearchIndex } from '../app/search';
 import { listMove } from '../app/shortcuts';
+import { shortDate } from '../app/short-date';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
@@ -32,6 +33,8 @@ interface Row {
   readonly type?: string | undefined;
   /** Its content, unless the item is from a newer app version. */
   readonly item?: Item | undefined;
+  /** In the trash: when its purge removes it (Unix ms), as the item's own view says (D318). */
+  readonly purgeAt?: number | undefined;
 }
 
 type Template = keyof Messages['templates'];
@@ -110,11 +113,12 @@ export function ItemList({
         name: v.item?.title ?? m.items.newerTitle,
         type: v.item?.templateId,
         item: v.item,
+        purgeAt: v.purgeAt,
       }));
     trashedFolders = session
       .folders()
       .filter((f) => f.inTrash)
-      .map((f) => ({ id: f.id, name: f.name }));
+      .map((f) => ({ id: f.id, name: f.name, purgeAt: f.purgeAt }));
     items.sort((a, b) => collator.compare(a.name, b.name));
     trashedFolders.sort((a, b) => collator.compare(a.name, b.name));
   } else if (list.name === 'folder') {
@@ -150,6 +154,9 @@ export function ItemList({
   const typeName = (t: Template | undefined) =>
     t === undefined ? m.vault.allTypes : m.templates[t];
   const typeCount = (t: Template | undefined) => (t === undefined ? all : counts.get(t));
+  // A trashed record's purge date, short (D318).
+  const purged = (at: number | undefined) =>
+    at === undefined ? undefined : format(m.vault.purgedOn, { date: shortDate(language, at) });
   return (
     <section aria-label={heading} className="flex min-w-0 flex-col gap-2 p-4">
       {/* Stays at the top of its scrolling pane, so New item and search are always at hand. */}
@@ -307,6 +314,12 @@ export function ItemList({
         ) : null}
       </div>
       {status}
+      {/* What the trash does with its records (D7, D94, D143), above what it holds. */}
+      {list.name === 'trash' && !nothing ? (
+        <p className="text-sm text-muted" data-testid="trash-intro">
+          {m.vault.trashIntro}
+        </p>
+      ) : null}
       {list.name === 'folder' && !searching ? (
         <FolderActions
           // Keyed by folder: an open form never carries to another folder.
@@ -401,7 +414,13 @@ export function ItemList({
         <ul className="flex flex-col">
           {trashedFolders.map((row) => (
             <li key={hex(row.id)}>
-              <TrashedFolder session={session} id={row.id} name={row.name} onChange={onChange} />
+              <TrashedFolder
+                session={session}
+                id={row.id}
+                name={row.name}
+                purge={purged(row.purgeAt)}
+                onChange={onChange}
+              />
             </li>
           ))}
         </ul>
@@ -433,6 +452,7 @@ export function ItemList({
                   name={row.name}
                   item={row.item}
                   selected={selected === id}
+                  note={purged(row.purgeAt)}
                   onSelect={() => {
                     nav.select({ name: 'item', id: row.id });
                   }}
