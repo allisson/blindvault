@@ -67,6 +67,18 @@ for (const [layout, width] of WIDTHS) {
     await expect(page.getByRole('heading', { name: 'Work', level: 2 })).toBeVisible();
     await expect(page.getByText('This folder is empty.')).toBeVisible();
 
+    // The actions' menu stays inside the viewport, whatever the width of the list (D318).
+    await button(page, 'Folder actions').click();
+    const menu = page.locator('[popover]:popover-open');
+    await expect(menu).toBeVisible();
+    const box = await menu.boundingBox();
+    const viewport = page.viewportSize();
+    if (!box || !viewport) throw new Error('the menu and the viewport have a size');
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    await page.keyboard.press('Escape');
+
     // A subfolder, then an item created while Work is shown lands in Work.
     await folderAction(page, 'New subfolder');
     await page.getByTestId('folder-name').fill('Clients');
