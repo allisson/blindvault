@@ -421,7 +421,7 @@ const en = {
     pasteOutdated:
       'The other device runs a BlindVault that cannot hold this vault: update the app there, then pair again.',
     pastePeerHoldsVault:
-      'That device already holds a vault: to re-admit it, cancel here and choose “Re-admit with another device of this vault…” on both devices.',
+      'That device already holds a vault: to re-admit it, cancel here and choose “Re-admit a device…” on both devices.',
     pastePeerNoVault:
       'This text comes from a device with no vault: start the pairing on the device that holds the vault.',
     failed: {
@@ -496,8 +496,8 @@ const en = {
     title: 'Re-admit a device',
     intro:
       'Two devices of this vault get to know each other and merge everything they hold, both ways: a device restored from a backup becomes registered, and two devices that never synced meet. No key leaves either device.',
-    start: 'Re-admit with another device of this vault…',
-    how: 'On the other device, open Devices → “Re-admit with another device of this vault…” too. One device shows its text first; the other pastes it.',
+    start: 'Re-admit a device…',
+    how: 'On the other device, open Devices → “Re-admit a device…” too. One device shows its text first; the other pastes it.',
     steps: {
       role: 'Choose a role',
       codes: 'Exchange the codes',
@@ -1934,7 +1934,7 @@ const ptBR: Messages = {
     pasteOutdated:
       'O outro aparelho roda um BlindVault que não comporta este cofre: atualize o app nele e pareie de novo.',
     pastePeerHoldsVault:
-      'Esse aparelho já tem um cofre: para reconectá-lo, cancele aqui e escolha “Reconectar com outro aparelho deste cofre…” nos dois aparelhos.',
+      'Esse aparelho já tem um cofre: para reconectá-lo, cancele aqui e escolha “Reconectar um aparelho…” nos dois aparelhos.',
     pastePeerNoVault:
       'Este texto vem de um aparelho sem cofre: comece o pareamento no aparelho que tem o cofre.',
     failed: {
@@ -2012,8 +2012,8 @@ const ptBR: Messages = {
     title: 'Reconectar um aparelho',
     intro:
       'Dois aparelhos deste cofre passam a se conhecer e mesclam tudo o que têm, nos dois sentidos: um aparelho restaurado de um backup fica registrado, e dois aparelhos que nunca sincronizaram se encontram. Nenhuma chave sai de nenhum dos dois.',
-    start: 'Reconectar com outro aparelho deste cofre…',
-    how: 'No outro aparelho, abra também Aparelhos → “Reconectar com outro aparelho deste cofre…”. Um aparelho mostra o texto dele primeiro; o outro o cola.',
+    start: 'Reconectar um aparelho…',
+    how: 'No outro aparelho, abra também Aparelhos → “Reconectar um aparelho…”. Um aparelho mostra o texto dele primeiro; o outro o cola.',
     steps: {
       role: 'Escolher papel',
       codes: 'Trocar os códigos',

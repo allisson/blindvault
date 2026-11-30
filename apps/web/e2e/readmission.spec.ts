@@ -64,7 +64,7 @@ async function addItem(page: Page, title: string): Promise<void> {
 /** Settings › Devices › Re-admission, same network only; `first` shows its text first. */
 async function startReadmission(page: Page, first: boolean): Promise<void> {
   await openSettingsPage(page, 'devices');
-  await button(page, 'Re-admit with another device of this vault…').click();
+  await button(page, 'Re-admit a device…').click();
   await checkSameNetwork(page.getByTestId('readmit-device'));
   await page.getByTestId(first ? 'readmission-first' : 'readmission-paste').click();
   await page.getByTestId('readmission-continue').click();
