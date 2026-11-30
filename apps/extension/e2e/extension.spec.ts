@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { createVault } from '../../web/e2e/create.ts';
 import { PACKAGE, expect, test } from './fixtures';
 
 const STORAGE_KEY = 'blindvault.extension.confirmed';
@@ -83,4 +84,18 @@ test('its pages keep the app’s font, over the one Chrome gives an extension’
     expect(font.size, path).toBe('16px');
     expect(font.family, path).toMatch(/^"Instrument Sans"/);
   }
+});
+
+test('the open vault says that its tab holds it and that closing the tab locks it (D319)', async ({
+  context,
+  extensionId,
+}) => {
+  test.setTimeout(120_000);
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/index.html`);
+  await createVault(page, 'quartz-lantern-velvet-harbor-9214');
+  const note = page.getByTestId('host-tab-note');
+  await expect(note).toHaveText('This tab holds the open vault. Closing it locks the vault.');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(note).toBeVisible();
 });

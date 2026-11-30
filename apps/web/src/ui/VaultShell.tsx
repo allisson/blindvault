@@ -14,12 +14,14 @@ import { type VaultController } from '../app/controller';
 import { type Navigation, type Screen, isDetail, isList, isMain } from '../app/nav';
 import { SearchIndex } from '../app/search';
 import { newItemShortcut } from '../app/shortcuts';
+import { platform } from '../platform';
 import { useMessages } from '../i18n/context';
 import { format } from '../i18n/messages';
 import {
   Brand,
   Button,
   LockState,
+  Notice,
   SharedOriginWarning,
   UpdateDialog,
   UpdateEntry,
@@ -478,6 +480,14 @@ export function VaultShell({
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-testid="scroller">
             <SharedOriginWarning />
             <UpdateDialog />
+            {/* The extension's tab is the session host: closing it locks the vault (D319). */}
+            {platform.kind === 'extension' ? (
+              <div className="px-4 pt-3" data-testid="host-tab-note">
+                <div className="w-fit">
+                  <Notice icon="puzzle">{m.vault.hostTab}</Notice>
+                </div>
+              </div>
+            ) : null}
             {/* A desktop has no header: a main destination's Back sits above it (D316), naming
                 the Settings screen it returns to (D317); Devices and the Settings index have none (D318). */}
             {layout === 'desktop' && main && !destinationHome(screen) ? (
