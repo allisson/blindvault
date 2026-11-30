@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { backButton, createVault, openSettingsPage } from './create';
+import { createVault, openSettingsPage, toList } from './create';
 import { storedPlaintext } from './stored';
 
 // Import (overview §15, D123, D125, D146): preview, one commit into a landing folder, the delete
@@ -79,8 +79,7 @@ test('imports a Bitwarden export into a landing folder in one commit, after a pr
   );
   await expect(page.getByTestId('import-result')).toContainText('Delete bitwarden_export.json now');
 
-  await backButton(page).click();
-  await backButton(page).click();
+  await toList(page);
   await page.getByRole('button', { name: FOLDER }).click();
   await expect(button(page, 'Wifi')).toBeVisible();
   await page.getByRole('list', { name: 'Folders' }).getByRole('button', { name: 'Work' }).click();

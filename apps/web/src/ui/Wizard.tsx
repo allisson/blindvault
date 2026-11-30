@@ -34,6 +34,8 @@ export interface WizardStep {
 interface Actions {
   readonly cancel: ReactNode;
   readonly bar: string;
+  /** What to do on the other device, on a phone just above the main action (D316). */
+  readonly aside: ReactNode;
   readonly claim: () => () => void;
 }
 
@@ -104,19 +106,53 @@ export function Wizard({
   // Cancel moves to the header on a phone and on the start screens, and beside the step's main
   // action elsewhere (D254).
   const header = place.header;
+  const aside = other ? (
+    // Beside the step on a computer, under it elsewhere (D316).
+    <aside
+      className={`flex flex-col gap-2 rounded-card border border-line bg-raised p-4 text-sm ${beside ? 'xl:w-64 xl:shrink-0' : ''}`}
+      data-testid="wizard-other"
+    >
+      <span className="flex items-center gap-2 font-semibold">
+        <Icon name="smartphone" className="text-muted" />
+        {otherTitle ?? m.wizard.other}
+      </span>
+      {typeof other === 'string' ? (
+        <span>{other}</span>
+      ) : (
+        <ol className="flex flex-col gap-2">
+          {other.map((line, i) => (
+            <li key={line} className="flex items-start gap-2">
+              <span
+                aria-hidden="true"
+                className="flex size-5 shrink-0 items-center justify-center rounded-full border border-line text-xs font-semibold"
+              >
+                {i + 1}
+              </span>
+              <span>{line}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </aside>
+  ) : null;
+
+  // On a phone the other device's box goes above the main action, which sits at the foot (D316).
+  const asideAbove = mobile && claimed > 0;
   const actions: Actions = {
     cancel: header ? null : cancel,
-    // On a phone, at the foot of the screen, its buttons the screen's width (D316).
+    // On a phone, at the foot of the screen on the page's ground, its buttons the screen's width
+    // (D316).
     bar: mobile
-      ? 'sticky bottom-0 z-10 mt-auto flex-col border-t border-line bg-raised py-3'
+      ? 'sticky bottom-0 z-10 mt-auto flex-col bg-surface py-3'
       : 'flex-wrap items-center',
+    aside: asideAbove ? aside : null,
     claim,
   };
   return (
     <ActionsContext.Provider value={actions}>
       <div
         ref={root}
-        className={`flex w-full flex-col gap-3 max-sm:flex-1 ${beside ? 'max-w-[35rem] xl:max-w-none xl:flex-row xl:items-start xl:gap-8' : other ? 'max-w-[35rem]' : 'max-w-[35rem] max-sm:[&>form]:flex-1'}`}
+        className={`flex w-full flex-col gap-3 max-sm:flex-1 ${beside ? 'max-w-[35rem] xl:max-w-none xl:flex-row xl:items-start xl:gap-8' : 'max-w-[35rem]'}`}
         data-testid="wizard"
         data-wizard={screen || undefined}
         data-aside={other ? true : undefined}
@@ -126,7 +162,7 @@ export function Wizard({
           className={
             other
               ? '@container flex min-w-0 flex-1 flex-col gap-3 max-sm:[&>form]:flex-1'
-              : 'contents'
+              : 'contents max-sm:[&>form]:flex-1'
           }
         >
           {title ? (
@@ -166,35 +202,7 @@ export function Wizard({
             <div className="self-start">{cancel}</div>
           ) : null}
         </div>
-        {other ? (
-          // Beside the step on a computer, under it elsewhere (D316).
-          <aside
-            className={`flex flex-col gap-2 rounded-card border border-line bg-raised p-4 text-sm ${beside ? 'xl:w-64 xl:shrink-0' : ''}`}
-            data-testid="wizard-other"
-          >
-            <span className="flex items-center gap-2 font-semibold">
-              <Icon name="smartphone" className="text-muted" />
-              {otherTitle ?? m.wizard.other}
-            </span>
-            {typeof other === 'string' ? (
-              <span>{other}</span>
-            ) : (
-              <ol className="flex flex-col gap-2">
-                {other.map((line, i) => (
-                  <li key={line} className="flex items-start gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="flex size-5 shrink-0 items-center justify-center rounded-full border border-line text-xs font-semibold"
-                    >
-                      {i + 1}
-                    </span>
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </aside>
-        ) : null}
+        {asideAbove ? null : aside}
       </div>
       {header && cancel ? createPortal(cancel, header) : null}
     </ActionsContext.Provider>
@@ -207,10 +215,13 @@ export function WizardActions({ children }: { readonly children: ReactNode }) {
   const claim = actions?.claim;
   useLayoutEffect(() => claim?.(), [claim]);
   return (
-    <div className={`flex gap-2 ${actions?.bar ?? 'flex-wrap items-center'}`}>
-      {children}
-      {actions?.cancel}
-    </div>
+    <>
+      {actions?.aside}
+      <div className={`flex gap-2 ${actions?.bar ?? 'flex-wrap items-center'}`} data-wizard-bar>
+        {children}
+        {actions?.cancel}
+      </div>
+    </>
   );
 }
 

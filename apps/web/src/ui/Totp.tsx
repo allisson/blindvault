@@ -99,7 +99,9 @@ export function TotpView({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
         <Ring seconds={remaining} period={period} />
-        <div className="flex min-w-0 flex-1 flex-col">
+        {/* flex-auto, not flex-1: the code's own width counts, so the button wraps under it when
+            the row is too narrow (D318). */}
+        <div className="flex min-w-0 flex-auto flex-col">
           {/* A name on a plain span is not read: the label is text a screen reader reaches. */}
           <span className="sr-only">{m.items.totpCode}</span>
           <span

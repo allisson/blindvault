@@ -3,7 +3,7 @@
 
 import { type BrowserContext, type Page, type Worker } from '@playwright/test';
 
-import { backButton, createVault, openSettingsPage } from '../../web/e2e/create.ts';
+import { createVault, openSettingsPage, toList } from '../../web/e2e/create.ts';
 import { expect, test } from './fixtures';
 
 const PASSWORD = 'quartz-lantern-velvet-harbor-9214';
@@ -100,8 +100,7 @@ test('searches the Login items and copies a password, which the session host cle
   await host.getByTestId('clipboardClearSeconds').fill('10');
   await host.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(host.getByText('Saved.', { exact: true })).toBeVisible();
-  await backButton(host).click();
-  await backButton(host).click();
+  await toList(host);
   await newLogin(host);
 
   const page = await popup(context, extensionId);

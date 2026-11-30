@@ -9,8 +9,9 @@ export const PAIRING_URL = `http://127.0.0.1:${String(PAIRING_PORT)}`;
 export default defineConfig({
   testDir: './e2e',
   // The first needs a server with the headers of deploy/ (playwright.self-hosting.config.ts); the
-  // second only takes the README's screenshots (playwright.screenshots.config.ts).
-  testIgnore: ['self-hosting.spec.ts', 'readme-screenshots.spec.ts'],
+  // second only takes the README's screenshots (playwright.screenshots.config.ts); the third is the
+  // screen audit's capture (playwright.audit.config.ts).
+  testIgnore: ['self-hosting.spec.ts', 'readme-screenshots.spec.ts', 'audit/**'],
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',

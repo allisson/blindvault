@@ -257,12 +257,22 @@ export function Overflow({
       const at = button.current?.getBoundingClientRect();
       if (!at || (e as ToggleEvent).newState !== 'open') return;
       // A sheet sits at the bottom; a popover under its button, from its end or, with text, its
-      // start.
-      const width = document.documentElement.clientWidth;
+      // start, and kept inside the viewport (D318).
       pop.style.top = sheet ? '' : `${String(at.bottom + 4)}px`;
-      pop.style.right = sheet || text ? '' : `${String(width - at.right)}px`;
-      pop.style.left = sheet || !text ? '' : `${String(Math.max(16, at.left))}px`;
+      pop.style.right = '';
+      pop.style.left = '';
       pop.style.maxHeight = '';
+      if (sheet) return;
+      // Measured while still hidden, so the first paint is already inside the viewport.
+      pop.style.display = 'flex';
+      pop.style.visibility = 'hidden';
+      const { width: across } = pop.getBoundingClientRect();
+      pop.style.display = '';
+      pop.style.visibility = '';
+      const margin = 8;
+      const viewport = document.documentElement.clientWidth;
+      const wanted = text ? Math.max(16, at.left) : at.right - across;
+      pop.style.left = `${String(Math.max(margin, Math.min(wanted, viewport - across - margin)))}px`;
     };
     // Opened, it is measured: one that would end below the viewport goes to the side with more
     // room, and scrolls if it still does not fit.
@@ -315,7 +325,7 @@ export function Overflow({
         className={`fixed m-0 flex-col gap-1 bg-raised text-fg shadow-raised [&:popover-open]:flex ${
           sheet
             ? 'inset-x-0 top-auto bottom-0 max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-card p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop:bg-scrim [&>button]:min-h-12 [&>button]:text-base'
-            : 'inset-auto max-h-[60dvh] min-w-48 overflow-y-auto rounded-card border border-line p-1'
+            : 'inset-auto max-h-[60dvh] w-max max-w-[min(20rem,calc(100vw-1rem))] min-w-48 overflow-y-auto rounded-card border border-line p-1'
         }`}
         onClick={(e) => {
           if (e.target instanceof Element && e.target.closest('button')) {
@@ -773,14 +783,16 @@ export function Brand({
 }) {
   const m = useMessages();
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    // The app's name never shrinks: what shares its bar gives way to it (D318).
+    <div className={`flex items-center gap-2 ${compact ? 'min-w-0' : 'shrink-0'}`}>
       <span
         aria-hidden="true"
         className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-accent-ink"
+        data-testid="brand-icon"
       >
         <Icon name="shield-check" />
       </span>
-      <span className={compact ? 'sr-only' : 'min-w-0 truncate font-semibold'}>{m.app.name}</span>
+      <span className={compact ? 'sr-only' : 'font-semibold whitespace-nowrap'}>{m.app.name}</span>
       {preview ? <PreviewBadge /> : null}
     </div>
   );

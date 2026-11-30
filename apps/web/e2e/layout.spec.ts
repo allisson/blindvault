@@ -2,9 +2,19 @@
 // breakpoints, the tablet drawer, the system's back, the keyboard shortcuts and the touch targets.
 // The checks are structural, not pixel screenshots, whose baselines change with each OS and browser.
 
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 
-import { backButton, createVault, openDevices, openSettings, startScreen, toList } from './create';
+import {
+  backButton,
+  confirmPhrase,
+  createVault,
+  openDevices,
+  openNotices,
+  openSettings,
+  readPhrase,
+  startScreen,
+  toList,
+} from './create';
 
 // Creating a vault calibrates Argon2id at about 1 s (D9).
 test.setTimeout(120_000);
@@ -143,6 +153,188 @@ test('keeps the Settings rows on a phone screen with the system text enlarged (D
   expect(past).toEqual([]);
 });
 
+/** Reloads the unlocked vault in Portuguese, the longest of the two catalogs. */
+async function inPortuguese(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    localStorage.setItem('blindvault.language', 'pt-BR');
+  });
+  await page.reload();
+  await page.getByTestId('unlock-password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
+  await expect(page.getByTestId('lock-state')).toHaveText('Desbloqueado');
+}
+
+test('shows the phone bottom bar labels whole at 375 px in Portuguese (D318)', async ({ page }) => {
+  await create(page, 375);
+  await inPortuguese(page);
+  const labels = page.getByRole('contentinfo').locator('button > span');
+  await expect(labels).toHaveText(['Itens', 'Lixeira', 'Aparelhos', 'Configurações']);
+  const clipped = await labels.evaluateAll((spans) =>
+    spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
+  );
+  expect(clipped).toEqual([]);
+});
+
+test('never breaks a Recovery Phrase word, the longest of the list included, down to 320 px (D237, D318)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/');
+  await readPhrase(page);
+  for (const width of [320, 344, 375, 800, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    // Eight letters, the longest word of the BIP39 list.
+    const broken = await page.evaluate(() => {
+      const words = Array.from(document.querySelectorAll('[data-testid^="phrase-word-"]'));
+      for (const word of words) word.textContent = 'kangaroo';
+      return words.filter((word) => {
+        const { height } = word.getBoundingClientRect();
+        return height > parseFloat(getComputedStyle(word).lineHeight) + 1;
+      }).length;
+    });
+    expect(broken, `words on more than one line at ${String(width)} px`).toBe(0);
+    await noOverflow(page, `the phrase at ${String(width)} px`);
+  }
+});
+
+/**
+ * How far a wizard's action bar is from the foot of what scrolls, and whether it takes the page's
+ * ground (D316).
+ */
+function wizardBar(page: Page): Promise<{ gap: number; ground: boolean }> {
+  return page.evaluate(() => {
+    const bar = document.querySelector('[data-wizard-bar]');
+    if (!bar) throw new Error('no wizard action bar');
+    const scroller = document.querySelector('[data-testid="scroller"]');
+    const foot = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
+    return {
+      gap: Math.round(foot - bar.getBoundingClientRect().bottom),
+      ground:
+        getComputedStyle(bar).backgroundColor === getComputedStyle(document.body).backgroundColor,
+    };
+  });
+}
+
+test('puts a wizard step main action at the foot of a phone screen, on the page ground, short step or long (D316, D318)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/');
+  // A start screen's card: the local password step is short; the version line stays under it.
+  await confirmPhrase(page);
+  const start = await wizardBar(page);
+  expect(start.gap, 'the create step 3 bar, from the foot of the page').toBeLessThanOrEqual(80);
+  expect(start.ground, 'the create step 3 bar takes the page ground').toBe(true);
+  await page.getByTestId('new-password').fill(PASSWORD);
+  await page.getByTestId('confirm-password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create vault', exact: true }).click();
+  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Open the vault', exact: true }).click();
+
+  // Devices: the first step of a pairing, the bottom bar of tabs giving the foot to the action.
+  await openDevices(page);
+  const tabs = page.getByRole('contentinfo');
+  await expect(tabs).toBeVisible();
+  await page.getByTestId('invite-start').click();
+  await expect(page.getByTestId('wizard')).toBeVisible();
+  await expect(tabs).toBeHidden();
+  const pairing = await wizardBar(page);
+  expect(pairing.gap, 'the pairing bar, from the foot of the screen').toBeLessThanOrEqual(24);
+  expect(pairing.ground, 'the pairing bar takes the page ground').toBe(true);
+  // Cancel stays in the header; the tabs come back with the list of devices.
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(tabs).toBeVisible();
+
+  // A step of Settings, with no tabs of its own.
+  await openSettings(page);
+  await page.getByTestId('settings-merge').click();
+  await expect(page.getByTestId('wizard')).toBeVisible();
+  const merge = await wizardBar(page);
+  expect(merge.gap, 'the merge bar, from the foot of the screen').toBeLessThanOrEqual(24);
+});
+
+test('puts a device row actions and the merge card button under their text on a phone (D318)', async ({
+  page,
+}) => {
+  await create(page, 375);
+  const under = async (text: Locator, action: Locator) => {
+    const [t, a] = await Promise.all([text.boundingBox(), action.boundingBox()]);
+    if (!t || !a) throw new Error('the text and its action are shown');
+    // The text takes the row's width, and the action starts below it.
+    expect(a.y).toBeGreaterThanOrEqual(t.y + t.height);
+  };
+  await openDevices(page);
+  const row = page.getByTestId('device').first();
+  await under(row.getByTestId('device-label'), row.getByTestId('device-rename'));
+  // The name stays on one line.
+  const name = await row.getByTestId('device-label').boundingBox();
+  expect(name?.height).toBeLessThan(30);
+  await openSettings(page);
+  await page.getByTestId('settings-backup').click();
+  await under(page.getByText('Merge a backup', { exact: true }), page.getByTestId('merge-open'));
+});
+
+test('keeps each range hint of Locking in one line at 375 px in Portuguese (D318)', async ({
+  page,
+}) => {
+  await create(page, 375);
+  await inPortuguese(page);
+  await page.getByRole('button', { name: 'Configurações', exact: true }).first().click();
+  await page.getByTestId('settings-locking').click();
+  const hints = page.getByText(/^de \d+ a \d+$/);
+  await expect(hints).toHaveCount(3);
+  const heights = await hints.evaluateAll((spans) =>
+    spans.map((span) => span.getBoundingClientRect().height),
+  );
+  for (const height of heights) expect(height).toBeLessThan(24);
+  // Pairing and sync end with a lock, and 0 locks at once on leaving the app (D93, D225).
+  await expect(page.getByTestId('hidden-lock-hint')).toContainText(
+    'Pareamento e sincronização também terminam quando o cofre bloqueia',
+  );
+});
+
+test('starts the Notices page where the content of Settings starts, on a tablet and a desktop (D318)', async ({
+  page,
+}) => {
+  for (const width of [800, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    if (width === 800) await createVault(page, PASSWORD);
+    else {
+      await page.getByTestId('unlock-password').fill(PASSWORD);
+      await page.getByRole('button', { name: 'Unlock', exact: true }).click();
+      await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+    }
+    await openNotices(page);
+    const notices = await page.getByRole('heading', { name: 'Notices', exact: true }).boundingBox();
+    await openSettings(page);
+    const settings = await page
+      .getByRole('heading', { name: 'Settings', exact: true })
+      .boundingBox();
+    expect(notices?.x, `the Notices page's edge at ${String(width)} px`).toBeCloseTo(
+      settings?.x ?? -1,
+      0,
+    );
+  }
+});
+
+test('has no Back over Devices or the Settings index, main destinations, on a tablet and a desktop (D316, D318)', async ({
+  page,
+}) => {
+  await create(page, 800);
+  for (const width of [800, 1280]) {
+    await resize(page, width);
+    await openDevices(page);
+    await expect(backButton(page), `Back over Devices at ${String(width)} px`).toHaveCount(0);
+    await openSettings(page);
+    await expect(backButton(page), `Back over Settings at ${String(width)} px`).toHaveCount(0);
+    // A page of Settings keeps its Back to the index (D317).
+    await page.getByTestId('settings-locking').click();
+    await expect(backButton(page)).toBeVisible();
+    await toList(page);
+  }
+});
+
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({
   page,
 }) => {
@@ -268,6 +460,15 @@ test('asks before leaving an editor with changes, by Cancel, Back or the browser
   await page.getByRole('button', { name: 'New item', exact: true }).click();
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   await title.fill('Unsaved');
+  // On a phone the note sits on a line of its own above the buttons, in one line (D318).
+  const note = page.getByTestId('unsaved');
+  const [noteBox, cancelBox] = await Promise.all([
+    note.boundingBox(),
+    page.getByRole('button', { name: 'Cancel', exact: true }).boundingBox(),
+  ]);
+  if (!noteBox || !cancelBox) throw new Error('the note and Cancel are shown');
+  expect(noteBox.y + noteBox.height).toBeLessThanOrEqual(cancelBox.y);
+  expect(noteBox.height).toBeLessThan(24);
   const confirm = page.getByTestId('discard-confirm');
   for (const leave of [
     () => page.getByRole('button', { name: 'Cancel', exact: true }).click(),

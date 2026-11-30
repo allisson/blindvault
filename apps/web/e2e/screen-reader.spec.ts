@@ -214,7 +214,7 @@ for (const [layout, width] of WIDTHS) {
       - text: Locked
       - heading "Unlock the vault" [level=1]
       - textbox "Local password" [invalid]
-      - alert: Wrong password.
+      - alert: Wrong password. Check caps lock and the keyboard layout.
       - button "Unlock" [disabled]
       - region "Can’t unlock?":
         - heading "Can’t unlock?" [level=2]

@@ -809,7 +809,7 @@ export function ItemEditor({
       <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-wrap justify-end gap-2 border-t border-line bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:*:flex-1">
         {/* Says when leaving would ask first (D234, D315). */}
         <p
-          className="me-auto self-center text-sm text-muted max-sm:basis-full empty:hidden"
+          className="me-auto self-center text-sm text-muted max-sm:basis-full! empty:hidden"
           data-testid="unsaved"
         >
           {changed.current ? m.items.unsaved : null}

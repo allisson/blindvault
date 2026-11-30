@@ -13,8 +13,10 @@
     "playwright.config.ts",
     "playwright.self-hosting.config.ts",
     "playwright.screenshots.config.ts",
+    "playwright.audit.config.ts",
     "e2e",
     "build",
-    "src/extension/inject.ts"
+    "src/extension/inject.ts",
+    "src/i18n/messages.ts"
   ]
 }

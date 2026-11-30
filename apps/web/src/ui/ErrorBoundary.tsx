@@ -3,7 +3,7 @@ import { Component, type ReactNode } from 'react';
 import { clipboard } from '../app/clipboard';
 import { type VaultController } from '../app/controller';
 import { useMessages } from '../i18n/context';
-import { Button, CardMark } from './components';
+import { Brand, Button, CardMark } from './components';
 
 /** The failure screen: nothing of the vault, only a reload. */
 function Failure() {
@@ -14,7 +14,9 @@ function Failure() {
       data-testid="crash"
     >
       <section className="flex w-full max-w-md flex-col gap-4 rounded-card bg-raised p-6 shadow-raised">
-        <p className="text-sm font-semibold">{m.app.name}</p>
+        {/* The app's icon with its name, as the start cards show them; static, it needs nothing
+            that may have crashed (D318). */}
+        <Brand preview={false} />
         <CardMark name="circle-alert" tone="danger" />
         <h1 className="text-title">{m.crash.title}</h1>
         <p className="text-muted">{m.crash.text}</p>

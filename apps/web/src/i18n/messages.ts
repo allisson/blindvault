@@ -421,7 +421,7 @@ const en = {
     pasteOutdated:
       'The other device runs a BlindVault that cannot hold this vault: update the app there, then pair again.',
     pastePeerHoldsVault:
-      'That device already holds a vault: to re-admit it, cancel here and choose “Re-admit with another device of this vault…” on both devices.',
+      'That device already holds a vault: to re-admit it, cancel here and choose “Re-admit a device…” on both devices.',
     pastePeerNoVault:
       'This text comes from a device with no vault: start the pairing on the device that holds the vault.',
     failed: {
@@ -496,8 +496,8 @@ const en = {
     title: 'Re-admit a device',
     intro:
       'Two devices of this vault get to know each other and merge everything they hold, both ways: a device restored from a backup becomes registered, and two devices that never synced meet. No key leaves either device.',
-    start: 'Re-admit with another device of this vault…',
-    how: 'On the other device, open Devices → “Re-admit with another device of this vault…” too. One device shows its text first; the other pastes it.',
+    start: 'Re-admit a device…',
+    how: 'On the other device, open Devices → “Re-admit a device…” too. One device shows its text first; the other pastes it.',
     steps: {
       role: 'Choose a role',
       codes: 'Exchange the codes',
@@ -917,7 +917,7 @@ const en = {
     /** Between biometric unlock and the password (D316). */
     or: 'or',
     working: 'Unlocking…',
-    wrong: 'Wrong password.',
+    wrong: 'Wrong password. Check caps lock and the keyboard layout.',
     passkey: 'Use the unlock passkey',
     cantUnlock: 'Can’t unlock?',
     passkeyCancelled: 'The unlock passkey prompt was closed. Try again, or use the password.',
@@ -942,6 +942,9 @@ const en = {
     nothingSelected: 'Select an item.',
     trash: 'Trash',
     trashEmpty: 'The trash is empty.',
+    trashIntro:
+      'Items and folders stay here until they are purged, each on its own date. Nothing in the trash is edited or moved: only restored.',
+    purgedOn: 'Purged on {date}',
     search: 'Search',
     searchHint:
       'Searches titles, tags, folders, notes and fields that are not secret. ↓ moves to the list; Esc clears.',
@@ -1198,6 +1201,8 @@ const en = {
     lockingIntro: 'When the vault locks by itself on this device.',
     autoLock: 'Lock after inactivity',
     hiddenLock: 'Lock after the app is hidden',
+    hiddenLockHint:
+      'Pairing and sync also end when the vault locks. With 0, leaving the app to copy a code ends them at once.',
     hiddenImmediate:
       'At 0 the vault locks as soon as the app is hidden, including during a file picker or passkey prompt on some systems.',
     clipboard: 'Clear the clipboard after',
@@ -1934,7 +1939,7 @@ const ptBR: Messages = {
     pasteOutdated:
       'O outro aparelho roda um BlindVault que não comporta este cofre: atualize o app nele e pareie de novo.',
     pastePeerHoldsVault:
-      'Esse aparelho já tem um cofre: para reconectá-lo, cancele aqui e escolha “Reconectar com outro aparelho deste cofre…” nos dois aparelhos.',
+      'Esse aparelho já tem um cofre: para reconectá-lo, cancele aqui e escolha “Reconectar um aparelho…” nos dois aparelhos.',
     pastePeerNoVault:
       'Este texto vem de um aparelho sem cofre: comece o pareamento no aparelho que tem o cofre.',
     failed: {
@@ -2012,8 +2017,8 @@ const ptBR: Messages = {
     title: 'Reconectar um aparelho',
     intro:
       'Dois aparelhos deste cofre passam a se conhecer e mesclam tudo o que têm, nos dois sentidos: um aparelho restaurado de um backup fica registrado, e dois aparelhos que nunca sincronizaram se encontram. Nenhuma chave sai de nenhum dos dois.',
-    start: 'Reconectar com outro aparelho deste cofre…',
-    how: 'No outro aparelho, abra também Aparelhos → “Reconectar com outro aparelho deste cofre…”. Um aparelho mostra o texto dele primeiro; o outro o cola.',
+    start: 'Reconectar um aparelho…',
+    how: 'No outro aparelho, abra também Aparelhos → “Reconectar um aparelho…”. Um aparelho mostra o texto dele primeiro; o outro o cola.',
     steps: {
       role: 'Escolher papel',
       codes: 'Trocar os códigos',
@@ -2440,7 +2445,7 @@ const ptBR: Messages = {
     submit: 'Desbloquear',
     or: 'ou',
     working: 'Desbloqueando…',
-    wrong: 'Senha incorreta.',
+    wrong: 'Senha errada. Confira maiúsculas e o teclado.',
     passkey: 'Usar a passkey de desbloqueio',
     cantUnlock: 'Não consegue entrar?',
     passkeyCancelled:
@@ -2466,6 +2471,9 @@ const ptBR: Messages = {
     nothingSelected: 'Selecione um item.',
     trash: 'Lixeira',
     trashEmpty: 'A lixeira está vazia.',
+    trashIntro:
+      'Itens e pastas ficam aqui até serem removidos de vez na data de cada um. Na lixeira, nada é editado nem movido: só restaurado.',
+    purgedOn: 'Removido de vez em {date}',
     search: 'Buscar',
     searchHint:
       'Busca em títulos, tags, pastas, notas e campos que não são secretos. ↓ leva à lista; Esc limpa.',
@@ -2721,6 +2729,8 @@ const ptBR: Messages = {
     lockingIntro: 'Quando o cofre se fecha sozinho neste aparelho.',
     autoLock: 'Bloquear após inatividade',
     hiddenLock: 'Bloquear após o app ficar oculto',
+    hiddenLockHint:
+      'Pareamento e sincronização também terminam quando o cofre bloqueia. Com 0, sair do app para copiar um código já encerra.',
     hiddenImmediate:
       'Com 0 o cofre bloqueia assim que o app fica oculto, inclusive durante um seletor de arquivos ou um pedido de passkey em alguns sistemas.',
     clipboard: 'Limpar a área de transferência após',

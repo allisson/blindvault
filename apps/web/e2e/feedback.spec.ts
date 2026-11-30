@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { backButton, createVault } from './create';
+import { createVault, toList } from './create';
 
 // Feedback (D250): the toast region, the confirmation as a bottom sheet on a phone, the empty
 // vault's first steps, and the error boundary that locks the vault before its failure screen.
@@ -51,8 +51,7 @@ test('the empty vault shows its first steps, each opening where it is done (D250
 
   await steps.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Import', exact: true, level: 1 })).toBeFocused();
-  await backButton(page).click();
-  await backButton(page).click();
+  await toList(page);
 
   await steps.getByRole('button', { name: 'Add an item', exact: true }).click();
   await button(page, 'Login').click();
@@ -154,6 +153,9 @@ test('a render error locks the vault and clears the clipboard before its failure
 
   await expect(page.getByTestId('crash')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+  // The card names the app with its icon, as the start cards do (D318).
+  await expect(page.getByTestId('crash').getByTestId('brand-icon')).toBeVisible();
+  await expect(page.getByTestId('crash').getByText('BlindVault', { exact: true })).toBeVisible();
   await expect(page.getByText('ACME')).toHaveCount(0);
   await expect(page.getByTestId('lock-state')).toHaveCount(0);
   await expect.poll(() => writes(page)).toEqual([SECRET, '']);

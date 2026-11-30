@@ -9,7 +9,7 @@ export const WIDTHS = [
 export const THEMES = ['light', 'dark'] as const;
 
 /** WCAG 2.2 A and AA, the target of §13.7 (D231). */
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+export const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** Fails on any axe violation on the page as it stands, listed by rule and element (D238). */
 export async function audit(page: Page, screen: string): Promise<void> {

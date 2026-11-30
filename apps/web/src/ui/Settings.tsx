@@ -25,6 +25,7 @@ import {
 import { download, phraseLabel, recordIdPrefix } from '../app/backup-file';
 import { devicesOf, eraseAdvice, peerSyncState, rejectedPeersOf } from '../app/devices';
 import { folderNameOf } from '../app/folders';
+import { shortDate } from '../app/short-date';
 import {
   type DevicesFocus,
   type Navigation,
@@ -222,7 +223,7 @@ function SettingsIndex({
       ? s.hintOn
       : s.hintOff,
     recovery: session.recovery
-      ? format(s.hintCreated, { date: date.format(session.recovery.phraseCreatedAt) })
+      ? format(s.hintCreated, { date: shortDate(language, session.recovery.phraseCreatedAt) })
       : undefined,
     backup: last === undefined ? s.hintNever : date.format(last),
     storage: usage === null ? undefined : bytes(language, usage),
@@ -251,14 +252,17 @@ function SettingsIndex({
                   data-testid={`settings-${page}`}
                 >
                   <Icon name={PAGE_ICON[page]} />
-                  <span className="min-w-0 flex-1 font-medium">{pageTitle(m, page, keystore)}</span>
-                  {hint[page] ? (
-                    <span
-                      className={`min-w-0 max-w-1/2 truncate text-sm ${page === 'backup' && last === undefined ? 'text-danger' : 'text-muted'}`}
-                    >
-                      {hint[page]}
-                    </span>
-                  ) : null}
+                  {/* A value that does not fit beside the label goes under it, whole (D318). */}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+                    <span className="font-medium">{pageTitle(m, page, keystore)}</span>
+                    {hint[page] ? (
+                      <span
+                        className={`min-w-0 text-sm break-words ${page === 'backup' && last === undefined ? 'text-danger' : 'text-muted'}`}
+                      >
+                        {hint[page]}
+                      </span>
+                    ) : null}
+                  </span>
                   <Icon name="chevron-right" className="text-muted" />
                 </button>
               </li>
@@ -652,7 +656,7 @@ function LockSettings({
       after={
         <>
           <span className="flex-1">{unit}</span>
-          <span className="text-sm">
+          <span className="text-sm whitespace-nowrap">
             {format(m.settings.range, { min: String(min), max: String(max) })}
           </span>
         </>
@@ -688,6 +692,10 @@ function LockSettings({
         {field('autoLockMinutes', m.settings.autoLock, m.settings.minutes, 1, 60)}
         <div className={`flex flex-col gap-2 ${rule}`}>
           {field('hiddenLockSeconds', m.settings.hiddenLock, m.settings.seconds, 0, 900)}
+          {/* A lock ends an open pairing and an open sync (D93, D225); at 0 hiding the app locks at once. */}
+          <p className="text-sm text-muted" data-testid="hidden-lock-hint">
+            {m.settings.hiddenLockHint}
+          </p>
           {values.hiddenLockSeconds === '0' ? (
             <p className="text-sm text-muted">{m.settings.hiddenImmediate}</p>
           ) : null}
@@ -1573,7 +1581,8 @@ function DeviceSettings({
               data-testid="device"
             >
               <Tile icon="monitor-smartphone" tone={d.own ? 'accent' : 'neutral'} />
-              <span className="flex min-w-0 flex-1 basis-32 flex-col gap-1">
+              {/* On a phone the text takes the row's width and the actions go on a line under it (D318). */}
+              <span className="flex min-w-0 flex-1 basis-32 flex-col gap-1 max-sm:basis-[calc(100%-3.5rem)]">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold break-words" data-testid="device-label">
                     {name}
@@ -1620,11 +1629,16 @@ function DeviceSettings({
                 )}
               </span>
               {d.own ? (
-                <Button variant="quiet" onClick={rename} data-testid="device-rename">
+                <Button
+                  variant="quiet"
+                  className="max-sm:ms-10"
+                  onClick={rename}
+                  data-testid="device-rename"
+                >
                   {m.settings.devicesRename}
                 </Button>
               ) : (
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-2 max-sm:ms-14">
                   {rowState ? (
                     <Button
                       variant="secondary"
@@ -2018,15 +2032,16 @@ function BackupSettings({
     setExportPassword(p);
   }, []);
   const merge = (
-    <div className="flex items-center gap-3 rounded-card border border-line bg-raised p-4">
+    // On a phone the text takes the card's width and the button goes under it (D318).
+    <div className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-raised p-4">
       <Tile icon="git-merge" tone="neutral" />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col max-sm:basis-[calc(100%-3.25rem)]">
         <span className="font-semibold">{m.merge.title}</span>
         <span className="text-sm text-muted">{m.merge.card}</span>
       </span>
       <Button
         variant="secondary"
-        className="shrink-0"
+        className="shrink-0 max-sm:ms-13"
         data-testid="merge-open"
         onClick={() => {
           nav.open({ name: 'settings', page: 'merge' });

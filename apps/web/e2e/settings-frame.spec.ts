@@ -56,7 +56,9 @@ test('on desktop, the index fills the frame and a page takes its place (D317)', 
   await expect(page.getByTestId('settings-appearance')).toHaveCount(0);
   await button(page, 'Back to Settings').click();
   await expect(page.getByTestId('settings-appearance')).toBeVisible();
-  await backButton(page).click();
+  // The index is a main destination: no Back over it, the sidebar leads elsewhere (D316, D318).
+  await expect(backButton(page)).toHaveCount(0);
+  await button(page, 'All items').click();
   await expect(button(page, 'Settings')).toBeVisible();
   await expect(page.getByTestId('settings-appearance')).toHaveCount(0);
 

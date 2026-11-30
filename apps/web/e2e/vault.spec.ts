@@ -2,7 +2,7 @@ import { type CborMap, type CborValue, decodeCbor } from '@blindvault/crypto';
 import { type Page, expect, test } from '@playwright/test';
 
 import { formAlert } from './alerts';
-import { backButton, confirmPhrase, createVault, openSettingsPage } from './create';
+import { confirmPhrase, createVault, openSettingsPage, toList } from './create';
 
 // Calibrating Argon2id targets about 1 s per derivation (D9), on every browser.
 test.setTimeout(90_000);
@@ -53,7 +53,7 @@ test('creates, locks, refuses a wrong password and unlocks, keeping the URL and 
   await expect(page.getByTestId('preview-badge')).toHaveText('Preview');
   const before = await page.evaluate(() => window.history.length);
   await page.getByRole('button', { name: 'Settings' }).first().click();
-  await backButton(page).click();
+  await toList(page);
   await page.getByRole('button', { name: /^Lock( now)?$/ }).click();
   await expect(page.getByTestId('lock-state')).toHaveText('Locked');
   await unlock(page, 'not the password at all');
@@ -110,7 +110,9 @@ test('refuses a near miss and an unrelated password alike, changing nothing stor
   for (const attempt of [`${PASSWORD.slice(0, -1)}5`, 'meadow-copper-signal-ferry-5830']) {
     await unlock(page, attempt);
     const alert = formAlert(page);
-    await expect(alert).toHaveText('Wrong password.', { timeout: 30_000 });
+    await expect(alert).toHaveText('Wrong password. Check caps lock and the keyboard layout.', {
+      timeout: 30_000,
+    });
     // The typed password does not stay in the field.
     await expect(page.getByTestId('unlock-password')).toHaveValue('');
     await expect(page.getByTestId('lock-state')).toHaveText('Locked');

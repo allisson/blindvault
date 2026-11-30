@@ -87,6 +87,18 @@ for (const [layout, width] of WIDTHS) {
     await expect(page.getByRole('heading', { name: 'First steps' })).toBeVisible();
 
     await showList(page, layout, 'Trash');
+    // The trash says what it does, and each row the day its purge removes it: 30 days after the
+    // trashing, as the item's own view says (D7, D318).
+    await expect(page.getByTestId('trash-intro')).toContainText('only restored');
+    const purge = new Date(Date.now() + 30 * 86_400_000);
+    const day = new Intl.DateTimeFormat('en', {
+      day: 'numeric',
+      month: 'short',
+      ...(purge.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' as const }),
+    }).format(purge);
+    await expect(
+      page.getByRole('button', { name: TITLE, exact: true }),
+    ).toHaveAccessibleDescription(`Purged on ${day}`);
     await page.getByRole('button', { name: TITLE, exact: true }).click();
     // An item in the trash allows only restore (D143).
     await expect(page.getByText(/It can only be restored/)).toBeVisible();

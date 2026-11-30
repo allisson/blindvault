@@ -402,3 +402,15 @@ body {
   :not(h1, :has(> h1), [data-page-intro], [data-wizard], [data-wizard] *, :has([data-wizard])) {
   display: none;
 }
+
+/*
+ * On a phone a wizard's main action sits at the foot of the screen, on every step, short or long
+ * (D316): whatever holds the action bar grows to the room left, and the bar's own `mt-auto` takes
+ * it to the foot (ui/Wizard.tsx). The bar sticks to the foot when the step is taller than the screen.
+ */
+@media (width < 40rem) {
+  main:has([data-wizard-bar]),
+  main :has([data-wizard-bar]) {
+    flex-grow: 1;
+  }
+}
