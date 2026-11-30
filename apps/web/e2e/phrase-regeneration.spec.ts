@@ -120,6 +120,10 @@ test('regenerates the Recovery Phrase, keeping the vault, and asks for a new bac
       { exact: true },
     ),
   ).toBeVisible();
+  // One main action: Make a backup now is primary, Close secondary (D318).
+  await expect(button(page, 'Make a backup now')).toHaveClass(/bg-accent/);
+  await expect(page.getByTestId('wizard-close')).not.toHaveClass(/bg-accent/);
+  await expect(page.getByTestId('wizard-close')).toHaveClass(/border-control/);
   // "Make a backup now" leads to the export.
   await button(page, 'Make a backup now').click();
   await expect(page.getByTestId('backup-password')).toBeFocused();

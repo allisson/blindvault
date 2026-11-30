@@ -291,7 +291,8 @@ export function RegeneratePhrase({
             </Button>
             <BlockNotices session={session} />
             <WizardActions>
-              <Button onClick={onClose} data-testid="wizard-close">
+              {/* Make a backup now is this step's one main action (D318). */}
+              <Button variant="secondary" onClick={onClose} data-testid="wizard-close">
                 {m.wizard.close}
               </Button>
             </WizardActions>
