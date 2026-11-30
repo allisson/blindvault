@@ -330,9 +330,23 @@ export async function firefox(language: Language, profile: string): Promise<Driv
           )) === theme,
         `the ${theme} theme`,
       );
+      // A browser window is no narrower than about 500 px: under it, the root takes the view's size
+      // and, transformed, holds what is fixed, as the popup's own view would; it alone is taken.
+      const narrow = await script<boolean>(
+        tab,
+        `const [w, h] = arguments;
+         if (window.innerWidth <= w) return false;
+         document.documentElement.style.cssText +=
+           ';width:' + w + 'px;height:' + h + 'px;overflow:auto;transform:translateZ(0)';
+         return true;`,
+        [size.width, size.height],
+      );
       await script(tab, 'return document.fonts.ready.then(() => true);');
       await pause(300);
-      const png = await m.cmd<{ value: string }>('WebDriver:TakeScreenshot', { full: false });
+      const png = await m.cmd<{ value: string }>(
+        'WebDriver:TakeScreenshot',
+        narrow ? { id: await first(tab, 'html'), full: false } : { full: false },
+      );
       writeFileSync(file, Buffer.from(png.value, 'base64'));
       const violations = await script<Violation[]>(
         tab,
@@ -351,6 +365,13 @@ export async function firefox(language: Language, profile: string): Promise<Driv
             checks: await script<Checks>(tab, `return (${domChecks.toString()})();`),
           }
         : { violations };
+      if (narrow) {
+        await script(
+          tab,
+          `const s = document.documentElement.style;
+           for (const p of ['width', 'height', 'overflow', 'transform']) s.removeProperty(p);`,
+        );
+      }
       return shot;
     },
     debug: async (tab, file) => {

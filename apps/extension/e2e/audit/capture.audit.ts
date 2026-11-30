@@ -170,6 +170,9 @@ async function newLogin(d: Driver, host: Tab, title: string, website: string): P
   await waitFor(d, host, `xpath=//h1[normalize-space(.)='${title}']`);
 }
 
+/** The window's Confirm once armed: it waits a moment before it takes a click (input-delay.ts). */
+const armed = (id: string): string => `${tid(id)}:not(:disabled)`;
+
 /** Asks the site's page for a WebAuthn call (site.ts). */
 function ask(kind: string): void {
   window.postMessage({ audit: kind }, '*');
@@ -284,15 +287,17 @@ async function capture(c: Capture, site: Site): Promise<void> {
     opened = d.nextWindow('confirm.html');
     await d.run(page, ask, 'create');
     confirm = c.track(await opened());
-    await waitFor(d, confirm, tid('confirm-save'));
+    await waitFor(d, confirm, armed('confirm-save'));
     await c.snap(confirm, 'confirm-create', CONFIRM);
+    // Saved into the site's login, which then holds it: the replace shows that item first (D314).
+    await d.click(confirm, `xpath=//label[.//*[normalize-space(text())='Harbor Credit Union']]`);
     await d.click(confirm, tid('confirm-save'));
     await until(async () => (await d.run(page, result)) === 'ok', 'the create to end');
 
     opened = d.nextWindow('confirm.html');
     await d.run(page, ask, 'get');
     confirm = c.track(await opened());
-    await waitFor(d, confirm, tid('confirm-use'));
+    await waitFor(d, confirm, armed('confirm-use'));
     await c.snap(confirm, 'confirm-get', CONFIRM, 'Passkey-entrar');
     await d.click(confirm, tid('confirm-use'));
     await until(async () => (await d.run(page, result)) === 'ok', 'the get to end');
@@ -303,7 +308,7 @@ async function capture(c: Capture, site: Site): Promise<void> {
     const opened = d.nextWindow('confirm.html');
     await d.run(page, ask, 'create');
     const confirm = c.track(await opened());
-    await waitFor(d, confirm, tid('confirm-save'));
+    await waitFor(d, confirm, armed('confirm-save'));
     await c.snap(confirm, 'confirm-replace', CONFIRM, 'Passkey-salvar');
     await d.click(confirm, button('Cancel'));
     await until(async () => (await d.run(page, result)) !== 'waiting', 'the create to end');
@@ -313,7 +318,7 @@ async function capture(c: Capture, site: Site): Promise<void> {
     const opened = d.nextWindow('confirm.html');
     await d.run(page, ask, 'frame-create');
     const confirm = c.track(await opened());
-    await waitFor(d, confirm, tid('confirm-save'));
+    await waitFor(d, confirm, armed('confirm-save'));
     await c.snap(confirm, 'confirm-frame', CONFIRM, 'Passkey-frame');
     await d.click(confirm, button('Cancel'));
   });
@@ -322,7 +327,7 @@ async function capture(c: Capture, site: Site): Promise<void> {
     const opened = d.nextWindow('confirm.html');
     await d.run(page, ask, 'get');
     const confirm = c.track(await opened());
-    await waitFor(d, confirm, tid('confirm-use'));
+    await waitFor(d, confirm, armed('confirm-use'));
     const url = await d.run(confirm, () => location.href);
     await d.click(confirm, button('Cancel'));
     await until(async () => (await d.run(page, result)) !== 'waiting', 'the get to end');
