@@ -917,7 +917,7 @@ const en = {
     /** Between biometric unlock and the password (D316). */
     or: 'or',
     working: 'Unlocking…',
-    wrong: 'Wrong password.',
+    wrong: 'Wrong password. Check caps lock and the keyboard layout.',
     passkey: 'Use the unlock passkey',
     cantUnlock: 'Can’t unlock?',
     passkeyCancelled: 'The unlock passkey prompt was closed. Try again, or use the password.',
@@ -2440,7 +2440,7 @@ const ptBR: Messages = {
     submit: 'Desbloquear',
     or: 'ou',
     working: 'Desbloqueando…',
-    wrong: 'Senha incorreta.',
+    wrong: 'Senha errada. Confira maiúsculas e o teclado.',
     passkey: 'Usar a passkey de desbloqueio',
     cantUnlock: 'Não consegue entrar?',
     passkeyCancelled:

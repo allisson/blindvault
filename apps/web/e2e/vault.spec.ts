@@ -110,7 +110,9 @@ test('refuses a near miss and an unrelated password alike, changing nothing stor
   for (const attempt of [`${PASSWORD.slice(0, -1)}5`, 'meadow-copper-signal-ferry-5830']) {
     await unlock(page, attempt);
     const alert = formAlert(page);
-    await expect(alert).toHaveText('Wrong password.', { timeout: 30_000 });
+    await expect(alert).toHaveText('Wrong password. Check caps lock and the keyboard layout.', {
+      timeout: 30_000,
+    });
     // The typed password does not stay in the field.
     await expect(page.getByTestId('unlock-password')).toHaveValue('');
     await expect(page.getByTestId('lock-state')).toHaveText('Locked');
