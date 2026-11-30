@@ -9,7 +9,7 @@ import {
 import { useMessages } from '../i18n/context';
 import { safariTab } from '../app/storage-state';
 import { platform } from '../platform';
-import { Brand, Button, Card, Field, Notice, VaultHeld } from './components';
+import { Badge, Brand, Button, Card, Field, Notice, VaultHeld } from './components';
 import { CreateVault } from './CreateVault';
 import { EraseVault, eraseAdviceText, eraseFailureText } from './EraseVault';
 import { JoinVault } from './Pairing';
@@ -510,7 +510,12 @@ function NoVault({
   }
   const erased = controller.erased;
   const erasedAdvice = erased ? eraseAdviceText(m, erased) : undefined;
-  const hero = (
+  // The extension is a device of its own, best joined to the vault by pairing (extension.md §9,
+  // D267, D283): its welcome says so, and puts pairing first (D316).
+  const extension = platform.kind === 'extension';
+  const hero = extension ? (
+    <ExtensionHero />
+  ) : (
     <div className="flex w-full max-w-[35rem] flex-col gap-6 px-6 pt-6 sm:px-0 sm:pt-0">
       <Brand />
       <h1 className="text-[2rem] leading-[1.08] font-semibold tracking-[-0.03em] sm:text-[2.875rem]">
@@ -522,15 +527,6 @@ function NoVault({
         <ul className="flex flex-col gap-3 text-sm text-muted">
           <Point icon="check">{m.start.noReset}</Point>
           <Point icon="check">{m.start.recoveryOnly}</Point>
-          {platform.kind === 'extension' ? (
-            // The extension is a device of its own (extension.md §9, D267).
-            <>
-              <Point icon="info">{m.start.extensionDevice}</Point>
-              <Point icon="info">{m.start.extensionPair}</Point>
-              <Point icon="info">{m.start.extensionSync}</Point>
-              <Point icon="info">{m.start.extensionVersionLock}</Point>
-            </>
-          ) : null}
           {platform.kind === 'android' ? (
             // The Android app is a device of its own (android.md §11, D269).
             <>
@@ -543,8 +539,49 @@ function NoVault({
       </div>
     </div>
   );
+  const create = (
+    <StartOption
+      key="create"
+      icon="plus"
+      title={m.start.create}
+      note={m.start.createNote}
+      primary={!extension}
+      onClick={() => {
+        choose('create');
+      }}
+    />
+  );
+  const pair = (
+    <StartOption
+      key="pair"
+      icon="monitor-smartphone"
+      title={extension ? m.start.extensionPair : m.start.pair}
+      note={extension ? m.start.extensionPairNote : m.start.pairNote}
+      primary={extension}
+      onClick={() => {
+        choose('pair');
+      }}
+    />
+  );
+  const restore = (
+    <StartOption
+      key="restore"
+      icon="download"
+      title={m.start.restore}
+      note={m.start.restoreNote}
+      neutral
+      onClick={() => {
+        choose('restore');
+      }}
+    />
+  );
   return (
-    <Card title={m.start.chooseTitle} hero={hero}>
+    <Card
+      title={m.start.chooseTitle}
+      hero={hero}
+      // The session host is a tab that holds the vault (D283): said before a vault opens in it.
+      strip={extension ? <Notice icon="info">{m.start.extensionTab}</Notice> : undefined}
+    >
       {erased ? (
         <div className="flex flex-col gap-2" data-testid="erased">
           <Notice>{m.erase.done}</Notice>
@@ -575,34 +612,10 @@ function NoVault({
           </Button>
         </div>
       ) : null}
-      {/* The three starts as option cards, create first in the accent (D316). */}
+      {/* The three starts as option cards, the first in the accent: create, or pair in the
+          extension (D316). */}
       <div className="flex flex-col gap-3">
-        <StartOption
-          icon="plus"
-          title={m.start.create}
-          note={m.start.createNote}
-          primary
-          onClick={() => {
-            choose('create');
-          }}
-        />
-        <StartOption
-          icon="monitor-smartphone"
-          title={m.start.pair}
-          note={m.start.pairNote}
-          onClick={() => {
-            choose('pair');
-          }}
-        />
-        <StartOption
-          icon="download"
-          title={m.start.restore}
-          note={m.start.restoreNote}
-          neutral
-          onClick={() => {
-            choose('restore');
-          }}
-        />
+        {extension ? [pair, create, restore] : [create, pair, restore]}
       </div>
     </Card>
   );
@@ -687,6 +700,58 @@ function Devices() {
           </span>
         </Fragment>
       ))}
+    </div>
+  );
+}
+
+/** The extension's welcome: a device more of the vault, beside the app, synced and version-locked. */
+function ExtensionHero() {
+  const m = useMessages();
+  return (
+    <div className="flex w-full max-w-[35rem] flex-col gap-6 px-6 pt-6 sm:px-0 sm:pt-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <Brand />
+        <Badge className="inline-flex items-center gap-1">
+          <Icon name="puzzle" className="size-4!" />
+          {m.start.extension}
+        </Badge>
+      </div>
+      <h1 className="text-[2rem] leading-[1.08] font-semibold tracking-[-0.03em] sm:text-[2.875rem]">
+        {m.start.extensionHeadline}
+      </h1>
+      <div className="flex flex-col gap-6" data-testid="no-server">
+        <p className="text-lg text-muted">{m.start.extensionIntro}</p>
+        <AppAndExtension />
+        <ul className="flex flex-col gap-3 text-sm text-muted">
+          <Point icon="refresh-cw">{m.start.extensionSync}</Point>
+          <Point icon="shield-check">{m.start.extensionVersionLock}</Point>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** The app and this extension, paired (D316). Seen only. */
+function AppAndExtension() {
+  const m = useMessages();
+  return (
+    <div aria-hidden="true" className="hidden items-start sm:flex">
+      <span className="flex w-28 flex-col items-center gap-2 text-sm text-muted">
+        <span className="flex size-16 items-center justify-center rounded-[1.125rem] border border-line bg-raised text-fg">
+          <Icon name="laptop" className="size-8!" />
+        </span>
+        {m.start.extensionApp}
+      </span>
+      <span className="mt-2 flex w-24 flex-col items-center gap-2 text-xs text-muted">
+        {m.start.extensionPairs}
+        <span className="w-full border-t-2 border-dashed border-accent/35" />
+      </span>
+      <span className="flex w-28 flex-col items-center gap-2 text-sm text-muted">
+        <span className="flex size-16 items-center justify-center rounded-[1.125rem] bg-accent-soft text-accent-text">
+          <Icon name="puzzle" className="size-8!" />
+        </span>
+        {m.start.extension}
+      </span>
     </div>
   );
 }

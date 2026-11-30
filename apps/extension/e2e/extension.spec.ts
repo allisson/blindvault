@@ -17,8 +17,8 @@ test('opens the app as a device of its own, and records its build on first use',
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/index.html`);
   const intro = page.getByTestId('no-server');
-  await expect(intro).toContainText('This extension is a separate device of your vault');
-  await expect(intro).toContainText('opens no vault until you confirm them');
+  await expect(intro).toContainText('It keeps its own copy, apart from the BlindVault app');
+  await expect(intro).toContainText('no vault opens until you confirm');
   // The hash of the package's own asset manifest, which lists manifest.json (D285).
   const recorded = await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY);
   expect(JSON.parse(recorded ?? 'null')).toEqual({ version, hash });

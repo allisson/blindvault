@@ -12,13 +12,14 @@ import {
   useSyncExternalStore,
 } from 'react';
 
+import { manifestHash } from '../app/build-info';
 import { sharedOrigin } from '../app/origin';
 import { type StorageWarning, safariTab } from '../app/storage-state';
 import { useMessages } from '../i18n/context';
 import { format } from '../i18n/messages';
 import { platform } from '../platform';
 import type { Platform } from '../platform/platform';
-import { AboutBuild } from './About';
+import { AboutBuild, useRead } from './About';
 import { useAbout } from './about-context';
 import { useLayout } from './hooks';
 import { Icon, type IconName } from './icons';
@@ -978,16 +979,21 @@ export function Card({
   title,
   icon,
   hero,
+  strip,
   children,
 }: {
   readonly title: string;
   /** The screen's mark above the title (D316). */
   readonly icon?: { readonly name: IconName; readonly tone: keyof typeof MARK } | undefined;
   readonly hero?: ReactNode;
+  /** A note across the screen's foot, under the card and its hero (D316). */
+  readonly strip?: ReactNode;
   readonly children: ReactNode;
 }) {
   const m = useMessages();
   const held = useContext(VaultHeld);
+  // The extension names its build by its hash too, as its version lock does (extension.md §8.2).
+  const hash = useRead(platform.kind === 'extension' ? manifestHash : undefined);
   // Before unlock is where verifying the build matters most (D192).
   const [about, setAbout] = useAbout();
   const updates = useUpdates();
@@ -1041,7 +1047,14 @@ export function Card({
             <WizardPlace.Provider value={{ header }}>{children}</WizardPlace.Provider>
           </div>
           <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 sm:mt-2">
-            <p className="font-mono text-xs text-muted">v{__APP_VERSION__}</p>
+            <p className="font-mono text-xs text-muted">
+              {typeof hash === 'string'
+                ? format(m.start.extensionBuild, {
+                    version: __APP_VERSION__,
+                    hash: hash.slice(0, 8),
+                  })
+                : `v${__APP_VERSION__}`}
+            </p>
             <UpdateEntry />
             {about || holdsPhrase ? null : (
               <button
@@ -1057,6 +1070,7 @@ export function Card({
           </footer>
         </section>
       </main>
+      {strip ? <div className="px-6 pb-6 sm:px-4 lg:px-20">{strip}</div> : null}
     </div>
   );
 }

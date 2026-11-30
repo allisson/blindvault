@@ -242,12 +242,21 @@ const en = {
     noReset:
       'Nobody, BlindVault included, can reset your local password or recover your vault for you.',
     recoveryOnly: 'Your Recovery Phrase and a backup are the only way to get the vault back.',
-    extensionDevice:
-      'This extension is a separate device of your vault, with its own copy, apart from the BlindVault app.',
-    extensionPair: 'Pair it with the BlindVault app or another device of your vault.',
-    extensionSync: 'It sees items added on your other devices only after a sync.',
+    extensionHeadline: 'This extension is one more device of your vault',
+    extensionIntro:
+      'It keeps its own copy, apart from the BlindVault app, even in the same browser.',
+    extension: 'Extension',
+    extensionApp: 'App',
+    extensionPairs: 'pair',
+    extensionSync: 'Items created on your other devices show here only after a sync.',
     extensionVersionLock:
-      'Each update of the extension shows its version and the hash of its files, and opens no vault until you confirm them.',
+      'Each update shows the version and the hash of the files, and no vault opens until you confirm.',
+    extensionPair: 'Use the vault of another device',
+    extensionPairNote:
+      'If you already use BlindVault. On the same computer, the codes go by copy and paste.',
+    extensionTab:
+      'This tab will hold the open vault. It stays pinned in the browser, and closing it locks the vault.',
+    extensionBuild: 'v{version}, hash {hash}…',
     androidDevice:
       'This app is a separate device of your vault, with its own copy, apart from BlindVault in your browser.',
     androidPair: 'Pair it with the BlindVault app in your browser or another device of your vault.',
@@ -467,6 +476,9 @@ const en = {
     answerIntro: 'Show this screen to the other device, which reads the code with its camera.',
     answerLabel: 'This device’s response',
     waitingConnection: 'Waiting for the other device to read…',
+    invitePasted: '1. Invite code pasted',
+    answerPasteIntro: 'Paste this text in the app, in the response field.',
+    waitingApp: 'Waiting for the app to connect…',
     receiving: 'Receiving the vault…',
     steps: {
       prepare: 'Prepare',
@@ -1223,6 +1235,7 @@ const en = {
       'Turning this on asks the browser to let BlindVault read and change data on every site: it needs that to answer the passkey requests of any site.',
     sitePasskeysKept: 'Passkeys already saved stay in their items when this is off.',
     sitePasskeysDenied: 'The browser did not grant the permission. Passkeys stay off.',
+    sitePasskeysShortcut: 'Shortcut to fill the current page',
     recovery: 'Recovery Phrase',
     recoveryCreated: 'The current Recovery Phrase was created on {date} ({id}).',
     recoveryNoBackup:
@@ -1739,13 +1752,22 @@ const ptBR: Messages = {
     noReset:
       'Ninguém, nem o BlindVault, consegue redefinir sua senha local ou recuperar seu cofre por você.',
     recoveryOnly: 'Sua Frase de Recuperação e um backup são o único jeito de recuperar o cofre.',
-    extensionDevice:
-      'Esta extensão é um dispositivo à parte do seu cofre, com cópia própria, separada do app BlindVault.',
-    extensionPair: 'Pareie-a com o app BlindVault ou outro dispositivo do seu cofre.',
+    extensionHeadline: 'Esta extensão é um aparelho a mais do seu cofre',
+    extensionIntro:
+      'Ela guarda a própria cópia, separada do app BlindVault, mesmo no mesmo navegador.',
+    extension: 'Extensão',
+    extensionApp: 'App',
+    extensionPairs: 'parear',
     extensionSync:
-      'Ela só vê itens criados nos seus outros dispositivos depois de uma sincronização.',
+      'Itens criados nos outros aparelhos só aparecem aqui depois de uma sincronização.',
     extensionVersionLock:
-      'Cada atualização da extensão mostra a versão e o hash dos seus arquivos, e nenhum cofre abre até você confirmá-los.',
+      'Cada atualização mostra a versão e o hash dos arquivos, e nenhum cofre abre até você confirmar.',
+    extensionPair: 'Usar o cofre de outro aparelho',
+    extensionPairNote:
+      'Se você já usa o BlindVault. No mesmo computador, os códigos vão por copiar e colar.',
+    extensionTab:
+      'Esta aba vai guardar o cofre aberto. Ela fica fixada no navegador, e fechá-la bloqueia o cofre.',
+    extensionBuild: 'v{version}, hash {hash}…',
     androidDevice:
       'Este app é um dispositivo à parte do seu cofre, com cópia própria, separada do BlindVault no seu navegador.',
     androidPair:
@@ -1969,6 +1991,9 @@ const ptBR: Messages = {
     answerIntro: 'Mostre esta tela ao outro dispositivo, que lê o código com a câmera dele.',
     answerLabel: 'Resposta deste dispositivo',
     waitingConnection: 'Aguardando o outro dispositivo ler…',
+    invitePasted: '1. Código de convite colado',
+    answerPasteIntro: 'Cole este texto no app, no campo de resposta.',
+    waitingApp: 'Aguardando o app se conectar…',
     receiving: 'Recebendo o cofre…',
     steps: {
       prepare: 'Preparar',
@@ -2734,6 +2759,7 @@ const ptBR: Messages = {
       'Ativar pede ao navegador que deixe o BlindVault ler e alterar dados em todos os sites: ele precisa disso para atender os pedidos de passkey de qualquer site.',
     sitePasskeysKept: 'As passkeys já salvas continuam nos itens quando isto está desativado.',
     sitePasskeysDenied: 'O navegador não deu a permissão. As passkeys continuam desativadas.',
+    sitePasskeysShortcut: 'Atalho para preencher a página atual',
     recovery: 'Frase de Recuperação',
     recoveryCreated: 'A Frase de Recuperação atual foi criada em {date} ({id}).',
     recoveryNoBackup:

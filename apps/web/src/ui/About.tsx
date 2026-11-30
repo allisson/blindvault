@@ -10,7 +10,9 @@ import { Icon } from './icons';
 export const RELEASES_URL = 'https://github.com/allisson/blindvault/releases';
 
 /** A value read once, `null` while it is read. */
-function useRead(read: (() => Promise<string | undefined>) | undefined): string | undefined | null {
+export function useRead(
+  read: (() => Promise<string | undefined>) | undefined,
+): string | undefined | null {
   const [value, setValue] = useState<string | undefined | null>(read ? null : undefined);
   useEffect(() => {
     if (!read) return;
