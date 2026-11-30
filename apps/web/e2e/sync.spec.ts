@@ -219,7 +219,7 @@ test('A retires B, then tells it: B merges its retired record and shows the D41 
   const syncA = a.getByTestId('sync');
   await expect(syncA).toContainText(`Tell ${nameB} it is retired`);
   await expect(syncA).toContainText(
-    `On ${nameB}, open Settings → Devices and choose “Sync” next to this device. This device sends ${nameB} only its Device record, marked retired, and the sync ends: ${nameB} then shows that it was retired and stops syncing.`,
+    `On ${nameB}, open Devices and choose “Sync” next to this device. This device sends ${nameB} only its Device record, marked retired, and the sync ends: ${nameB} then shows that it was retired and stops syncing.`,
   );
   await checkSameNetwork(syncA);
   await syncA.getByTestId('sync-first').click();
