@@ -41,7 +41,13 @@ fun Activity.followSystemBars() {
     val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
     // `decorView` creates the decor first: `window.insetsController` throws before `setContentView`.
     window.decorView.windowInsetsController?.setSystemBarsAppearance(if (night) 0 else light, light)
-    window.setBackgroundDrawable(ColorDrawable(if (night) SURFACE_DARK else SURFACE_LIGHT))
+    val surface = if (night) SURFACE_DARK else SURFACE_LIGHT
+    window.setBackgroundDrawable(ColorDrawable(surface))
+    // The three-button navigation bar is drawn by the system in a color of its own, over the window: in
+    // the surface too, with no contrast scrim over it (D316).
+    @Suppress("DEPRECATION")
+    window.navigationBarColor = surface
+    window.isNavigationBarContrastEnforced = false
 }
 
 /** `assets/web/`, apps/web's Android build, with the headers of every response. */

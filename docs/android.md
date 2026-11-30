@@ -96,8 +96,9 @@ Both windows set up their WebView the same way:
   D175 (D297).
 - **Theme** (D314). The activities' theme is `Theme.DeviceDefault.DayNight`, which the WebView reads
   for `prefers-color-scheme`, so the app follows the system's dark theme as a browser does. Since the
-  windows handle a `uiMode` change themselves (§4.1), each sets its system bar icons and its window
-  background, the page's surface color, at creation and on every configuration change.
+  windows handle a `uiMode` change themselves (§4.1), each sets its system bar icons, its window
+  background and the three-button navigation bar, the page's surface color, with no contrast scrim
+  over that bar (D316), at creation and on every configuration change.
 - **Camera.** `onPermissionRequest` grants only `RESOURCE_VIDEO_CAPTURE`, only to the app's origin,
   after the Android `CAMERA` permission is granted at runtime; every other resource is denied. The
   spike read the app's QR codes this way (D282).
