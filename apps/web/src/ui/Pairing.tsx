@@ -1259,7 +1259,9 @@ function blocked(m: Messages, session: VaultSession): string | undefined {
 }
 
 /** Devices offers pairing and re-admission as two cards (D254, D316). */
-const CARD = 'flex flex-col gap-3 rounded-card border border-line bg-raised p-4';
+// On a phone, a card holding a wizard is the wizard's screen: no frame, its action bar on the ground.
+const CARD =
+  'flex flex-col gap-3 rounded-card border border-line bg-raised p-4 max-sm:has-[[data-wizard]]:border-0 max-sm:has-[[data-wizard]]:bg-transparent max-sm:has-[[data-wizard]]:p-0';
 
 /** A, in Settings › Devices: the password again, then the pairing (D202). */
 export function InviteDevice({

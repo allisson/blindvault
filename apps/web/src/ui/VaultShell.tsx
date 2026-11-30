@@ -447,7 +447,7 @@ export function VaultShell({
             </div>
           </>
         ) : null}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="group flex min-w-0 flex-1 flex-col">
           {layout === 'desktop' ? null : (
             <Header
               controller={controller}
@@ -493,7 +493,8 @@ export function VaultShell({
             </main>
           </div>
           {mobile && tabbed(screen) ? (
-            <footer className="grid grid-cols-4 gap-1 border-t border-line p-1">
+            // A wizard's screen takes the foot of a phone for its main action (D316).
+            <footer className="grid grid-cols-4 gap-1 border-t border-line p-1 group-has-[[data-wizard]]:hidden">
               {(
                 [
                   [

@@ -6,6 +6,7 @@ import { type Page, expect, test } from '@playwright/test';
 
 import {
   backButton,
+  confirmPhrase,
   createVault,
   openDevices,
   openSettings,
@@ -193,6 +194,62 @@ test('never breaks a Recovery Phrase word, the longest of the list included, dow
     expect(broken, `words on more than one line at ${String(width)} px`).toBe(0);
     await noOverflow(page, `the phrase at ${String(width)} px`);
   }
+});
+
+/**
+ * How far a wizard's action bar is from the foot of what scrolls, and whether it takes the page's
+ * ground (D316).
+ */
+function wizardBar(page: Page): Promise<{ gap: number; ground: boolean }> {
+  return page.evaluate(() => {
+    const bar = document.querySelector('[data-wizard-bar]');
+    if (!bar) throw new Error('no wizard action bar');
+    const scroller = document.querySelector('[data-testid="scroller"]');
+    const foot = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight;
+    return {
+      gap: Math.round(foot - bar.getBoundingClientRect().bottom),
+      ground:
+        getComputedStyle(bar).backgroundColor === getComputedStyle(document.body).backgroundColor,
+    };
+  });
+}
+
+test('puts a wizard step main action at the foot of a phone screen, on the page ground, short step or long (D316, D318)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/');
+  // A start screen's card: the local password step is short; the version line stays under it.
+  await confirmPhrase(page);
+  const start = await wizardBar(page);
+  expect(start.gap, 'the create step 3 bar, from the foot of the page').toBeLessThanOrEqual(80);
+  expect(start.ground, 'the create step 3 bar takes the page ground').toBe(true);
+  await page.getByTestId('new-password').fill(PASSWORD);
+  await page.getByTestId('confirm-password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create vault', exact: true }).click();
+  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Open the vault', exact: true }).click();
+
+  // Devices: the first step of a pairing, the bottom bar of tabs giving the foot to the action.
+  await openDevices(page);
+  const tabs = page.getByRole('contentinfo');
+  await expect(tabs).toBeVisible();
+  await page.getByTestId('invite-start').click();
+  await expect(page.getByTestId('wizard')).toBeVisible();
+  await expect(tabs).toBeHidden();
+  const pairing = await wizardBar(page);
+  expect(pairing.gap, 'the pairing bar, from the foot of the screen').toBeLessThanOrEqual(24);
+  expect(pairing.ground, 'the pairing bar takes the page ground').toBe(true);
+  // Cancel stays in the header; the tabs come back with the list of devices.
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(tabs).toBeVisible();
+
+  // A step of Settings, with no tabs of its own.
+  await openSettings(page);
+  await page.getByTestId('settings-merge').click();
+  await expect(page.getByTestId('wizard')).toBeVisible();
+  const merge = await wizardBar(page);
+  expect(merge.gap, 'the merge bar, from the foot of the screen').toBeLessThanOrEqual(24);
 });
 
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({
