@@ -40,6 +40,7 @@ import {
 } from '../app/controller';
 import { type KeystoreStatus } from '../app/keystore';
 import { browserPasskeySwitch } from '../extension/passkey-browser';
+import { fillShortcut, shortcutKeys } from '../extension/popup-client';
 import { useLanguage } from '../i18n/context';
 import { LANGUAGES, type Language, type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
@@ -118,6 +119,7 @@ const BARE: ReadonlySet<SettingsPage> = new Set([
   'language',
   'locking',
   'passkey',
+  'sitePasskeys',
   'recovery',
   'regenerate',
   'backup',
@@ -372,6 +374,7 @@ function SettingsPageView({
     merge: m.merge.intro,
     import: m.import.intro,
     passkey: controller.keystoreSupported ? m.keystore.intro : m.settings.passkeyIntro,
+    sitePasskeys: m.settings.sitePasskeysIntro,
   };
   return (
     <div className="flex w-full max-w-2xl flex-col gap-6 p-4" data-settings-page={page}>
@@ -1069,52 +1072,77 @@ function SitePasskeySettings() {
   const [on, setOn] = useState<boolean>();
   const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The fill shortcut's keys as the browser holds them: the user can change or clear them (D283).
+  const [keys, setKeys] = useState<readonly string[]>();
   useEffect(() => {
     let live = true;
     void scripts?.on().then((held) => {
       if (live) setOn(held);
+    });
+    void fillShortcut().then((shortcut) => {
+      if (live) setKeys(shortcut === undefined ? undefined : shortcutKeys(shortcut));
     });
     return () => {
       live = false;
     };
   }, [scripts]);
   if (!scripts || on === undefined) return null;
+  // The switch in a card, the shortcut in a second one (D316); the switch stays native (D312).
   return (
     <section className="flex flex-col gap-4" data-section="site-passkeys">
-      <p className="text-sm">{m.settings.sitePasskeysIntro}</p>
-      <Notice>{m.settings.sitePasskeysPermission}</Notice>
-      <label className={`${TARGET} flex items-center gap-2 text-sm`}>
-        <input
-          type="checkbox"
-          aria-label={m.settings.sitePasskeysSwitch}
-          role="switch"
-          checked={on}
-          disabled={busy}
-          onChange={(e) => {
-            const next = e.target.checked;
-            setDenied(false);
-            setBusy(true);
-            // Called in the click itself: the browser asks the permission only in a user gesture.
-            const work = next ? scripts.enable() : scripts.disable().then(() => false);
-            void work
-              .then(
-                (held) => {
-                  if (next && !held) setDenied(true);
-                },
-                () => undefined,
-              )
-              .then(() => scripts.on())
-              .then(setOn, () => undefined)
-              .finally(() => {
-                setBusy(false);
-              });
-          }}
-          data-testid="site-passkeys-switch"
-        />
-        {m.settings.sitePasskeysSwitch}
-      </label>
-      {denied ? <p role="status">{m.settings.sitePasskeysDenied}</p> : null}
-      <p className="text-sm text-muted">{m.settings.sitePasskeysKept}</p>
+      <div className={CARD}>
+        <label className={`${TARGET} flex items-center justify-between gap-4 font-semibold`}>
+          {m.settings.sitePasskeysSwitch}
+          <input
+            type="checkbox"
+            aria-label={m.settings.sitePasskeysSwitch}
+            role="switch"
+            checked={on}
+            disabled={busy}
+            onChange={(e) => {
+              const next = e.target.checked;
+              setDenied(false);
+              setBusy(true);
+              // Called in the click itself: the browser asks the permission only in a user gesture.
+              const work = next ? scripts.enable() : scripts.disable().then(() => false);
+              void work
+                .then(
+                  (held) => {
+                    if (next && !held) setDenied(true);
+                  },
+                  () => undefined,
+                )
+                .then(() => scripts.on())
+                .then(setOn, () => undefined)
+                .finally(() => {
+                  setBusy(false);
+                });
+            }}
+            data-testid="site-passkeys-switch"
+          />
+        </label>
+        <Notice icon="info">{m.settings.sitePasskeysPermission}</Notice>
+        {denied ? <p role="status">{m.settings.sitePasskeysDenied}</p> : null}
+        <p className="text-sm text-muted">{m.settings.sitePasskeysKept}</p>
+      </div>
+      {keys === undefined ? null : (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-raised px-4 py-3 text-sm"
+          data-testid="fill-shortcut"
+        >
+          <span className="text-muted">{m.settings.sitePasskeysShortcut}</span>
+          <span className="flex gap-1">
+            {keys.map((key, i) => (
+              <kbd
+                key={`${String(i)}${key}`}
+                className="rounded-control border border-line bg-surface px-2 py-1 font-mono text-xs font-semibold text-fg"
+              >
+                {key}
+              </kbd>
+            ))}
+          </span>
+        </div>
+      )}
     </section>
   );
 }

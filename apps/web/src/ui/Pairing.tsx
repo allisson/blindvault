@@ -421,7 +421,8 @@ export function PasteText<C extends string>({
 }: {
   readonly label: string;
   readonly submit: string;
-  readonly onPaste: (text: string) => Promise<C>;
+  /** `via` says whether the camera read the text or it was pasted or typed. */
+  readonly onPaste: (text: string, via: 'camera' | 'text') => Promise<C>;
   readonly errorOf: (check: C) => string | undefined;
   readonly badge?: string;
   readonly hint?: string;
@@ -433,9 +434,9 @@ export function PasteText<C extends string>({
   // Absent outside a secure context, whatever the types say.
   const clipboard = navigator.clipboard as Partial<Clipboard> | undefined;
   const readText = clipboard?.readText?.bind(clipboard);
-  const take = async (value: string): Promise<boolean> => {
+  const take = async (value: string, via: 'camera' | 'text' = 'text'): Promise<boolean> => {
     setWorking(true);
-    const outcome = await onPaste(value);
+    const outcome = await onPaste(value, via);
     setWorking(false);
     setCheck(outcome);
     return outcome === 'ok';
@@ -453,7 +454,7 @@ export function PasteText<C extends string>({
         onRead={(value) => {
           // A text read goes through the same checks as a pasted one.
           setText(value);
-          return take(value);
+          return take(value, 'camera');
         }}
       >
         {readText ? (
@@ -959,6 +960,9 @@ function StageBody({
   const p = m.pairing;
   const r = m.readmission;
   const readmit = flow === 'readmit';
+  // The extension joining by a pasted invite pairs on the same computer, with the app (D203, D316).
+  const [pasted, setPasted] = useState(false);
+  const sameComputer = pasted && platform.kind === 'extension';
   switch (stage.kind) {
     case 'preparing':
       return <p role="status">{p.preparing}</p>;
@@ -1040,7 +1044,10 @@ function StageBody({
             submit={m.join.next}
             badge={p.inviteBadge}
             hint={m.join.scanIntro}
-            onPaste={(text) => controller.joinOffer(text)}
+            onPaste={(text, via) => {
+              setPasted(via === 'text');
+              return controller.joinOffer(text);
+            }}
             errorOf={(check) => payloadError(m, check, flow)}
           />
           <Notice>{leaving}</Notice>
@@ -1065,15 +1072,15 @@ function StageBody({
       return (
         <>
           <StepTitle>{p.codesTitle}</StepTitle>
-          <CodeRead>{m.join.inviteRead}</CodeRead>
+          <CodeRead>{sameComputer ? m.join.invitePasted : m.join.inviteRead}</CodeRead>
           <PayloadText
             text={stage.text}
             label={m.join.answerLabel}
             badge={p.answerBadge}
-            hint={m.join.answerIntro}
+            hint={sameComputer ? m.join.answerPasteIntro : m.join.answerIntro}
           />
           <Notice>{leaving}</Notice>
-          <Waiting>{m.join.waitingConnection}</Waiting>
+          <Waiting>{sameComputer ? m.join.waitingApp : m.join.waitingConnection}</Waiting>
         </>
       );
     case 'connecting':
