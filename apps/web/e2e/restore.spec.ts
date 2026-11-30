@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { type Page, expect, test } from '@playwright/test';
 
-import { backButton, createVault, openSettingsPage, openVault, startScreen } from './create';
+import { createVault, openSettingsPage, openVault, startScreen, toList } from './create';
 import { fillPassword } from './password';
 
 // Creation, export and restore each calibrate or derive Argon2id at about 1 s (D9).
@@ -207,8 +207,7 @@ test('restores a backup by its export password, then recommends Check Recovery P
   // Its action opens Settings with the cursor in the check; back returns to "Vault ready".
   await button(page, 'Check Recovery Phrase').click();
   await expect(page.getByTestId('check-phrase')).toBeFocused();
-  await backButton(page).click();
-  await backButton(page).click();
+  await toList(page);
   await expect(ready).toBeVisible();
   // Closing it counts as both one-time notices: no banner repeats them.
   await openVault(page);

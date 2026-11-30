@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { type Page, expect, test } from '@playwright/test';
 
-import { backButton, createVault, openSettingsPage } from './create';
+import { createVault, openSettingsPage, toList } from './create';
 
 // Calibrating Argon2id targets about 1 s per derivation (D9), on every browser.
 test.setTimeout(120_000);
@@ -135,8 +135,7 @@ test('copies a TOTP code and a secret, then clears the clipboard after the timeo
   await page.getByTestId('clipboardClearSeconds').fill('10');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
-  await backButton(page).click();
-  await backButton(page).click();
+  await toList(page);
 
   await page.getByRole('button', { name: 'New item', exact: true }).click();
   await page.getByRole('button', { name: 'Login', exact: true }).click();
