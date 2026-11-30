@@ -25,6 +25,7 @@ import {
 import { download, phraseLabel, recordIdPrefix } from '../app/backup-file';
 import { devicesOf, eraseAdvice, peerSyncState, rejectedPeersOf } from '../app/devices';
 import { folderNameOf } from '../app/folders';
+import { shortDate } from '../app/short-date';
 import {
   type DevicesFocus,
   type Navigation,
@@ -222,7 +223,7 @@ function SettingsIndex({
       ? s.hintOn
       : s.hintOff,
     recovery: session.recovery
-      ? format(s.hintCreated, { date: date.format(session.recovery.phraseCreatedAt) })
+      ? format(s.hintCreated, { date: shortDate(language, session.recovery.phraseCreatedAt) })
       : undefined,
     backup: last === undefined ? s.hintNever : date.format(last),
     storage: usage === null ? undefined : bytes(language, usage),
@@ -251,14 +252,17 @@ function SettingsIndex({
                   data-testid={`settings-${page}`}
                 >
                   <Icon name={PAGE_ICON[page]} />
-                  <span className="min-w-0 flex-1 font-medium">{pageTitle(m, page, keystore)}</span>
-                  {hint[page] ? (
-                    <span
-                      className={`min-w-0 max-w-1/2 truncate text-sm ${page === 'backup' && last === undefined ? 'text-danger' : 'text-muted'}`}
-                    >
-                      {hint[page]}
-                    </span>
-                  ) : null}
+                  {/* A value that does not fit beside the label goes under it, whole (D318). */}
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+                    <span className="font-medium">{pageTitle(m, page, keystore)}</span>
+                    {hint[page] ? (
+                      <span
+                        className={`min-w-0 text-sm break-words ${page === 'backup' && last === undefined ? 'text-danger' : 'text-muted'}`}
+                      >
+                        {hint[page]}
+                      </span>
+                    ) : null}
+                  </span>
                   <Icon name="chevron-right" className="text-muted" />
                 </button>
               </li>
