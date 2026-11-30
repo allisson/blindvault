@@ -504,6 +504,9 @@ export function StatusPill({
         onClick={() => {
           nav.openSettings('devices');
         }}
+        // The peer's name is what gives way to the bar's room; the whole text stays in the tooltip
+        // and the button's name (D318).
+        title={format(m.shell.live, { name: live.peer.name })}
         data-testid="status-pill"
       >
         <Icon name="refresh-cw" className="size-4 shrink-0" />

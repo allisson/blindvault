@@ -764,6 +764,18 @@ test('a live sync outlives Settings: an item made in the vault reaches the peer 
   await toList(b);
   await button(b, 'Open the vault').click();
   await expect(a.getByTestId('live-sync')).toBeVisible();
+
+  // On a tablet the header keeps the app's name whole, and the live pill gives way: only the
+  // peer's name is cut, its text whole in the tooltip (D318).
+  const whole = await a.locator('aside').getByText('BlindVault', { exact: true }).boundingBox();
+  await a.setViewportSize({ width: 640, height: 900 });
+  const name = await a.locator('header').getByText('BlindVault', { exact: true }).boundingBox();
+  expect(name?.width).toBeCloseTo(whole?.width ?? 0, 0);
+  const pill = a.getByTestId('status-pill');
+  if ((await pill.count()) > 0 && ((await pill.textContent()) ?? '').startsWith('Live with')) {
+    await expect(pill).toHaveAttribute('title', /^Live with .+/);
+  }
+  await a.setViewportSize({ width: 1280, height: 900 });
   await newLogin(a, 'Made while live');
   await expect(button(b, 'Made while live')).toBeVisible({ timeout: 30_000 });
   await expect(b.getByTestId('live-sync')).toBeVisible();

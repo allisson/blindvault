@@ -783,14 +783,15 @@ export function Brand({
 }) {
   const m = useMessages();
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    // The app's name never shrinks: what shares its bar gives way to it (D318).
+    <div className={`flex items-center gap-2 ${compact ? 'min-w-0' : 'shrink-0'}`}>
       <span
         aria-hidden="true"
         className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-accent-ink"
       >
         <Icon name="shield-check" />
       </span>
-      <span className={compact ? 'sr-only' : 'min-w-0 truncate font-semibold'}>{m.app.name}</span>
+      <span className={compact ? 'sr-only' : 'font-semibold whitespace-nowrap'}>{m.app.name}</span>
       {preview ? <PreviewBadge /> : null}
     </div>
   );
