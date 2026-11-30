@@ -32,6 +32,8 @@ export function bytes(language: string, n: number): string {
   return new Intl.NumberFormat(language, {
     style: 'unit',
     unit,
+    // The short "byte" has no plural ("42 byte"); the long one does, in both languages (D318).
+    unitDisplay: unit === 'byte' ? 'long' : 'short',
     maximumFractionDigits: 1,
   }).format(value);
 }
