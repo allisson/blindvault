@@ -98,6 +98,9 @@ async function join(b: Page, offer: string): Promise<string> {
   await expect(text).not.toHaveValue('', { timeout: 30_000 });
   await expect(b.getByTestId('wizard-step')).toHaveText('Step 2 of 4: Exchange the codes');
   await expect(b.getByText(CHANNEL)).toBeVisible();
+  // In the start screen's card, the other device's box goes under the step, not beside it: beside
+  // it, at this width, the response code shrank to 132 px, too small to read.
+  expect((await b.getByTestId('pairing-qr').boundingBox())?.width).toBeGreaterThanOrEqual(240);
   return text.inputValue();
 }
 

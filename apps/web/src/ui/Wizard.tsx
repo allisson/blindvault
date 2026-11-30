@@ -93,6 +93,9 @@ export function Wizard({
   // A failure's screen says what to do itself: no step, so nothing for the other device.
   const other = progress ? current?.other : undefined;
   const otherTitle = current?.otherTitle;
+  // Beside the step on a computer, but under it in a start screen's card: beside it there, the
+  // step's column leaves a QR code too small to read.
+  const beside = other !== undefined && place.card !== true;
   const cancel = onCancel ? (
     <Button variant="quiet" onClick={onCancel} data-testid={cancelTestId}>
       {cancelLabel ?? m.wizard.cancel}
@@ -113,7 +116,7 @@ export function Wizard({
     <ActionsContext.Provider value={actions}>
       <div
         ref={root}
-        className={`flex w-full flex-col gap-3 max-sm:flex-1 ${other ? 'max-w-[35rem] xl:max-w-none xl:flex-row xl:items-start xl:gap-8' : 'max-w-[35rem] max-sm:[&>form]:flex-1'}`}
+        className={`flex w-full flex-col gap-3 max-sm:flex-1 ${beside ? 'max-w-[35rem] xl:max-w-none xl:flex-row xl:items-start xl:gap-8' : other ? 'max-w-[35rem]' : 'max-w-[35rem] max-sm:[&>form]:flex-1'}`}
         data-testid="wizard"
         data-wizard={screen || undefined}
         data-aside={other ? true : undefined}
@@ -166,7 +169,7 @@ export function Wizard({
         {other ? (
           // Beside the step on a computer, under it elsewhere (D316).
           <aside
-            className="flex flex-col gap-2 rounded-card border border-line bg-raised p-4 text-sm xl:w-64 xl:shrink-0"
+            className={`flex flex-col gap-2 rounded-card border border-line bg-raised p-4 text-sm ${beside ? 'xl:w-64 xl:shrink-0' : ''}`}
             data-testid="wizard-other"
           >
             <span className="flex items-center gap-2 font-semibold">
