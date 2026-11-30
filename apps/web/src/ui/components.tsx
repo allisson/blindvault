@@ -927,8 +927,14 @@ export function StorageAlert({
  */
 export const VaultHeld = createContext<'yes' | 'none' | 'unknown'>('yes');
 
-/** Where a wizard's Cancel goes (D254): the header on a phone and on the start screens, if set. */
-export const WizardPlace = createContext<{ readonly header: HTMLElement | null }>({ header: null });
+/**
+ * Where a wizard's Cancel goes (D254): the header on a phone and on the start screens, if set.
+ * `card` is a start screen's card, too narrow for anything beside the step.
+ */
+export const WizardPlace = createContext<{
+  readonly header: HTMLElement | null;
+  readonly card?: boolean;
+}>({ header: null });
 
 /**
  * Before unlock only the Safari warning applies: it does not depend on the vault (D55, D196). With
@@ -1044,7 +1050,7 @@ export function Card({
           ) : null}
           {/* Hidden, not unmounted: a flow in progress keeps what was typed (D192). */}
           <div className={about ? 'hidden' : 'contents'}>
-            <WizardPlace.Provider value={{ header }}>{children}</WizardPlace.Provider>
+            <WizardPlace.Provider value={{ header, card: true }}>{children}</WizardPlace.Provider>
           </div>
           <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 sm:mt-2">
             <p className="font-mono text-xs text-muted">
