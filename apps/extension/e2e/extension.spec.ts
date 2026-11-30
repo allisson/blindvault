@@ -66,3 +66,21 @@ test('registers no service worker of the app (D282)', async ({ context, extensio
   // The extension's own background.js is the only one: the app's sw.js is the web's.
   expect(scripts).toEqual([`chrome-extension://${extensionId}/background.js`]);
 });
+
+test('its pages keep the app’s font, over the one Chrome gives an extension’s body (D319)', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await context.newPage();
+  // The confirmation window, which shares the stylesheet, closes when opened with no request.
+  for (const path of ['index.html', 'popup.html']) {
+    await page.goto(`chrome-extension://${extensionId}/${path}`);
+    await expect(page.locator('#root > *').first()).toBeAttached();
+    const font = await page.evaluate(() => {
+      const s = getComputedStyle(document.body);
+      return { size: s.fontSize, family: s.fontFamily };
+    });
+    expect(font.size, path).toBe('16px');
+    expect(font.family, path).toMatch(/^"Instrument Sans"/);
+  }
+});

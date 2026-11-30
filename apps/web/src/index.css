@@ -374,7 +374,9 @@
   }
 }
 
+/* Chrome gives an extension's pages a body in system-ui at 75 %: the body keeps the app's font (D319). */
 body {
+  font: inherit;
   background-color: var(--color-surface);
   color: var(--color-fg);
   accent-color: var(--color-accent);
