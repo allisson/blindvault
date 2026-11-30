@@ -533,7 +533,7 @@ export function VaultShell({
                 <Button
                   key={icon}
                   variant="quiet"
-                  className="flex min-w-0 flex-col items-center justify-center gap-1 px-1 text-xs aria-[current]:text-accent-text"
+                  className="flex min-w-0 flex-col items-center justify-center gap-1 px-0! text-xs aria-[current]:text-accent-text"
                   aria-current={current ? 'page' : undefined}
                   data-testid={icon === 'monitor-smartphone' ? 'nav-devices' : undefined}
                   onClick={go}

@@ -143,6 +143,28 @@ test('keeps the Settings rows on a phone screen with the system text enlarged (D
   expect(past).toEqual([]);
 });
 
+/** Reloads the unlocked vault in Portuguese, the longest of the two catalogs. */
+async function inPortuguese(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    localStorage.setItem('blindvault.language', 'pt-BR');
+  });
+  await page.reload();
+  await page.getByTestId('unlock-password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
+  await expect(page.getByTestId('lock-state')).toHaveText('Desbloqueado');
+}
+
+test('shows the phone bottom bar labels whole at 375 px in Portuguese (D318)', async ({ page }) => {
+  await create(page, 375);
+  await inPortuguese(page);
+  const labels = page.getByRole('contentinfo').locator('button > span');
+  await expect(labels).toHaveText(['Itens', 'Lixeira', 'Aparelhos', 'Configurações']);
+  const clipped = await labels.evaluateAll((spans) =>
+    spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
+  );
+  expect(clipped).toEqual([]);
+});
+
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({
   page,
 }) => {
