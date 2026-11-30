@@ -1201,6 +1201,8 @@ const en = {
     lockingIntro: 'When the vault locks by itself on this device.',
     autoLock: 'Lock after inactivity',
     hiddenLock: 'Lock after the app is hidden',
+    hiddenLockHint:
+      'Pairing and sync also end when the vault locks. With 0, leaving the app to copy a code ends them at once.',
     hiddenImmediate:
       'At 0 the vault locks as soon as the app is hidden, including during a file picker or passkey prompt on some systems.',
     clipboard: 'Clear the clipboard after',
@@ -2727,6 +2729,8 @@ const ptBR: Messages = {
     lockingIntro: 'Quando o cofre se fecha sozinho neste aparelho.',
     autoLock: 'Bloquear após inatividade',
     hiddenLock: 'Bloquear após o app ficar oculto',
+    hiddenLockHint:
+      'Pareamento e sincronização também terminam quando o cofre bloqueia. Com 0, sair do app para copiar um código já encerra.',
     hiddenImmediate:
       'Com 0 o cofre bloqueia assim que o app fica oculto, inclusive durante um seletor de arquivos ou um pedido de passkey em alguns sistemas.',
     clipboard: 'Limpar a área de transferência após',

@@ -286,6 +286,10 @@ test('keeps each range hint of Locking in one line at 375 px in Portuguese (D318
     spans.map((span) => span.getBoundingClientRect().height),
   );
   for (const height of heights) expect(height).toBeLessThan(24);
+  // Pairing and sync end with a lock, and 0 locks at once on leaving the app (D93, D225).
+  await expect(page.getByTestId('hidden-lock-hint')).toContainText(
+    'Pareamento e sincronização também terminam quando o cofre bloqueia',
+  );
 });
 
 test('keeps a draft, a revealed secret, the selection and the search across both breakpoints (D197)', async ({

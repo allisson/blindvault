@@ -692,6 +692,10 @@ function LockSettings({
         {field('autoLockMinutes', m.settings.autoLock, m.settings.minutes, 1, 60)}
         <div className={`flex flex-col gap-2 ${rule}`}>
           {field('hiddenLockSeconds', m.settings.hiddenLock, m.settings.seconds, 0, 900)}
+          {/* A lock ends an open pairing and an open sync (D93, D225); at 0 hiding the app locks at once. */}
+          <p className="text-sm text-muted" data-testid="hidden-lock-hint">
+            {m.settings.hiddenLockHint}
+          </p>
           {values.hiddenLockSeconds === '0' ? (
             <p className="text-sm text-muted">{m.settings.hiddenImmediate}</p>
           ) : null}
