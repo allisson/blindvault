@@ -37,6 +37,12 @@ const PATHS = {
       <line x1="12" x2="12.01" y1="16" y2="16" />
     </>
   ),
+  clock: (
+    <>
+      <path d="M12 6v6l4 2" />
+      <circle cx="12" cy="12" r="10" />
+    </>
+  ),
   'code-xml': (
     <>
       <path d="m18 16 4-4-4-4" />

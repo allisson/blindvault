@@ -5,7 +5,7 @@ import { type ProviderFlow, type ProviderState, type Unbound } from '../app/prov
 import { useMessages } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { Button, Card, Field, Notice, TARGET } from './components';
-import { ConfirmRequest, Row } from './Confirm';
+import { ConfirmRequest, FACTS, Row } from './Confirm';
 import { Unlock } from './Start';
 
 /** Why an app's domain does not bind it (§7.4, D303). */
@@ -158,7 +158,7 @@ function Password({
     <main data-testid="provider" className="flex min-h-dvh flex-col gap-3 bg-surface p-4 text-fg">
       <header className="text-sm font-semibold">{m.app.name}</header>
       <h1 className="text-title">{m.confirm.passwordTitle}</h1>
-      <dl className="flex flex-col gap-2">
+      <dl className={FACTS}>
         {app ? (
           <Row label={m.confirm.app}>{caller.packageName}</Row>
         ) : (
