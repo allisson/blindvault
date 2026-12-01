@@ -512,8 +512,10 @@ export function VaultShell({
             </main>
           </div>
           {mobile && tabbed(screen) ? (
-            // A wizard's screen takes the foot of a phone for its main action (D316).
-            <footer className="grid grid-cols-4 gap-1 border-t border-line p-1 group-has-[[data-wizard]]:hidden">
+            // A wizard's screen takes the foot of a phone for its main action (D316). The tabs take
+            // the whole width, no gap between them, so "Configurações" stays whole with the
+            // system's text at 115 % (D320).
+            <footer className="grid grid-cols-4 border-t border-line py-1 group-has-[[data-wizard]]:hidden">
               {(
                 [
                   [

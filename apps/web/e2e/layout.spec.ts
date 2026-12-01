@@ -175,6 +175,30 @@ test('shows the phone bottom bar labels whole at 375 px in Portuguese (D318)', a
   expect(clipped).toEqual([]);
 });
 
+/**
+ * The A54 (D320): its text at the system's 115 %, which the Android WebView applies, on a page
+ * already at its 384 px.
+ */
+async function a54Text(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '115%';
+  });
+}
+
+test('shows the phone bottom bar labels whole on the A54, its text at 115 %, in Portuguese (D320)', async ({
+  page,
+}) => {
+  await create(page, 384);
+  await inPortuguese(page);
+  await a54Text(page);
+  const labels = page.getByRole('contentinfo').locator('button > span');
+  await expect(labels).toHaveText(['Itens', 'Lixeira', 'Aparelhos', 'Configurações']);
+  const clipped = await labels.evaluateAll((spans) =>
+    spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
+  );
+  expect(clipped).toEqual([]);
+});
+
 test('never breaks a Recovery Phrase word, the longest of the list included, down to 320 px (D237, D318)', async ({
   page,
 }) => {
