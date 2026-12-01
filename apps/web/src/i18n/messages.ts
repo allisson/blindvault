@@ -928,6 +928,8 @@ const en = {
       'The authenticator did not give what BlindVault needs to unlock. Use the password.',
   },
   vault: {
+    /** Over the open vault in the extension's tab, the session host (extension.md §3, D319). */
+    hostTab: 'This tab holds the open vault. Closing it locks the vault.',
     folders: 'Folders',
     allItems: 'All items',
     items: 'Items',
@@ -2457,6 +2459,7 @@ const ptBR: Messages = {
       'O autenticador não forneceu o que o BlindVault precisa para desbloquear. Use a senha.',
   },
   vault: {
+    hostTab: 'Esta aba guarda o cofre aberto. Fechá-la bloqueia o cofre.',
     folders: 'Pastas',
     allItems: 'Todos os itens',
     items: 'Itens',

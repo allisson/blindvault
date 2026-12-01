@@ -113,13 +113,14 @@ export async function attempt(
   }
 }
 
-interface Violation {
+export interface Violation {
   readonly id: string;
   readonly impact: string | null | undefined;
   readonly targets: string[];
 }
 
-async function violations(page: Page): Promise<Violation[]> {
+/** axe's violations on `page`, or one `axe-failed` with why it could not run. */
+export async function violations(page: Page): Promise<Violation[]> {
   try {
     const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
     return result.violations.map((v) => ({
@@ -138,20 +139,23 @@ async function violations(page: Page): Promise<Violation[]> {
   }
 }
 
-interface Label {
+export interface Label {
   tag: string;
   testid: string;
   text: string;
 }
 
-interface Checks {
+export interface Checks {
   overflowX: boolean;
   clipped: Label[];
   overlaps: { a: Label; b: Label; area: number }[];
 }
 
-/** Runs in the page (or frame): nothing it uses is closed over. */
-function domChecks(): Checks {
+/**
+ * Runs in the page (or frame): nothing it uses is closed over, so the extension's audit also sends
+ * its source to Firefox.
+ */
+export function domChecks(): Checks {
   const root = document.documentElement;
   const rect = (el: Element): DOMRect | undefined => {
     const r = el.getBoundingClientRect();
