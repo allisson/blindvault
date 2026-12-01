@@ -91,7 +91,8 @@ export function AboutBuild() {
         <p>{m.about.informational}</p>
         <p>
           {aboutVerify(m, platform.kind)}{' '}
-          <code className="whitespace-nowrap">shasum -a 256 -c asset-manifest.txt</code>
+          {/* It breaks between its words where it does not fit, as with the system's text at 115 % (D320). */}
+          <code>shasum -a 256 -c asset-manifest.txt</code>
         </p>
       </div>
       <a

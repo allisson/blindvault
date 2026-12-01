@@ -11,6 +11,7 @@ import {
   openDevices,
   openNotices,
   openSettings,
+  openSettingsPage,
   readPhrase,
   startScreen,
   toList,
@@ -197,6 +198,22 @@ test('shows the phone bottom bar labels whole on the A54, its text at 115 %, in 
     spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
   );
   expect(clipped).toEqual([]);
+});
+
+test('keeps About’s verification command inside its card on the A54 (D320)', async ({ page }) => {
+  await create(page, 384);
+  await a54Text(page);
+  await openSettingsPage(page, 'about');
+  const past = await page
+    .getByText('shasum -a 256 -c asset-manifest.txt', { exact: true })
+    .evaluate((code) => {
+      const card = code.closest('div');
+      if (!card) return Infinity;
+      const inner =
+        card.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(card).paddingRight);
+      return code.getBoundingClientRect().right - inner;
+    });
+  expect(past).toBeLessThanOrEqual(0);
 });
 
 test('never breaks a Recovery Phrase word, the longest of the list included, down to 320 px (D237, D318)', async ({
