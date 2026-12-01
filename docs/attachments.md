@@ -1,7 +1,7 @@
 # BlindVault — Attachments
 
-> Normative for attachments; `overview.md` prevails on design. Implements D273, D277, D278 and
-> D279. The bytes on the wire and in a file are in the documents each section names:
+> Normative for attachments; `overview.md` prevails on design. Implements D273, D277, D278, D279
+> and D321. The bytes on the wire and in a file are in the documents each section names:
 > `record-content.md` §4 (the field), `sync-protocol.md` §10.1 (the blob phase),
 > `pairing-protocol.md` §8 and §9 (the blob phase of an admission) and `backup-format.md` (format
 > version 2).
@@ -158,8 +158,25 @@ restores.
 
 ## 8. Import
 
-D124 stands: the import sources' exports carry no files, so a source attachment is dropped and
-named in the item's notes.
+An export that carries a source attachment's file imports it (D321); D273's premise that the
+exports carry no files held for none of 1Password, Bitwarden and Proton Pass.
+
+- **Sources.** 1Password `.1pux`: `files/<documentId>___<name>`, a Document's file by its
+  `documentId`, another item's only once a real export shows how `export.data` cites it.
+  Bitwarden `.zip` with attachments: `attachments/<item name>/<file>` beside `data.json`, the
+  item's name sanitised as Bitwarden sanitises it; a file is imported only when that name points to
+  one item of `data.json`, and a name that repeats imports none of its files. Proton Pass `.zip`:
+  the files each item lists in `files`. A source gains this only once a real export of it is a
+  test fixture.
+- **Field.** Section 3's input rules, from the file's name in the archive and its bytes; `mediaType`
+  is `application/octet-stream`, since an archive gives none.
+- **Write.** Each file is sealed as section 2 says and its bytes wiped; the blobs go in the import's
+  one transaction with its items and folders, so a lock before the commit writes none
+  (overview §15). Before the commit, `navigator.storage.estimate()` must leave room for every blob,
+  or the import is refused with the text of D196.
+- **Not imported.** A file above 10 MiB, an ambiguous link, an attachment of a source without a
+  fixture and one whose file the export does not carry are named in the item's notes
+  (`[Lost attachments: …]`) and counted in the preview by reason. The import caps of D130 stay.
 
 ## 9. Security
 

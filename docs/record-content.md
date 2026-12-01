@@ -167,6 +167,24 @@ A new passkey takes 16 random bytes as `credentialId`; the range admits the cred
 import (D268). The app writes `userName` from the site's `user.name` with each line break replaced
 by a space and cut to 255 code points, and leaves it out when that is empty.
 
+**Imported passkey (D321).** A passkey from another manager's export takes the same map:
+
+- `privateKey`: `packages/crypto` writes the layout from the source's key, never its bytes as
+  they came. A PKCS#8 P-256 key (Bitwarden's `keyValue`, base64url) is imported through WebCrypto
+  as extractable for this step only and exported as JWK; its `d`, `x` and `y` go in the ES256
+  layout. A COSE key (Proton Pass, EC2 P-256 or OKP Ed25519) gives `d` and its point, or the seed.
+  A public key the source gives must match the one derived; every intermediate is wiped
+  (CRYPTO-INV-030).
+- `credentialId`: Bitwarden's GUID as its 16 bytes, or the bytes after its `b64.` prefix; Proton
+  Pass's bytes.
+- `rpId`, `userHandle` and `userName` from the source, under the rules above; `createdAt` from its
+  creation date.
+- `rpName`, the display name, `discoverable` and the counter are not kept.
+
+A passkey is not imported, and is named in its item's notes (`[Passkeys not imported: <rpId>
+(<user name>)]`), when its counter is not 0, its user handle is missing, or its key or any value
+fails the rules above.
+
 ## 5. Factory templates (D20, D165)
 
 Templates are definitions in code. A template sets the fields a new item starts with; the item can
