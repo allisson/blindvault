@@ -153,6 +153,62 @@ test('imports the real Bitwarden export with its passkey, and stores none of its
   expect(stored.found).toEqual([]);
 });
 
+test('imports the real Proton Pass export with its two passkeys, and stores none of its text (D321, D324)', async ({
+  page,
+}) => {
+  const file = fileURLToPath(
+    new URL(
+      '../../../tests/fixtures/imports/protonpass/proton-pass-web-1.44.0.zip',
+      import.meta.url,
+    ),
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await createVault(page, PASSWORD);
+
+  await openSettingsPage(page, 'import');
+  await page
+    .locator('label')
+    .filter({ hasText: /^Proton Pass$/ })
+    .click();
+  await expect(page.getByRole('radio', { name: 'Proton Pass' })).toBeChecked();
+  await page.getByTestId('import-file').setInputFiles(file);
+  await page.getByTestId('file-continue').click();
+  const shown = page.getByTestId('import-preview');
+  await expect(shown).toContainText(
+    '2 items to import into a new folder, Imported from Proton Pass',
+  );
+  await expect(shown).toContainText('2 passkeys imported.');
+  await expect(page.getByTestId('import-passkeys-format')).toHaveCount(0);
+  await page.getByTestId('import-confirm').click();
+  await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
+    'Imported 2 items into Imported from Proton Pass',
+  );
+
+  await toList(page);
+  await page.getByRole('button', { name: /^Imported from Proton Pass / }).click();
+  await page
+    .getByRole('button', { name: /^Personal/ })
+    .first()
+    .click();
+  await button(page, 'webauthn.io').first().click();
+  await expect(page.getByTestId('passkey')).toContainText('webauthn.io');
+
+  // Nothing read from the file reaches IndexedDB or localStorage (§18, CRYPTO-INV-001, D321).
+  const b64 = (s: string) => Buffer.from(s).toString('base64');
+  const stored = await storedPlaintext(page, [
+    'bv-fixture-pp-k7q2m9',
+    'bv-fixture-pp-es256',
+    'Autosaved on https://webauthn.io/',
+    'PPyZq5EG9F7Y+Ew92tgsDg==',
+    'EKIBG+oUoGyfu+O3hEUaxA==',
+    b64('webauthnio-bv-fixture-pp-k7q2m9'),
+    b64('webauthnio-bv-fixture-pp-es256'),
+  ]);
+  expect(stored.chunks).toBeGreaterThan(0);
+  expect(stored.found).toEqual([]);
+});
+
 test('imports the real Bitwarden zip with its attachments, and stores none of their text (D321, D322)', async ({
   page,
 }) => {

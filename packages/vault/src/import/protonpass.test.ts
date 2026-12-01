@@ -1,9 +1,11 @@
+import { createPasskey, initCrypto } from '@blindvault/crypto';
 import { strToU8, zipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { ImportRejectedError } from '../errors';
 import { MAX_ZIP_ENTRIES } from './zip';
 import { parseProtonPassJson, parseProtonPassZip } from './protonpass';
+import type { SourcePasskeyKey } from './source';
 
 // Adapted from BlindPass (`apps/web/src/lib/import/__tests__/protonpass.test.ts`).
 
@@ -79,6 +81,8 @@ describe('Proton Pass JSON export', () => {
           ],
           notes: 'work account',
           folder: ['Personal'],
+          // A passkey whose content does not read is named, never dropped in silence (D321).
+          passkeys: [{ rpId: '', kind: 'lost', reason: 'format' }],
         },
       ],
       skipped: 0,
@@ -290,5 +294,265 @@ describe('Proton Pass zip export', () => {
   it('refuses a zip with no data.json, and a file that is not a zip', () => {
     zipRefused(zipSync({ 'Proton Pass/other.json': strToU8('{}') }), 'not-this-format');
     zipRefused(strToU8(file([])), 'not-this-format');
+  });
+});
+
+// The MessagePack of a Proton Pass passkey's `content` (D324), as its real export writes it.
+type Pack = null | number | string | Pack[] | Map<string, Pack>;
+
+function pack(v: Pack): number[] {
+  if (v === null) return [0xc0];
+  if (typeof v === 'number') {
+    if (v >= 0 && v <= 0x7f) return [v];
+    if (v < 0 && v >= -32) return [0x100 + v];
+    if (v >= 0 && v <= 0xff) return [0xcc, v];
+    if (v >= 0 && v <= 0xffff) return [0xcd, v >> 8, v & 0xff];
+    return [0xce, (v >>> 24) & 0xff, (v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff];
+  }
+  if (typeof v === 'string') {
+    const b = [...new TextEncoder().encode(v)];
+    return b.length < 32 ? [0xa0 | b.length, ...b] : [0xd9, b.length, ...b];
+  }
+  if (Array.isArray(v)) {
+    const head = v.length < 16 ? [0x90 | v.length] : [0xdc, v.length >> 8, v.length & 0xff];
+    return [...head, ...v.flatMap(pack)];
+  }
+  return [0x80 | v.size, ...[...v].flatMap(([k, x]) => [...pack(k), ...pack(x)])];
+}
+
+const tag = (t: string, c: Pack) =>
+  new Map<string, Pack>([
+    ['t', t],
+    ['c', c],
+  ]);
+const int = (n: number) => tag('int', n);
+const raw = (b: Uint8Array) => tag('bytes', [...b]);
+const curve = (n: number) =>
+  tag('int', new Map<string, Pack>([['inner', [n, ...Array<number>(15).fill(0)]]]));
+
+interface Key {
+  kty: string;
+  alg: string;
+  par: Pack[];
+}
+
+async function keyOf(
+  algorithm: 'ES256' | 'EdDSA',
+): Promise<{ key: Key; layout: Uint8Array; x: Uint8Array }> {
+  const created = await createPasskey('webauthn.io', algorithm);
+  const pk = created.privateKey;
+  if (algorithm === 'ES256') {
+    const par = [
+      [int(-1), curve(1)],
+      [int(-2), raw(pk.slice(-64, -32))],
+      [int(-3), raw(pk.slice(-32))],
+      [int(-4), raw(pk.slice(36, 68))],
+    ];
+    return { key: { kty: 'EC2', alg: 'ES256', par }, layout: pk, x: pk.slice(-64, -32) };
+  }
+  const par = [
+    [int(-1), curve(6)],
+    [int(-2), raw(created.publicKey.slice(-32))],
+    [int(-4), raw(pk.slice(16))],
+  ];
+  return { key: { kty: 'OKP', alg: 'EdDSA', par }, layout: pk, x: created.publicKey.slice(-32) };
+}
+
+const CID = Uint8Array.from([0x3c, 0xfc, 0x99, 0xab]);
+const UHD = new TextEncoder().encode('webauthnio-alice');
+const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+
+function content(key: Key, inner: Record<string, Pack> = {}, v: Pack = 1): string {
+  const map = new Map<string, Pack>([
+    [
+      'key',
+      new Map<string, Pack>([
+        ['kty', tag('assign', key.kty)],
+        ['kid', []],
+        ['alg', tag('assign', key.alg)],
+        ['kops', []],
+        ['biv', []],
+        ['par', key.par],
+      ]),
+    ],
+    ['cid', [...CID]],
+    ['rid', 'webauthn.io'],
+    ['uhd', [...UHD]],
+    ['cnt', null],
+    ['ext', new Map<string, Pack>([['hmac_secret', null]])],
+    ['udn', 'alice'],
+    ['un', 'alice'],
+  ]);
+  for (const [k, x] of Object.entries(inner)) map.set(k, x);
+  const outer = new Map<string, Pack>([
+    ['c', pack(map)],
+    ['v', v],
+  ]);
+  return b64(Uint8Array.from(pack(outer)));
+}
+
+const passkeyEntry = (key: Key, change: Record<string, unknown> = {}) => ({
+  keyId: 'PPyZqw',
+  content: content(key),
+  domain: 'webauthn.io',
+  rpId: 'webauthn.io',
+  rpName: 'webauthn.io',
+  userName: 'alice',
+  userDisplayName: 'alice',
+  userId: b64(UHD),
+  createTime: 1796162287,
+  note: '',
+  credentialId: b64(CID),
+  userHandle: b64(UHD),
+  ...change,
+});
+
+const passkeysOf = (...passkeys: unknown[]) =>
+  one({
+    type: 'login',
+    metadata: { name: 'webauthn.io' },
+    content: { itemUsername: 'alice', passkeys },
+  })?.passkeys;
+
+describe('Proton Pass passkeys (D321, D324)', () => {
+  beforeAll(initCrypto);
+
+  it('reads an Ed25519 and a P-256 passkey as its real export writes them', async () => {
+    for (const algorithm of ['EdDSA', 'ES256'] as const) {
+      const { key, layout, x } = await keyOf(algorithm);
+      const [p] = passkeysOf(passkeyEntry(key)) ?? [];
+      expect(p).toMatchObject({
+        rpId: 'webauthn.io',
+        userName: 'alice',
+        kind: 'read',
+        credentialId: CID,
+        userHandle: UHD,
+        createdAt: 1796162287000,
+      });
+      const read = (p as { key: SourcePasskeyKey }).key;
+      expect(read).toEqual(
+        algorithm === 'ES256'
+          ? {
+              format: 'cose',
+              algorithm,
+              d: layout.slice(36, 68),
+              x: layout.slice(-64, -32),
+              y: layout.slice(-32),
+            }
+          : { format: 'cose', algorithm, seed: layout.slice(16), x },
+      );
+    }
+  });
+
+  it('takes a counter of 0 as no counter is taken', async () => {
+    const { key } = await keyOf('EdDSA');
+    const [p] = passkeysOf(passkeyEntry(key, { content: content(key, { cnt: 0 }) })) ?? [];
+    expect(p).toMatchObject({ kind: 'read' });
+  });
+
+  it('leaves out a passkey whose counter is in use, and one with no user handle', async () => {
+    const { key } = await keyOf('EdDSA');
+    expect(
+      passkeysOf(
+        passkeyEntry(key, { content: content(key, { cnt: 5 }) }),
+        passkeyEntry(key, { content: content(key, { cnt: 70000 }) }),
+        passkeyEntry(key, { userHandle: '' }),
+      ),
+    ).toEqual([
+      { rpId: 'webauthn.io', userName: 'alice', kind: 'lost', reason: 'counter' },
+      { rpId: 'webauthn.io', userName: 'alice', kind: 'lost', reason: 'counter' },
+      { rpId: 'webauthn.io', userName: 'alice', kind: 'lost', reason: 'user-handle' },
+    ]);
+  });
+
+  it('names a passkey that is not an object as a format not read', () => {
+    expect(passkeysOf('x')).toEqual([{ rpId: '', kind: 'lost', reason: 'format' }]);
+  });
+
+  const okp = async () => (await keyOf('EdDSA')).key;
+  const swap = (key: Key, label: number, value: Pack): Key => ({
+    ...key,
+    par: key.par.map((p) =>
+      ((p as Pack[])[0] as Map<string, Pack>).get('c') === label ? [int(label), value] : p,
+    ),
+  });
+
+  it.each<[string, (key: Key) => Record<string, unknown>]>([
+    ['content that is not base64', () => ({ content: '!!!' })],
+    ['content that is not MessagePack', () => ({ content: b64(Uint8Array.from([0xc1])) })],
+    [
+      'content with trailing bytes',
+      (k) => ({
+        content: b64(
+          Uint8Array.from([...Uint8Array.from(atob(content(k)), (c) => c.charCodeAt(0)), 0]),
+        ),
+      }),
+    ],
+    ['a content version other than 1', (k) => ({ content: content(k, {}, 2) })],
+    ['a counter that is not a number', (k) => ({ content: content(k, { cnt: 'x' }) })],
+    ['a negative counter', (k) => ({ content: content(k, { cnt: -1 }) })],
+    ['a counter that is a list', (k) => ({ content: content(k, { cnt: [] }) })],
+    ['a cid other than credentialId', (k) => ({ content: content(k, { cid: [1, 2, 3] }) })],
+    ['a uhd other than userHandle', (k) => ({ content: content(k, { uhd: [1] }) })],
+    ['a rid other than rpId', (k) => ({ content: content(k, { rid: 'other.io' }) })],
+    ['a cid byte above 255', (k) => ({ content: content(k, { cid: [...CID.slice(0, 3), 256] }) })],
+    ['a credentialId that is not base64', () => ({ credentialId: 'PPyZq5EG9F7Y-Ew92tgsDg' })],
+    ['a userHandle that is not base64', () => ({ userHandle: 'a' })],
+    ['no createTime', () => ({ createTime: undefined })],
+    ['a createTime in text', () => ({ createTime: '1796162287' })],
+    ['a negative createTime', () => ({ createTime: -1 })],
+    ['an OKP key with the ES256 algorithm', (k) => ({ content: content({ ...k, alg: 'ES256' }) })],
+    ['a key type other than OKP or EC2', (k) => ({ content: content({ ...k, kty: 'RSA' }) })],
+    [
+      'a kty without its tag',
+      (k) => ({ content: content(k, { key: new Map<string, Pack>([['kty', 'OKP']]) }) }),
+    ],
+    ['an OKP curve of P-256', (k) => ({ content: content(swap(k, -1, curve(1))) })],
+    [
+      'a curve of more than one byte',
+      (k) => ({
+        content: content(
+          swap(
+            k,
+            -1,
+            tag('int', new Map<string, Pack>([['inner', [6, 1, ...Array<number>(14).fill(0)]]])),
+          ),
+        ),
+      }),
+    ],
+    ['a seed of 31 bytes', (k) => ({ content: content(swap(k, -4, raw(new Uint8Array(31)))) })],
+    ['a seed tagged as an int', (k) => ({ content: content(swap(k, -4, int(1))) })],
+    ['no seed', (k) => ({ content: content({ ...k, par: k.par.slice(0, 2) }) })],
+    [
+      'a label given twice',
+      (k) => ({ content: content({ ...k, par: [...k.par, k.par[1] ?? null] }) }),
+    ],
+    [
+      'a label no key of its type takes',
+      (k) => ({ content: content({ ...k, par: [...k.par, [int(-3), raw(new Uint8Array(32))]] }) }),
+    ],
+    [
+      'a parameter that is not a pair',
+      (k) => ({ content: content({ ...k, par: [...k.par, [int(-5)]] }) }),
+    ],
+  ])('names a passkey with %s as a format not read', async (_, change) => {
+    const key = await okp();
+    expect(passkeysOf(passkeyEntry(key, change(key)))).toEqual([
+      { rpId: 'webauthn.io', userName: 'alice', kind: 'lost', reason: 'format' },
+    ]);
+  });
+
+  it('names a P-256 key with no y as a format not read', async () => {
+    const { key } = await keyOf('ES256');
+    const noY = { ...key, par: key.par.filter((_, i) => i !== 2) };
+    expect(passkeysOf(passkeyEntry(noY, { content: content(noY) }))).toMatchObject([
+      { kind: 'lost', reason: 'format' },
+    ]);
+  });
+
+  it('reads passkeys of logins only, and none from an item with none', () => {
+    expect(passkeysOf()).toBeUndefined();
+    const note = one({ type: 'note', metadata: { name: 'n' }, content: { passkeys: ['x'] } });
+    expect(note?.passkeys).toBeUndefined();
   });
 });

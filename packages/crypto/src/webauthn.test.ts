@@ -11,6 +11,7 @@ import {
   authenticatorData,
   createPasskey,
   ecdsaDer,
+  importPasskeyCoseKey,
   importPasskeyKey,
   passkeyAlgorithm,
   passkeyPublicKey,
@@ -577,5 +578,88 @@ describe('importPasskeyKey (record-content.md §4, D321, CRYPTO-INV-030)', () =>
       '304e020100301006072a8648ce3d020106052b81040022043730350201010430' + '11'.repeat(48),
     );
     await refuses(p384);
+  });
+});
+
+describe('importPasskeyCoseKey (record-content.md §4, D324, CRYPTO-INV-030)', () => {
+  const P256_P = 'ffffffff00000001000000000000000000000000ffffffffffffffffffffffff';
+  const ec2 = (d = RFC6979_D, x = RFC6979_X, y = RFC6979_Y) =>
+    ({ algorithm: 'ES256', d: fromHex(d), x: fromHex(x), y: fromHex(y) }) as const;
+  const okp = (seed = RFC8032_SEED, x = RFC8032_PUBLIC) =>
+    ({ algorithm: 'EdDSA', seed: fromHex(seed), x: fromHex(x) }) as const;
+
+  async function refuses(source: Parameters<typeof importPasskeyCoseKey>[0]) {
+    await expect(importPasskeyCoseKey(source)).rejects.toThrow(EncodingError);
+  }
+
+  it('writes an EC2 key in the ES256 layout, its source left unchanged', async () => {
+    const source = ec2();
+    const key = await importPasskeyCoseKey(source);
+    expect(toHex(key)).toBe(toHex(es256(RFC6979_D)));
+    expect(source).toEqual(ec2());
+  });
+
+  it('writes an OKP seed in the EdDSA layout, its source left unchanged', async () => {
+    const source = okp();
+    const key = await importPasskeyCoseKey(source);
+    expect(toHex(key)).toBe(toHex(eddsa(RFC8032_SEED)));
+    expect(key.buffer).not.toBe(source.seed.buffer);
+    expect(source).toEqual(okp());
+  });
+
+  it('signs assertions that the public keys the source gives verify', async () => {
+    const clientDataJSON = utf8('{"type":"webauthn.get"}');
+    const es = await signPasskeyAssertion(
+      await importPasskeyCoseKey(ec2()),
+      'a.com',
+      clientDataJSON,
+    );
+    const spki = fromHex(
+      `3059301306072a8648ce3d020106082a8648ce3d03010703420004${RFC6979_X}${RFC6979_Y}`,
+    );
+    const esSigned = concat(es.authenticatorData, sha256(clientDataJSON));
+    expect(await verifyEs256(spki, es.signature, esSigned)).toBe(true);
+    const ed = await signPasskeyAssertion(
+      await importPasskeyCoseKey(okp()),
+      'a.com',
+      clientDataJSON,
+    );
+    const edSigned = concat(ed.authenticatorData, sha256(clientDataJSON));
+    expect(lib().crypto_sign_verify_detached(ed.signature, edSigned, fromHex(RFC8032_PUBLIC))).toBe(
+      true,
+    );
+  });
+
+  it('refuses an EC2 point that does not match d, or lies off the curve', async () => {
+    const other = await createPasskey('example.com', 'ES256');
+    await refuses(
+      ec2(
+        RFC6979_D,
+        toHex(other.privateKey.subarray(-64, -32)),
+        toHex(other.privateKey.subarray(-32)),
+      ),
+    );
+    await refuses(ec2(RFC6979_D, RFC6979_X, RFC6979_Y.replace(/.$/, '0')));
+    await refuses(ec2(RFC6979_D, P256_P, RFC6979_Y));
+  });
+
+  it('refuses an EC2 d of 0 or n', async () => {
+    await refuses(ec2('00'.repeat(32)));
+    await refuses(ec2(P256_N));
+  });
+
+  it("refuses an OKP x that is not the seed's public key", async () => {
+    await refuses(okp(RFC8032_SEED, RFC8032_PUBLIC.replace(/^../, '00')));
+    await refuses(okp(RFC8032_SEED, '00'.repeat(32)));
+  });
+
+  it.each([
+    ['an EC2 d of 31 bytes', () => ec2(RFC6979_D.slice(2))],
+    ['an EC2 x of 33 bytes', () => ec2(RFC6979_D, `00${RFC6979_X}`)],
+    ['an EC2 y of 0 bytes', () => ec2(RFC6979_D, RFC6979_X, '')],
+    ['an OKP seed of 33 bytes', () => okp(`${RFC8032_SEED}00`)],
+    ['an OKP x of 31 bytes', () => okp(RFC8032_SEED, RFC8032_PUBLIC.slice(2))],
+  ])('refuses %s', async (_, source) => {
+    await refuses(source());
   });
 });

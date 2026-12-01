@@ -1,14 +1,20 @@
 // Proton Pass's unencrypted JSON export, the `Proton Pass/data.json` of its zip (overview §15,
 // D123). Copied from BlindPass's parser and adapted to `SourceItem` (architecture.md, BlindPass
 // inventory): each vault is a folder, and content keys no reader takes are kept as fields. A
-// PGP-encrypted export is refused (D146): as an armored message, and as the zip's `data.pgp`.
+// PGP-encrypted export is refused (D146): as an armored message, and as the zip's `data.pgp`. A
+// login's passkeys are read from their MessagePack `content` (D321, D324).
 
 import { ImportRejectedError } from '../errors';
+import { type MessagePack, readMessagePack, wipeMessagePack } from './msgpack';
 import {
   type Json,
+  type PasskeyLoss,
   type SourceField,
   type SourceItem,
   type SourceParse,
+  type SourcePasskey,
+  type SourcePasskeyKey,
+  base64,
   field,
   isObject,
   object,
@@ -93,11 +99,137 @@ function content(type: string, c: Json): SourceField[] {
   }
 }
 
+/** The `c` of a `{t, c}` tagged value whose `t` is `tag` (D324). */
+function tagged(value: MessagePack | undefined, tag: string): MessagePack | undefined {
+  if (!(value instanceof Map) || value.size !== 2 || value.get('t') !== tag) return undefined;
+  return value.get('c');
+}
+
+/** An array of uint8 as bytes, copied; `undefined` for anything else. */
+function bytesOf(value: MessagePack | undefined): Uint8Array | undefined {
+  if (!Array.isArray(value)) return undefined;
+  if (!value.every((b) => typeof b === 'number' && Number.isInteger(b) && b >= 0 && b <= 0xff)) {
+    return undefined;
+  }
+  return Uint8Array.from(value as number[]);
+}
+
+/** A 32-byte coordinate, `{t: "bytes", c: <32 uint8>}`. */
+function coordinate(value: MessagePack | undefined): Uint8Array | undefined {
+  const bytes = bytesOf(tagged(value, 'bytes'));
+  if (bytes?.length === 32) return bytes;
+  bytes?.fill(0);
+  return undefined;
+}
+
+/** The curve, `{t: "int", c: {inner: <16 uint8, little-endian>}}`, when it fits in a byte. */
+function curve(value: MessagePack | undefined): number | undefined {
+  const inner = tagged(value, 'int');
+  if (!(inner instanceof Map) || inner.size !== 1) return undefined;
+  const bytes = bytesOf(inner.get('inner'));
+  if (bytes?.length !== 16 || bytes.subarray(1).some((b) => b !== 0)) return undefined;
+  return bytes[0];
+}
+
+const COSE_KEYS = {
+  OKP: { alg: 'EdDSA', crv: 6, labels: [-1, -2, -4] },
+  EC2: { alg: 'ES256', crv: 1, labels: [-1, -2, -3, -4] },
+} as const;
+
+/** The COSE key of a passkey's `content` (D324), or `undefined` when its shape is not read. */
+function coseKey(value: MessagePack | undefined): SourcePasskeyKey | undefined {
+  if (!(value instanceof Map)) return undefined;
+  const kty = tagged(value.get('kty'), 'assign');
+  const spec = kty === 'OKP' || kty === 'EC2' ? COSE_KEYS[kty] : undefined;
+  const par = value.get('par');
+  if (!spec || tagged(value.get('alg'), 'assign') !== spec.alg || !Array.isArray(par)) {
+    return undefined;
+  }
+  const params = new Map<number, MessagePack>();
+  for (const pair of par) {
+    if (!Array.isArray(pair) || pair.length !== 2) return undefined;
+    const label = tagged(pair[0], 'int');
+    if (typeof label !== 'number' || params.has(label)) return undefined;
+    params.set(label, pair[1] ?? null);
+  }
+  const labels: readonly number[] = spec.labels;
+  if (params.size !== labels.length || ![...params.keys()].every((l) => labels.includes(l))) {
+    return undefined;
+  }
+  if (curve(params.get(-1)) !== spec.crv) return undefined;
+  const x = coordinate(params.get(-2));
+  const secret = coordinate(params.get(-4));
+  const y = kty === 'EC2' ? coordinate(params.get(-3)) : undefined;
+  if (x && secret && kty === 'OKP') return { format: 'cose', algorithm: 'EdDSA', seed: secret, x };
+  if (x && secret && y) return { format: 'cose', algorithm: 'ES256', d: secret, x, y };
+  for (const part of [x, secret, y]) part?.fill(0);
+  return undefined;
+}
+
+function sameBytes(a: Uint8Array, value: MessagePack | undefined): boolean {
+  const b = bytesOf(value);
+  return b?.length === a.length && b.every((x, i) => x === a[i]);
+}
+
+/** The second-level map of a passkey's `content`: `{c: <uint8 of MessagePack>, v: 1}`. */
+function inner(content: string): MessagePack | undefined {
+  const raw = base64(content);
+  if (raw === undefined) return undefined;
+  const outer = readMessagePack(raw);
+  raw.fill(0);
+  const bytes = outer instanceof Map && outer.get('v') === 1 ? bytesOf(outer.get('c')) : undefined;
+  wipeMessagePack(outer);
+  if (bytes === undefined) return undefined;
+  const read = readMessagePack(bytes);
+  bytes.fill(0);
+  return read;
+}
+
+function passkey(entry: unknown): SourcePasskey {
+  if (!isObject(entry)) return { rpId: '', kind: 'lost', reason: 'format' };
+  const userName = text(entry.userName);
+  const named = { rpId: text(entry.rpId), ...(userName ? { userName } : {}) };
+  const lost = (reason: PasskeyLoss): SourcePasskey => ({ ...named, kind: 'lost', reason });
+  const c = inner(text(entry.content));
+  try {
+    if (!(c instanceof Map)) return lost('format');
+    const cnt = c.get('cnt');
+    // No counter, or 0, is what the app signs with; a site holding more may take it for a clone.
+    if (typeof cnt === 'number' && cnt > 0) return lost('counter');
+    if (cnt !== null && cnt !== 0) return lost('format');
+    if (text(entry.userHandle) === '') return lost('user-handle');
+    const credentialId = base64(text(entry.credentialId));
+    const userHandle = base64(text(entry.userHandle));
+    const createdAt = typeof entry.createTime === 'number' ? entry.createTime * 1000 : NaN;
+    if (
+      credentialId === undefined ||
+      userHandle === undefined ||
+      !sameBytes(credentialId, c.get('cid')) ||
+      !sameBytes(userHandle, c.get('uhd')) ||
+      c.get('rid') !== named.rpId ||
+      !Number.isSafeInteger(createdAt) ||
+      createdAt < 0
+    ) {
+      return lost('format');
+    }
+    const key = coseKey(c.get('key'));
+    if (key === undefined) return lost('format');
+    return { ...named, kind: 'read', key, credentialId, userHandle, createdAt };
+  } finally {
+    wipeMessagePack(c);
+  }
+}
+
+function passkeys(type: string, c: Json): SourcePasskey[] {
+  return type === 'login' && Array.isArray(c.passkeys) ? c.passkeys.map(passkey) : [];
+}
+
 function item(entry: Json, data: Json, folder: string[]): SourceItem {
   const type = text(data.type);
   const template = TEMPLATES.get(type);
   const meta = object(data.metadata);
   const c = object(data.content);
+  const found = passkeys(type, c);
   return {
     title: text(meta.name),
     ...(template ? { template } : { category: `Proton ${type || 'item'}` }),
@@ -108,6 +240,7 @@ function item(entry: Json, data: Json, folder: string[]): SourceItem {
       ...extras(Array.isArray(data.extraFields) ? data.extraFields : []),
     ],
     ...optional(text(meta.note), folder),
+    ...(found.length > 0 ? { passkeys: found } : {}),
   };
 }
 

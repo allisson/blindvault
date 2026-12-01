@@ -389,3 +389,45 @@ export async function importPasskeyKey(source: Uint8Array): Promise<Uint8Array> 
   }
   return key;
 }
+
+/** A passkey key as a COSE key gives it (Proton Pass's `content`, D324), each value 32 bytes. */
+export type CosePasskeyKey =
+  | {
+      readonly algorithm: 'ES256';
+      readonly d: Uint8Array;
+      readonly x: Uint8Array;
+      readonly y: Uint8Array;
+    }
+  | { readonly algorithm: 'EdDSA'; readonly seed: Uint8Array; readonly x: Uint8Array };
+
+/**
+ * Rewrites a COSE passkey key from another manager's export in a layout of record-content.md §4
+ * (D324, CRYPTO-INV-030): EC2 P-256's `d`, `x` and `y` written in the ES256 layout and rewritten
+ * by `importPasskeyKey`, with its signature check; an OKP Ed25519 seed written in the EdDSA layout
+ * only once the public key libsodium derives from it equals `x`. `source` is left unchanged; the
+ * caller wipes it.
+ */
+export async function importPasskeyCoseKey(source: CosePasskeyKey): Promise<Uint8Array> {
+  if (source.algorithm === 'ES256') {
+    const { d, x, y } = source;
+    if (d.length !== 32 || x.length !== 32 || y.length !== 32) {
+      throw new EncodingError('imported COSE P-256 key values are not 32 bytes');
+    }
+    const layout = concat(ES256_HEAD, d, ES256_MIDDLE, x, y);
+    try {
+      return await importPasskeyKey(layout);
+    } finally {
+      layout.fill(0);
+    }
+  }
+  const { seed, x } = source;
+  if (seed.length !== 32 || x.length !== 32) {
+    throw new EncodingError('imported COSE Ed25519 key values are not 32 bytes');
+  }
+  const pair = lib().crypto_sign_seed_keypair(seed);
+  pair.privateKey.fill(0);
+  if (!lib().memcmp(pair.publicKey, x)) {
+    throw new EncodingError('imported passkey public key does not match its seed');
+  }
+  return concat(EDDSA_HEAD, seed);
+}

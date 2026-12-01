@@ -1,21 +1,23 @@
 // The key of every passkey a parser read, rewritten by `packages/crypto` in a fixed layout before
 // the mapping (record-content.md §4, D321, CRYPTO-INV-030): the source's bytes never reach a field.
 
-import { EncodingError, importPasskeyKey } from '@blindvault/crypto';
+import { EncodingError, importPasskeyCoseKey, importPasskeyKey } from '@blindvault/crypto';
 
 import { type PasskeyValue, isValidPasskeyValue, passkeyUserName } from '../item';
-import type { SourceParse, SourcePasskey } from './source';
+import { type SourceParse, type SourcePasskey, wipePasskeyKey } from './source';
 
 async function rewrite(p: Extract<SourcePasskey, { kind: 'read' }>): Promise<SourcePasskey> {
   const named = { rpId: p.rpId, ...(p.userName === undefined ? {} : { userName: p.userName }) };
   let privateKey: Uint8Array;
   try {
-    privateKey = await importPasskeyKey(p.pkcs8);
+    const { key } = p;
+    privateKey =
+      key.format === 'pkcs8' ? await importPasskeyKey(key.bytes) : await importPasskeyCoseKey(key);
   } catch (e) {
     if (e instanceof EncodingError) return { ...named, kind: 'lost', reason: 'format' };
     throw e;
   } finally {
-    p.pkcs8.fill(0);
+    wipePasskeyKey(p.key);
   }
   const userName = p.userName === undefined ? undefined : passkeyUserName(p.userName);
   const value: PasskeyValue = {

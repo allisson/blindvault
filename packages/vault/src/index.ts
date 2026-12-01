@@ -179,4 +179,5 @@ export {
   type SourceItem,
   type SourceParse,
   type SourcePasskey,
+  type SourcePasskeyKey,
 } from './import/source';
