@@ -4,18 +4,21 @@
 // as a status and the discard confirmation as a named dialog. The templates are partial: a node they
 // leave out may be there, a node they list must be, in that order. Each runs at the three widths.
 
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 
-import { WIDTHS } from './axe';
+import { THEMES, WIDTHS, audit } from './axe';
 import {
   answerConfirmation,
   createVault,
+  openDevices,
   openVault,
   readPhrase,
   startScreen,
   toList,
 } from './create';
+import { expirePairing } from './expired';
 import { lock } from './lock';
+import { PAIRING_URL } from '../playwright.config';
 
 // Creating a vault calibrates Argon2id at about 1 s (D9), and the unlock runs it again.
 test.setTimeout(180_000);
@@ -23,7 +26,8 @@ test.setTimeout(180_000);
 const PASSWORD = 'quartz-lantern-velvet-harbor-9214';
 const TOTP =
   'otpauth://totp/ACME:ana@acme.example?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=ACME';
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const button = (scope: Page | Locator, name: string) =>
+  scope.getByRole('button', { name, exact: true });
 
 test.beforeEach(async ({ page }) => {
   // The clipboard write succeeds the same way in every browser (see totp.spec.ts).
@@ -343,3 +347,142 @@ for (const [layout, width] of WIDTHS) {
     `);
   });
 }
+
+for (const [layout, width] of WIDTHS) {
+  test(`the sidebar, the bottom bar, the status card and Devices read as they should to a screen reader, ${layout} (D316)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await createVault(page, PASSWORD);
+    const body = page.locator('body');
+
+    // The way around and the status: a desktop's sidebar with its status card; a tablet's header
+    // with the notices' pill, the same sidebar in Menu's drawer; a phone's header, its status line
+    // above the list and its bottom bar of four tabs, the page shown marked as current (D316).
+    // WebKit's plain Safari tab adds a notice of its own, so the count is any.
+    if (layout === 'desktop') {
+      await expect(body).toMatchAriaSnapshot(`
+        - complementary:
+          - text: BlindVault
+          - navigation "Folders":
+            - button "All items"
+          - navigation "Navigation":
+            - button "Devices"
+            - button "Settings"
+          - region "Notices":
+            - text: Unlocked
+            - button /^\\d+ notices$/
+            - paragraph: No backup yet
+          - button "Lock now"
+      `);
+    } else if (layout === 'tablet') {
+      await expect(body).toMatchAriaSnapshot(`
+        - banner:
+          - button "Menu"
+          - text: BlindVault
+          - button /^\\d+ notices$/
+          - text: Unlocked
+          - button "Lock"
+      `);
+      await button(page, 'Menu').click();
+      await expect(page.locator('#sidebar-drawer')).toMatchAriaSnapshot(`
+        - navigation "Folders":
+          - button "All items"
+        - navigation "Navigation":
+          - button "Devices"
+          - button "Settings"
+        - region "Notices":
+          - button /^\\d+ notices$/
+          - paragraph: No backup yet
+        - button "Lock now"
+      `);
+      await page.keyboard.press('Escape');
+    } else {
+      await expect(body).toMatchAriaSnapshot(`
+        - banner:
+          - text: BlindVault
+          - text: Unlocked
+          - button "New item"
+          - button "Lock"
+        - main:
+          - region "Items":
+            - searchbox "Search"
+            - button /^\\d+ notices · /
+        - contentinfo:
+          - button "Items"
+          - button "Trash"
+          - button "Devices"
+          - button "Settings"
+      `);
+      await expect(button(page.getByRole('contentinfo'), 'Items')).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    }
+
+    // Devices: its title, the one-device card with its two actions, this device's row and the
+    // re-admission (D316).
+    await openDevices(page);
+    await expect(page.getByRole('main')).toMatchAriaSnapshot(`
+      - main:
+        - heading "Devices" [level=1]
+        - heading "Your vault exists only on this device" [level=2]
+        - paragraph: /only device of this vault/
+        - button "Pair a device…"
+        - button "Make a backup"
+        - list:
+          - listitem:
+            - text: /This device Registered on /
+            - button "Rename"
+        - button "Re-admit a device…"
+    `);
+    if (layout === 'mobile') {
+      await expect(button(page.getByRole('contentinfo'), 'Devices')).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    } else {
+      if (layout === 'tablet') await button(page, 'Menu').click();
+      await expect(
+        button(page.getByRole('navigation', { name: 'Navigation' }), 'Devices'),
+      ).toHaveAttribute('aria-current', 'page');
+    }
+  });
+}
+
+test.describe("a pairing's error screen", () => {
+  // Firefox gathers no ICE candidate on `localhost`: the pairing runs on 127.0.0.1.
+  test.use({ baseURL: PAIRING_URL });
+
+  for (const [layout, width] of WIDTHS) {
+    test(`a pairing's error screen reads as it should to a screen reader, with no axe violation, ${layout} (D238, D316)`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      // The app reads the clock it found at load: a fake one goes in before (it runs at real speed).
+      await page.clock.install();
+      await page.goto('/');
+      await createVault(page, PASSWORD);
+      await expirePairing(page, PASSWORD);
+      // What happened is an alert, then what to do and the two ways out (D316).
+      await expect(page.getByRole('main')).toMatchAriaSnapshot(`
+        - main:
+          - heading "Devices" [level=1]
+          - heading "Pair a device" [level=2]
+          - heading "The pairing expired" [level=3]
+          - alert: The pairing took too long and expired.
+          - paragraph: What to do
+          - paragraph: /come back to the app soon/
+          - button "Start again"
+          - button "Open Locking"
+      `);
+      for (const theme of THEMES) {
+        await page.emulateMedia({ colorScheme: theme });
+        await audit(page, `a pairing's error screen, ${theme} theme`);
+      }
+    });
+  }
+});

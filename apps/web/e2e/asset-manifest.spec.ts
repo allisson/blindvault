@@ -30,7 +30,10 @@ test('serves asset-manifest.txt, whose lines match the served files and cover ev
     expect(createHash('sha256').update(body).digest('hex'), path).toBe(hash);
   }
 
-  // Every script and stylesheet the app loads is listed.
+  // The self-hosted fonts are listed, so the reproducible build covers them (D316).
+  expect(paths.filter((p) => p.endsWith('.woff2')).length).toBeGreaterThan(0);
+
+  // Every script, stylesheet and font the app loads is listed.
   const loaded: string[] = [];
   page.on('requestfinished', (r) => {
     const url = new URL(r.url());
@@ -39,5 +42,6 @@ test('serves asset-manifest.txt, whose lines match the served files and cover ev
   await page.goto('/');
   await startScreen(page);
   expect(loaded.length).toBeGreaterThan(0);
+  expect(loaded.filter((p) => p.endsWith('.woff2')).length).toBeGreaterThan(0);
   for (const path of loaded) expect(paths, path).toContain(path);
 });

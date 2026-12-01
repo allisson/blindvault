@@ -564,12 +564,12 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ### New UX Gate
 
-- [ ] axe reports no violation on any screen in both themes at the three widths, the extension and the Android shell included
-- [ ] `keyboard.spec.ts`, `screen-reader.spec.ts`, `motion.spec.ts` and `layout.spec.ts` cover every new screen and control (sidebar, status card, bottom bar, Devices, pairing error screens)
-- [ ] Every security warning and confirmation still shown and asserted (exact text in the e2e specs or `warnings.test.ts`); the unlocked state visible on every vault screen; the storage warning not dismissable
-- [ ] CRYPTO-INV-024 and clipboard clearing (D54, D151) still asserted on the new rows and toasts
-- [ ] No request leaves for a font; the reproducible build covers the font files
-- [ ] The owner approves rc.6 after a hands-on test and rc.7 after the audit
+- [x] axe reports no violation on any screen in both themes at the three widths, the extension and the Android shell included
+- [x] `keyboard.spec.ts`, `screen-reader.spec.ts`, `motion.spec.ts` and `layout.spec.ts` cover every new screen and control (sidebar, status card, bottom bar, Devices, pairing error screens)
+- [x] Every security warning and confirmation still shown and asserted (exact text in the e2e specs or `warnings.test.ts`); the unlocked state visible on every vault screen; the storage warning not dismissable
+- [x] CRYPTO-INV-024 and clipboard clearing (D54, D151) still asserted on the new rows and toasts
+- [x] No request leaves for a font; the reproducible build covers the font files
+- [x] The owner approves rc.6 after a hands-on test and rc.7 after the audit
 
 ---
 
