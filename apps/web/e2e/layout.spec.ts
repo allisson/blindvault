@@ -239,8 +239,11 @@ test('keeps a creation step’s fields clear of its actions when the keyboard sh
   // The keyboard leaves the WebView 440 px of the A54's 750.
   await page.setViewportSize({ width: 384, height: 440 });
   await a54Text(page);
+  // Brought into view as focusing it does, at the nearest edge, where actions at the foot would
+  // lie over it; WebKit scrolls on focus only later.
   const hidden = (field: Locator) =>
     field.evaluate((el) => {
+      el.scrollIntoView({ block: 'nearest' });
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return !(hit && el.contains(hit));
