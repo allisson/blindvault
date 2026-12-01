@@ -1,7 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ImportRejectedError } from '../errors';
-import { parseBitwardenJson } from './bitwarden';
+import { parseBitwardenJson, parseBitwardenZip } from './bitwarden';
+
+// The entries `readZip` gives, so a test sees the bytes the parser wipes.
+const zipped = vi.hoisted(() => ({ entries: new Map<string, Uint8Array>() }));
+vi.mock('./zip', async (actual) => {
+  const real = await actual<typeof import('./zip')>();
+  return {
+    ...real,
+    readZip: (bytes: Uint8Array) => {
+      zipped.entries = real.readZip(bytes);
+      return zipped.entries;
+    },
+  };
+});
 
 // Adapted from BlindPass (`apps/web/src/lib/import/__tests__/bitwarden.test.ts`).
 
@@ -345,5 +359,123 @@ describe('Bitwarden passkeys (D321, D322)', () => {
     expect(
       one({ type: 2, name: 'x', secureNote: {}, login: { fido2Credentials: [credential()] } }),
     ).not.toHaveProperty('passkeys');
+  });
+});
+
+describe('Bitwarden zip with attachments (D321, D322)', () => {
+  const note = (name: string) => ({ type: 2, name, secureNote: { type: 0 } });
+  const zip = (names: string[], files: Record<string, string>) =>
+    zipSync({
+      'data.json': strToU8(file(names.map(note))),
+      ...Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])),
+    });
+  const read = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  const held = (names: string[], files: Record<string, string>) => {
+    const parse = parseBitwardenZip(zip(names, files));
+    return {
+      files: parse.items.map((i) => (i.files ?? []).map((f) => `${f.name}=${read(f.bytes)}`)),
+      unlinked: parse.unlinked ?? [],
+    };
+  };
+
+  it('gives each item the files of the folder its name sanitises to', () => {
+    expect(
+      held(['Bank: A/B', 'webauthn.io', 'a<>b', 'none'], {
+        'attachments/Bank_ A_B/statement.txt': 's',
+        'attachments/Bank_ A_B/scan.png': 'p',
+        'attachments/webauthn.io/readme.txt': 'r',
+        'attachments/a_b/x.txt': 'x',
+      }),
+    ).toEqual({
+      files: [['statement.txt=s', 'scan.png=p'], ['readme.txt=r'], ['x.txt=x'], []],
+      unlinked: [],
+    });
+  });
+
+  it('links no folder of a repeated name, nor its suffixed ones', () => {
+    expect(
+      held(['Twin', 'Twin', 'One'], {
+        'attachments/Twin/twin.txt': '1',
+        'attachments/Twin_1/twin.txt': '2',
+        'attachments/One/one.txt': '3',
+      }),
+    ).toEqual({
+      files: [[], [], ['one.txt=3']],
+      unlinked: ['attachments/Twin/twin.txt', 'attachments/Twin_1/twin.txt'],
+    });
+  });
+
+  it('links no folder two names sanitise to', () => {
+    expect(held(['a:b', 'a?b'], { 'attachments/a_b/f.txt': 'f' })).toEqual({
+      files: [[], []],
+      unlinked: ['attachments/a_b/f.txt'],
+    });
+  });
+
+  it('links a suffixed folder that is an item’s own name when no repeated name gives it', () => {
+    expect(
+      held(['Item_1', 'Item'], {
+        'attachments/Item_1/a.txt': 'a',
+        'attachments/Item/b.txt': 'b',
+      }),
+    ).toEqual({ files: [['a.txt=a'], ['b.txt=b']], unlinked: [] });
+    expect(held(['Item_1', 'Item', 'Item'], { 'attachments/Item_1/a.txt': 'a' })).toEqual({
+      files: [[], [], []],
+      unlinked: ['attachments/Item_1/a.txt'],
+    });
+  });
+
+  it('names and wipes every other file: no item, nested, outside attachments/', () => {
+    const entries = {
+      'attachments/Ghost/g.txt': 'g',
+      'attachments/One/deep/d.txt': 'd',
+      'notes.txt': 'n',
+    };
+    const parse = parseBitwardenZip(zip(['One'], entries));
+    expect(parse.unlinked).toEqual(Object.keys(entries));
+    expect(parse.items[0]?.files).toBeUndefined();
+    for (const path of [...Object.keys(entries), 'data.json']) {
+      expect(zipped.entries.get(path)?.every((b) => b === 0)).toBe(true);
+    }
+  });
+
+  it('reads data.json as the .json export: folders, passkeys, skipped entries', () => {
+    const bytes = zipSync({
+      'data.json': strToU8(
+        file([note('n'), 'not an object'], { folders: [{ id: 'f', name: 'Work' }] }),
+      ),
+      'attachments/': new Uint8Array(0),
+      'attachments/n/': new Uint8Array(0),
+    });
+    const parse = parseBitwardenZip(bytes);
+    expect(parse).toEqual({
+      items: [{ title: 'n', template: 'secure-note', fields: [] }],
+      skipped: 1,
+    });
+  });
+
+  it('refuses a zip with no data.json, an encrypted data.json, and a file that is no zip', () => {
+    const reason = (bytes: Uint8Array) => {
+      try {
+        parseBitwardenZip(bytes);
+      } catch (e) {
+        return (e as ImportRejectedError).reason;
+      }
+      return undefined;
+    };
+    expect(
+      reason(zipSync({ 'other.json': strToU8('{}'), 'attachments/a/f.txt': strToU8('f') })),
+    ).toBe('not-this-format');
+    expect([...zipped.entries.values()].every((e) => e.every((b) => b === 0))).toBe(true);
+    expect(
+      reason(
+        zipSync({
+          'data.json': strToU8(JSON.stringify({ encrypted: true, items: [] })),
+          'attachments/a/f.txt': strToU8('f'),
+        }),
+      ),
+    ).toBe('encrypted-export');
+    expect([...zipped.entries.values()].every((e) => e.every((b) => b === 0))).toBe(true);
+    expect(reason(strToU8('{"items": []}'))).toBe('not-this-format');
   });
 });

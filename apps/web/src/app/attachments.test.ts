@@ -1,7 +1,7 @@
 import { MAX_ATTACHMENT_SIZE, blobLength, initCrypto } from '@blindvault/crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { attachmentBlob, checkPick, downloadName, saveAttachment } from './attachments';
+import { attachmentBlob, checkPick, checkRoom, downloadName, saveAttachment } from './attachments';
 
 beforeAll(async () => {
   await initCrypto();
@@ -49,6 +49,18 @@ describe('checkPick (attachments.md §7, D196)', () => {
     expect(await checkPick(5, storage({ quota: 1 }))).toEqual({ kind: 'ok' });
     expect(await checkPick(5, storage({ usage: 1e12 }))).toEqual({ kind: 'ok' });
     expect(await checkPick(5, storage(new Error('refused')))).toEqual({ kind: 'ok' });
+  });
+});
+
+describe('checkRoom (attachments.md §8, D196)', () => {
+  it('takes blobs that fit the quota exactly, and refuses one byte more', async () => {
+    expect(await checkRoom(500, storage({ usage: 500, quota: 1000 }))).toEqual({ kind: 'ok' });
+    expect(await checkRoom(501, storage({ usage: 500, quota: 1000 }))).toEqual({
+      kind: 'no-room',
+      usage: 500,
+      quota: 1000,
+    });
+    expect(await checkRoom(501, undefined)).toEqual({ kind: 'ok' });
   });
 });
 

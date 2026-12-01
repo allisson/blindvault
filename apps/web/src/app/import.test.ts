@@ -1,9 +1,31 @@
-import { BLINDPASS_KDF_PARAMS, type KdfPort, initCrypto } from '@blindvault/crypto';
+import {
+  BLINDPASS_KDF_PARAMS,
+  type KdfPort,
+  blobLength,
+  initCrypto,
+  openBlob,
+} from '@blindvault/crypto';
+import type { AttachmentValue, PasskeyValue } from '@blindvault/vault';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { IMPORT_SOURCES, type ImportSource, MAX_IMPORT_SIZE, readImport } from './import';
+import BITWARDEN_ZIP from '../../../../tests/fixtures/imports/bitwarden/vaultwarden-web-2026.10.1.zip?inline';
+
+import {
+  IMPORT_SOURCES,
+  type ImportSource,
+  MAX_IMPORT_SIZE,
+  importBlobLength,
+  readImport,
+  wipeImport,
+} from './import';
 
 beforeAll(initCrypto);
+
+/** Bitwarden's real zip with attachments (tests/fixtures/imports/bitwarden, D322). */
+function realZip(): Uint8Array {
+  const base64 = BITWARDEN_ZIP.slice(BITWARDEN_ZIP.indexOf(',') + 1);
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+}
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const BITWARDEN = JSON.stringify({
@@ -48,6 +70,60 @@ describe('import file (overview §15, D123, D130, D146)', () => {
       none,
     );
     expect(csv).toMatchObject({ kind: 'ok', mapped: { items: [{ item: { title: 'A' } }] } });
+  });
+
+  it('reads Bitwarden’s real zip: its attachments sealed, the ambiguous ones named (D321, D322)', async () => {
+    const read = await readImport('bitwarden', realZip(), undefined, none);
+    if (read.kind !== 'ok') throw new Error(read.kind);
+    const { mapped } = read;
+    expect(mapped).toMatchObject({
+      attachments: 3,
+      lostAttachments: { missing: 0, size: 0, ambiguous: 2 },
+      unlinked: ['attachments/Twin/twin.txt', 'attachments/Twin_1/twin.txt'],
+      passkeys: 1,
+    });
+    const files = mapped.items.flatMap(({ item }) =>
+      item.fields.flatMap((f) =>
+        f.type === 'attachment' ? [[item.title, (f.value as AttachmentValue).name]] : [],
+      ),
+    );
+    expect(files.sort()).toEqual([
+      ['Bank: A/B', 'scan.png'],
+      ['Bank: A/B', 'statement.txt'],
+      ['webauthn.io', 'passkey-readme.txt'],
+    ]);
+    const sizes = mapped.items.flatMap(({ item }) =>
+      item.fields.flatMap((f) =>
+        f.type === 'attachment' ? [(f.value as AttachmentValue).size] : [],
+      ),
+    );
+    expect(importBlobLength(mapped)).toBe(sizes.reduce((n, s) => n + blobLength(s), 0));
+    const bank = mapped.items.find((i) => i.item.title === 'Bank: A/B');
+    const statement = bank?.item.fields.find(
+      (f) => f.type === 'attachment' && (f.value as AttachmentValue).name === 'statement.txt',
+    )?.value as AttachmentValue;
+    const blob = bank?.blobs?.find((b) => b.blobId.every((v, j) => v === statement.blobId[j]));
+    if (!blob) throw new Error('no blob');
+    expect(new TextDecoder().decode(openBlob(statement.key, statement.size, blob.blob))).toMatch(
+      /\S/,
+    );
+  });
+
+  it('wipes every attachment and passkey key of a mapped import', async () => {
+    const read = await readImport('bitwarden', realZip(), undefined, none);
+    if (read.kind !== 'ok') throw new Error(read.kind);
+    wipeImport(read.mapped);
+    const keys = read.mapped.items.flatMap(({ item }) =>
+      item.fields.flatMap((f) =>
+        f.type === 'attachment'
+          ? [(f.value as AttachmentValue).key]
+          : f.type === 'passkey'
+            ? [(f.value as PasskeyValue).privateKey]
+            : [],
+      ),
+    );
+    expect(keys).toHaveLength(4);
+    for (const key of keys) expect(key.every((b) => b === 0)).toBe(true);
   });
 
   it('rejects a file above 100 MB before parsing, and a file of another format or encoding', async () => {

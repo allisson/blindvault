@@ -855,6 +855,11 @@ const en = {
     found: '{count} items to import into a new folder, {folder}.',
     skipped: '{count} entries skipped: unreadable, or above the size limit of an item.',
     attachments: '{count} attachments dropped: each item names its own in its notes.',
+    attachmentsImported: '{count} attachments imported.',
+    attachmentsSize:
+      '{count} attachments not imported: empty, or larger than 10 MiB. Each item names its own in its notes.',
+    attachmentsUnlinked:
+      '{count} attachments not imported: the file does not show which item holds them. {files}',
     notes: '{count} items of a category with no template, imported as Secure notes.',
     passkeys: '{count} passkeys imported.',
     passkeysCounter:
@@ -2394,6 +2399,11 @@ const ptBR: Messages = {
     found: '{count} itens a importar para uma pasta nova, {folder}.',
     skipped: '{count} entradas ignoradas: ilegíveis, ou acima do limite de tamanho de um item.',
     attachments: '{count} anexos descartados: cada item cita os seus nas notas.',
+    attachmentsImported: '{count} anexos importados.',
+    attachmentsSize:
+      '{count} anexos não importados: vazios, ou maiores que 10 MiB. Cada item cita os seus nas notas.',
+    attachmentsUnlinked:
+      '{count} anexos não importados: o arquivo não mostra a que item pertencem. {files}',
     notes: '{count} itens de uma categoria sem modelo, importados como Notas seguras.',
     passkeys: '{count} passkeys importadas.',
     passkeysCounter:

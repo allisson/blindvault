@@ -7,12 +7,21 @@ import {
 import { useId, useState } from 'react';
 
 import { type VaultController } from '../app/controller';
-import { IMPORT_SOURCES, type ImportRead, type ImportSource, MAX_IMPORT_SIZE } from '../app/import';
+import { checkRoom } from '../app/attachments';
+import {
+  IMPORT_SOURCES,
+  type ImportRead,
+  type ImportSource,
+  MAX_IMPORT_SIZE,
+  importBlobLength,
+  wipeImport,
+} from '../app/import';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { Button, Field, Notice, TARGET } from './components';
 import { writeError } from './errors';
 import { Icon } from './icons';
+import { percent } from './StorageState';
 import { FileDrop, Wizard, WizardActions } from './Wizard';
 
 // Import (overview §15, D123, D125): source → file → passphrase for a `.blindpass` → preview →
@@ -62,6 +71,7 @@ export function ImportItems({
 
   const cancel = () => {
     setPassphrase('');
+    if (step.kind === 'preview') wipeImport(step.mapped);
     onClose();
   };
   const read = async (bytes: Uint8Array, fileName: string, secret?: string) => {
@@ -234,9 +244,33 @@ export function ImportItems({
                 </p>
                 <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
                   <li>{format(m.import.skipped, { count: String(step.mapped.skipped) })}</li>
+                  {step.mapped.attachments > 0 ? (
+                    <li>
+                      {format(m.import.attachmentsImported, {
+                        count: String(step.mapped.attachments),
+                      })}
+                    </li>
+                  ) : null}
                   <li>
-                    {format(m.import.attachments, { count: String(step.mapped.attachments) })}
+                    {format(m.import.attachments, {
+                      count: String(step.mapped.lostAttachments.missing),
+                    })}
                   </li>
+                  {step.mapped.lostAttachments.size > 0 ? (
+                    <li data-testid="import-attachments-size">
+                      {format(m.import.attachmentsSize, {
+                        count: String(step.mapped.lostAttachments.size),
+                      })}
+                    </li>
+                  ) : null}
+                  {step.mapped.unlinked.length > 0 ? (
+                    <li data-testid="import-attachments-unlinked" className="break-words">
+                      {format(m.import.attachmentsUnlinked, {
+                        count: String(step.mapped.unlinked.length),
+                        files: step.mapped.unlinked.join(', '),
+                      })}
+                    </li>
+                  ) : null}
                   <li>{format(m.import.notes, { count: String(step.mapped.notes) })}</li>
                   {step.mapped.passkeys > 0 ? (
                     <li>{format(m.import.passkeys, { count: String(step.mapped.passkeys) })}</li>
@@ -271,26 +305,42 @@ export function ImportItems({
                     data-testid="import-confirm"
                     onClick={() => {
                       setBusy(true);
-                      session.importItems(step.folder, step.mapped.items).then(
-                        () => {
-                          setBusy(false);
-                          setError(undefined);
-                          const { fileName, folder } = step;
-                          setStep({
-                            kind: 'done',
-                            count: step.mapped.items.length,
-                            fileName,
-                            folder,
-                          });
-                        },
-                        (e: unknown) => {
-                          setBusy(false);
-                          if (e instanceof VaultLockedError) return;
-                          setError(
-                            e instanceof HlcReadOnlyError ? m.import.readOnly : writeError(e, m),
-                          );
-                        },
-                      );
+                      // Room for every blob before the commit (attachments.md §8, D196).
+                      checkRoom(
+                        importBlobLength(step.mapped),
+                        navigator.storage as StorageManager | undefined,
+                      )
+                        .then((room) => {
+                          if (room.kind === 'no-room') {
+                            throw new NoRoom(percent(language, room.usage, room.quota));
+                          }
+                          return session.importItems(step.folder, step.mapped.items);
+                        })
+                        .then(
+                          () => {
+                            wipeImport(step.mapped);
+                            setBusy(false);
+                            setError(undefined);
+                            const { fileName, folder } = step;
+                            setStep({
+                              kind: 'done',
+                              count: step.mapped.items.length,
+                              fileName,
+                              folder,
+                            });
+                          },
+                          (e: unknown) => {
+                            setBusy(false);
+                            if (e instanceof VaultLockedError) return;
+                            if (e instanceof NoRoom) {
+                              setError(format(m.storage.nearlyFull, { percent: e.percent }));
+                              return;
+                            }
+                            setError(
+                              e instanceof HlcReadOnlyError ? m.import.readOnly : writeError(e, m),
+                            );
+                          },
+                        );
                     }}
                   >
                     {busy ? null : <Icon name="download" className="me-2" />}
@@ -345,5 +395,12 @@ function readError(
       return format(m.import.invalidItem, { number: String((read.item ?? 0) + 1) });
     case 'not-this-format':
       return format(m.import.notThisFormat, { source });
+  }
+}
+
+/** The storage estimate leaves no room for the import's blobs. */
+class NoRoom extends Error {
+  constructor(readonly percent: string) {
+    super('no room for the import');
   }
 }

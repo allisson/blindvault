@@ -1,12 +1,14 @@
 // Bitwarden's unencrypted JSON export (overview §15, D123). Copied from BlindPass's parser and
 // adapted to `SourceItem` (architecture.md, BlindPass inventory). An encrypted export, protected by
 // a password or by the account key, carries `"encrypted": true` and is refused (D146). A login's
-// `fido2Credentials` are its passkeys, read as the real export of D322 shows them (D321).
+// `fido2Credentials` are its passkeys, and the `.zip` with attachments links each file to its item
+// by the folder it is in, both read as the real export of D322 shows them (D321).
 
 import { ImportRejectedError } from '../errors';
 import {
   type Json,
   type SourceField,
+  type SourceFile,
   type SourceItem,
   type SourceParse,
   type SourcePasskey,
@@ -20,6 +22,7 @@ import {
   rest,
   text,
 } from './source';
+import { readText, readZip } from './zip';
 
 const TEMPLATES = new Map([
   [1, 'login'],
@@ -166,4 +169,80 @@ export function parseBitwardenJson(json: string): SourceParse {
   );
   const items = data.items.filter(isObject).map((o) => item(o, folders));
   return { items, skipped: data.items.length - items.length };
+}
+
+/** A name as Bitwarden writes its item's folder in the zip (D322). */
+function folderName(name: string): string {
+  return name.replace(/[/\\><:"|?*]/g, '_').replace(/__+/g, '_');
+}
+
+/**
+ * The index of the one item a folder of the zip holds the files of, or nothing: a folder imports
+ * only when exactly one item's name gives it and it is not a repeated name's `_<n>` folder (D322).
+ */
+function folderOwners(items: readonly SourceItem[]): (folder: string) => number | undefined {
+  const owners = new Map<string, number[]>();
+  const names = new Map<string, number>();
+  items.forEach((item, i) => {
+    const folder = folderName(item.title);
+    owners.set(folder, [...(owners.get(folder) ?? []), i]);
+    names.set(item.title, (names.get(item.title) ?? 0) + 1);
+  });
+  const repeated = new Set(
+    [...names].filter(([, count]) => count > 1).map(([name]) => folderName(name)),
+  );
+  return (folder) => {
+    const base = /^(.*)_[1-9]\d*$/.exec(folder)?.[1];
+    if (base !== undefined && repeated.has(base)) return undefined;
+    const found = owners.get(folder);
+    return found?.length === 1 ? found[0] : undefined;
+  };
+}
+
+/**
+ * Parses Bitwarden's `.zip` with attachments (D322): `data.json` is the `.json` export, and each
+ * file of `attachments/<folder>/` goes to the one item the folder points to. Every other file is
+ * named in `unlinked` and wiped, and so is `data.json` once read.
+ */
+export function parseBitwardenZip(bytes: Uint8Array): SourceParse {
+  const entries = readZip(bytes);
+  const wipe = () => {
+    for (const content of entries.values()) content.fill(0);
+  };
+  const data = entries.get('data.json');
+  if (data === undefined) {
+    wipe();
+    throw new ImportRejectedError('not-this-format');
+  }
+  let parse: SourceParse;
+  try {
+    parse = parseBitwardenJson(readText(data));
+  } catch (e) {
+    wipe();
+    throw e;
+  } finally {
+    data.fill(0);
+  }
+  const owner = folderOwners(parse.items);
+  const files = new Map<number, SourceFile[]>();
+  const unlinked: string[] = [];
+  for (const [path, content] of entries) {
+    if (path === 'data.json' || path.endsWith('/')) continue;
+    const match = /^attachments\/([^/]+)\/([^/]+)$/.exec(path);
+    const at = match?.[1] === undefined ? undefined : owner(match[1]);
+    if (match?.[2] === undefined || at === undefined) {
+      unlinked.push(path);
+      content.fill(0);
+      continue;
+    }
+    files.set(at, [...(files.get(at) ?? []), { name: match[2], bytes: content }]);
+  }
+  return {
+    items: parse.items.map((item, i) => {
+      const held = files.get(i);
+      return held ? { ...item, files: held } : item;
+    }),
+    skipped: parse.skipped,
+    ...(unlinked.length > 0 ? { unlinked } : {}),
+  };
 }

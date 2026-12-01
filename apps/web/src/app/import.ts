@@ -9,13 +9,16 @@ import {
   openBlindPassExport,
 } from '@blindvault/crypto';
 import {
+  type AttachmentValue,
   ImportRejectedError,
   type ImportRejection,
   type MappedImport,
+  type PasskeyValue,
   type SourceParse,
   mapImport,
   parseApplePasswordsCsv,
   parseBitwardenJson,
+  parseBitwardenZip,
   parseBlindPassExport,
   parseChromeCsv,
   parseDashlaneExport,
@@ -30,7 +33,7 @@ import {
 /** Product names, untranslated: the picker and the landing folder's name show them. */
 export const IMPORT_SOURCES = {
   blindpass: { name: 'BlindPass', accept: '.json,.blindpass' },
-  bitwarden: { name: 'Bitwarden', accept: '.json' },
+  bitwarden: { name: 'Bitwarden', accept: '.json,.zip' },
   protonpass: { name: 'Proton Pass', accept: '.json,.zip' },
   onepassword: { name: '1Password', accept: '.1pux' },
   dashlane: { name: 'Dashlane', accept: '.zip' },
@@ -75,15 +78,17 @@ function isEncryptedBlindPass(raw: string): boolean {
   }
 }
 
+/** A zip starts with `PK`. */
+function isZip(bytes: Uint8Array): boolean {
+  return bytes[0] === 0x50 && bytes[1] === 0x4b;
+}
+
 function parse(source: Exclude<ImportSource, 'blindpass'>, bytes: Uint8Array): SourceParse {
   switch (source) {
     case 'bitwarden':
-      return parseBitwardenJson(text(bytes));
+      return isZip(bytes) ? parseBitwardenZip(bytes) : parseBitwardenJson(text(bytes));
     case 'protonpass':
-      // A zip starts with `PK`.
-      return bytes[0] === 0x50 && bytes[1] === 0x4b
-        ? parseProtonPassZip(bytes)
-        : parseProtonPassJson(text(bytes));
+      return isZip(bytes) ? parseProtonPassZip(bytes) : parseProtonPassJson(text(bytes));
     case 'onepassword':
       return parseOnePasswordExport(bytes);
     case 'dashlane':
@@ -129,5 +134,26 @@ export async function readImport(
     if (error instanceof DecryptionError) return { kind: 'wrong-passphrase' };
     if (error instanceof KdfWorkerError) return { kind: 'kdf-failed' };
     throw error;
+  }
+}
+
+/** The bytes the blobs of an import take, for the room it needs before its commit (D321). */
+export function importBlobLength(mapped: MappedImport): number {
+  return mapped.items.reduce(
+    (sum, { blobs = [] }) => sum + blobs.reduce((n, b) => n + b.blob.length, 0),
+    0,
+  );
+}
+
+/**
+ * Wipes the keys a mapped import holds, its attachments' and its passkeys', once it is written or
+ * dropped.
+ */
+export function wipeImport(mapped: MappedImport): void {
+  for (const { item } of mapped.items) {
+    for (const f of item.fields) {
+      if (f.type === 'attachment') (f.value as AttachmentValue).key.fill(0);
+      if (f.type === 'passkey') (f.value as PasskeyValue).privateKey.fill(0);
+    }
   }
 }

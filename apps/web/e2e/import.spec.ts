@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 import { type Page, expect, test } from '@playwright/test';
@@ -147,6 +148,60 @@ test('imports the real Bitwarden export with its passkey, and stores none of its
     credential?.keyValue ?? 'keyValue',
     credential?.userHandle ?? 'userHandle',
     credential?.credentialId ?? 'credentialId',
+  ]);
+  expect(stored.chunks).toBeGreaterThan(0);
+  expect(stored.found).toEqual([]);
+});
+
+test('imports the real Bitwarden zip with its attachments, and stores none of their text (D321, D322)', async ({
+  page,
+}) => {
+  const file = fileURLToPath(
+    new URL(
+      '../../../tests/fixtures/imports/bitwarden/vaultwarden-web-2026.10.1.zip',
+      import.meta.url,
+    ),
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await createVault(page, PASSWORD);
+
+  await openSettingsPage(page, 'import');
+  await page.getByRole('radio', { name: 'Bitwarden' }).check();
+  await page.getByTestId('import-file').setInputFiles(file);
+  await page.getByTestId('file-continue').click();
+  const shown = page.getByTestId('import-preview');
+  await expect(shown).toContainText('4 items to import into a new folder, Imported from Bitwarden');
+  await expect(shown).toContainText('3 attachments imported.');
+  await expect(shown).toContainText('1 passkeys imported.');
+  await expect(page.getByTestId('import-attachments-unlinked')).toContainText(
+    '2 attachments not imported: the file does not show which item holds them. attachments/Twin/twin.txt, attachments/Twin_1/twin.txt',
+  );
+  await expect(page.getByTestId('import-attachments-size')).toHaveCount(0);
+  await page.getByTestId('import-confirm').click();
+  await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
+    'Imported 4 items into Imported from Bitwarden',
+  );
+
+  await toList(page);
+  await page.getByRole('button', { name: FOLDER }).click();
+  await button(page, 'Bank: A/B').click();
+  await expect(page.getByTestId('attachment-file')).toHaveCount(2);
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download: statement.txt' }).click();
+  const download = await saved;
+  expect(download.suggestedFilename()).toBe('statement.txt');
+  expect(await readFile(await download.path(), 'utf8')).toBe(
+    'Statement for account A/B, fixture data.\n',
+  );
+
+  // Nothing read from the file reaches IndexedDB or localStorage (§18, CRYPTO-INV-001, D321).
+  const stored = await storedPlaintext(page, [
+    'Statement for account A/B',
+    'First twin.',
+    'Second twin.',
+    'Fixture attachment on the passkey item',
+    'bv-fixture-bw-bsgbo4',
   ]);
   expect(stored.chunks).toBeGreaterThan(0);
   expect(stored.found).toEqual([]);

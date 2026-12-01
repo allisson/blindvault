@@ -3,11 +3,13 @@
 
 import { readFileSync } from 'node:fs';
 
-import { initCrypto, signPasskeyAssertion } from '@blindvault/crypto';
+import { initCrypto, openBlob, signPasskeyAssertion } from '@blindvault/crypto';
 import {
+  type AttachmentValue,
   type PasskeyValue,
   mapImport,
   parseBitwardenJson,
+  parseBitwardenZip,
   rewritePasskeys,
 } from '@blindvault/vault';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -35,6 +37,10 @@ beforeAll(initCrypto);
 
 const BITWARDEN = new URL(
   './fixtures/imports/bitwarden/vaultwarden-web-2026.10.1.json',
+  import.meta.url,
+);
+const BITWARDEN_ZIP = new URL(
+  './fixtures/imports/bitwarden/vaultwarden-web-2026.10.1.zip',
   import.meta.url,
 );
 
@@ -123,5 +129,41 @@ describe('Bitwarden real export (D322)', () => {
         signed,
       ),
     ).toBe(true);
+  });
+});
+
+describe('Bitwarden real zip with attachments (D322)', () => {
+  const zip = () => new Uint8Array(readFileSync(BITWARDEN_ZIP));
+
+  it('reads data.json as the .json export, and gives each linked file to its item', () => {
+    const parse = parseBitwardenZip(zip());
+    const json = parseBitwardenJson(readFileSync(BITWARDEN, 'utf8'));
+    // toEqual passes over a key whose value is undefined.
+    expect(parse.items.map((item) => ({ ...item, files: undefined }))).toEqual(json.items);
+    expect(parse.items.map((i) => [i.title, (i.files ?? []).map((f) => f.name)])).toEqual([
+      ['Bank: A/B', ['statement.txt', 'scan.png']],
+      ['Twin', []],
+      ['Twin', []],
+      ['webauthn.io', ['passkey-readme.txt']],
+    ]);
+    expect(parse.unlinked).toEqual(['attachments/Twin/twin.txt', 'attachments/Twin_1/twin.txt']);
+  });
+
+  it('seals each file as an attachment that opens to its bytes in the export', async () => {
+    const bank = parseBitwardenZip(zip()).items[0]?.files?.map((f) => f.bytes.slice());
+    const mapped = mapImport(await rewritePasskeys(parseBitwardenZip(zip())));
+    const item = mapped.items.find((m) => m.item.title === 'Bank: A/B');
+    const files = (item?.item.fields ?? []).filter((f) => f.type === 'attachment');
+    const opened = files.map((f) => {
+      const value = f.value as AttachmentValue;
+      const blob = item?.blobs?.find((b) => Buffer.from(b.blobId).equals(value.blobId));
+      if (!blob) throw new Error('no blob');
+      return openBlob(value.key, value.size, blob.blob);
+    });
+    expect(opened).toEqual(bank);
+    expect(mapped).toMatchObject({
+      attachments: 3,
+      lostAttachments: { missing: 0, size: 0, ambiguous: 2 },
+    });
   });
 });

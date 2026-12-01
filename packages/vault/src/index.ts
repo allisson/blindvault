@@ -158,7 +158,7 @@ export {
   isWithin,
 } from './tree';
 export { codePointLength } from './text';
-export { parseBitwardenJson } from './import/bitwarden';
+export { parseBitwardenJson, parseBitwardenZip } from './import/bitwarden';
 export { parseBlindPassExport } from './import/blindpass';
 export {
   parseApplePasswordsCsv,
@@ -172,8 +172,10 @@ export { parseOnePasswordExport } from './import/onepassword';
 export { rewritePasskeys } from './import/passkeys';
 export { parseProtonPassJson, parseProtonPassZip } from './import/protonpass';
 export {
+  type AttachmentLoss,
   type PasskeyLoss,
   type SourceField,
+  type SourceFile,
   type SourceItem,
   type SourceParse,
   type SourcePasskey,

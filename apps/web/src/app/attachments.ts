@@ -3,9 +3,31 @@
 
 import { MAX_ATTACHMENT_SIZE, blobLength } from '@blindvault/crypto';
 
-export type PickCheck =
-  | { readonly kind: 'ok' | 'empty' | 'too-large' }
+export type RoomCheck =
+  | { readonly kind: 'ok' }
   | { readonly kind: 'no-room'; readonly usage: number; readonly quota: number };
+
+export type PickCheck = RoomCheck | { readonly kind: 'empty' | 'too-large' };
+
+/**
+ * Whether `length` more bytes of blobs keep the usage within the quota (D196). Without an
+ * estimate, room is not checked.
+ */
+export async function checkRoom(
+  length: number,
+  storage: Pick<StorageManager, 'estimate'> | undefined,
+): Promise<RoomCheck> {
+  if (typeof storage?.estimate !== 'function') return { kind: 'ok' };
+  let estimate: StorageEstimate;
+  try {
+    estimate = await storage.estimate();
+  } catch {
+    return { kind: 'ok' };
+  }
+  const { usage, quota } = estimate;
+  if (usage === undefined || quota === undefined) return { kind: 'ok' };
+  return usage + length > quota ? { kind: 'no-room', usage, quota } : { kind: 'ok' };
+}
 
 /**
  * Whether a picked file of `size` bytes is taken, before it is read: an empty file and one above
@@ -18,16 +40,7 @@ export async function checkPick(
 ): Promise<PickCheck> {
   if (size < 1) return { kind: 'empty' };
   if (size > MAX_ATTACHMENT_SIZE) return { kind: 'too-large' };
-  if (typeof storage?.estimate !== 'function') return { kind: 'ok' };
-  let estimate: StorageEstimate;
-  try {
-    estimate = await storage.estimate();
-  } catch {
-    return { kind: 'ok' };
-  }
-  const { usage, quota } = estimate;
-  if (usage === undefined || quota === undefined) return { kind: 'ok' };
-  return usage + blobLength(size) > quota ? { kind: 'no-room', usage, quota } : { kind: 'ok' };
+  return checkRoom(blobLength(size), storage);
 }
 
 // eslint-disable-next-line no-control-regex -- the control characters are what is replaced

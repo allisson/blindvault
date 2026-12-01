@@ -3327,12 +3327,13 @@ export class VaultSession {
 
   /**
    * An import (overview §15, D125): a new folder `name` at the vault root, each source folder path
-   * as its subfolders, and every item, in one commit with new IDs, new HLCs and no history. Returns
-   * the landing folder's ID.
+   * as its subfolders, and every item with the blobs of its attachments, in one commit with new
+   * IDs, new HLCs and no history (attachments.md §8). Returns the landing folder's ID.
    */
   importItems(name: string, items: readonly MappedItem[]): Promise<Uint8Array> {
     return this.#run(() => {
       const writes: Write[] = [];
+      const blobs: StoredBlob[] = [];
       const folder = (folderName: string, parentId?: Uint8Array): Uint8Array => {
         const content = folderToCbor(
           { name: folderName, ...(parentId ? { parentId } : {}) },
@@ -3344,7 +3345,7 @@ export class VaultSession {
       };
       const landing = folder(name);
       const paths = new Map<string, Uint8Array>();
-      for (const { item, folder: path } of items) {
+      for (const { item, folder: path, blobs: held = [] } of items) {
         let parentId = landing;
         for (let depth = 1; depth <= path.length; depth++) {
           const key = JSON.stringify(path.slice(0, depth));
@@ -3354,9 +3355,11 @@ export class VaultSession {
         }
         const content = itemToCbor(liveItem(item, parentId), false);
         checkCap(content);
+        checkBlobs(content, held);
+        blobs.push(...held);
         writes.push(this.#seal(RecordType.item, randomId(), this.#clock.issue(), false, content));
       }
-      return { writes, deletes: [], result: landing.slice() };
+      return { writes, deletes: [], result: landing.slice(), blobs };
     });
   }
 

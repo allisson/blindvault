@@ -1,17 +1,39 @@
 import {
   ITEM_CAP,
+  MAX_ATTACHMENT_SIZE,
+  blobLength,
   initCrypto,
   itemContentLength,
+  openBlob,
   parseOtpauthUri,
   parseTotpSecret,
 } from '@blindvault/crypto';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { itemToCbor } from '../item';
+import { type AttachmentValue, itemToCbor } from '../item';
 import { mapImport } from './mapping';
 import type { SourceField, SourceItem } from './source';
 
+// Every key `sealBlob` gives, so a test sees the keys of an item the mapping drops.
+const keys = vi.hoisted(() => [] as Uint8Array[]);
+vi.mock('@blindvault/crypto', async (actual) => {
+  const real = await actual<typeof import('@blindvault/crypto')>();
+  return {
+    ...real,
+    sealBlob: (plaintext: Uint8Array) => {
+      const sealed = real.sealBlob(plaintext);
+      keys.push(sealed.key);
+      return sealed;
+    },
+  };
+});
+
 beforeAll(initCrypto);
+
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('missing');
+  return value;
+}
 
 const URI = 'otpauth://totp/GitHub:alice?secret=JBSWY3DPEHPK3PXP&issuer=GitHub';
 const PHRASE = Array.from({ length: 11 }, () => 'abandon').join(' ') + ' about';
@@ -256,7 +278,11 @@ describe('import mapping (D124, D131, D133, D242)', () => {
       `[Lost attachments: x.pdf, y.png]\n\n[More tags: ${'z'.repeat(65)}]`,
       'n\n\n[Lost attachments: c.txt]',
     ]);
-    expect(mapped).toMatchObject({ attachments: 3, notes: 0 });
+    expect(mapped).toMatchObject({
+      attachments: 0,
+      lostAttachments: { missing: 3, size: 0, ambiguous: 0 },
+      notes: 0,
+    });
   });
 
   it('skips and counts an item above the item cap, with its landing folder ID (D129, D139)', () => {
@@ -286,12 +312,110 @@ describe('import mapping (D124, D131, D133, D242)', () => {
       skipped: 1,
     });
     expect(edge.items).toHaveLength(1);
-    expect(edge).toMatchObject({ skipped: 2, attachments: 0 });
+    expect(edge).toMatchObject({ skipped: 2, lostAttachments: { missing: 0 } });
     const lost = mapImport({
       items: [{ ...at('x'.repeat(ITEM_CAP)), category: 'c', attachments: ['a'] }],
       skipped: 0,
     });
-    expect(lost).toMatchObject({ items: [], skipped: 1, attachments: 0, notes: 0 });
+    expect(lost).toMatchObject({
+      items: [],
+      skipped: 1,
+      lostAttachments: { missing: 0 },
+      notes: 0,
+    });
+  });
+
+  it('seals each file as an attachment field with its blob, and wipes its bytes (D321)', () => {
+    const bytes = Uint8Array.from([1, 2, 3]);
+    const mapped = mapImport({
+      items: [
+        {
+          title: 'a',
+          template: 'login',
+          fields: [{ key: 'Username', value: 'alice', role: 'username' }],
+          files: [{ name: 'scan\n.png', bytes }],
+        },
+      ],
+      skipped: 0,
+    });
+    const [first] = mapped.items;
+    const fieldsOf = first?.item.fields ?? [];
+    expect(fieldsOf.map((f) => f.type)).toEqual(['text', 'attachment']);
+    const value = fieldsOf[1]?.value as AttachmentValue;
+    expect(value).toMatchObject({
+      name: 'scan .png',
+      size: 3,
+      mediaType: 'application/octet-stream',
+    });
+    expect(first?.blobs).toHaveLength(1);
+    expect(first?.blobs?.[0]?.blobId).toEqual(value.blobId);
+    expect(first?.blobs?.[0]?.blob).toHaveLength(blobLength(3));
+    expect(openBlob(value.key, 3, must(first?.blobs?.[0]).blob)).toEqual(
+      Uint8Array.from([1, 2, 3]),
+    );
+    expect(bytes.every((b) => b === 0)).toBe(true);
+    expect(mapped).toMatchObject({
+      attachments: 1,
+      lostAttachments: { missing: 0, size: 0, ambiguous: 0 },
+      unlinked: [],
+    });
+  });
+
+  it('names an empty file and one above 10 MiB in the notes, counted by size, and wipes them', () => {
+    const big = new Uint8Array(MAX_ATTACHMENT_SIZE + 1).fill(7);
+    const mapped = mapImport({
+      items: [
+        {
+          title: 'a',
+          template: 'login',
+          fields: [],
+          attachments: ['gone.pdf'],
+          files: [
+            { name: 'empty.txt', bytes: new Uint8Array(0) },
+            { name: 'big.iso', bytes: big },
+            { name: 'max.bin', bytes: new Uint8Array(MAX_ATTACHMENT_SIZE).fill(1) },
+          ],
+        },
+      ],
+      skipped: 0,
+    });
+    const [first] = mapped.items;
+    expect(first?.item.notes).toBe('[Lost attachments: gone.pdf, empty.txt, big.iso]');
+    expect(first?.item.fields.map((f) => f.type)).toEqual(['attachment']);
+    expect(big.every((b) => b === 0)).toBe(true);
+    expect(mapped).toMatchObject({
+      attachments: 1,
+      lostAttachments: { missing: 1, size: 2, ambiguous: 0 },
+    });
+  });
+
+  it('counts the files linked to no one item as ambiguous and keeps their paths', () => {
+    const mapped = mapImport({ items: [], skipped: 0, unlinked: ['attachments/Twin/twin.txt'] });
+    expect(mapped).toMatchObject({
+      lostAttachments: { missing: 0, size: 0, ambiguous: 1 },
+      unlinked: ['attachments/Twin/twin.txt'],
+    });
+  });
+
+  it('wipes the attachment keys of an item above the item cap, and counts none', () => {
+    const bytes = Uint8Array.from([5]);
+    keys.length = 0;
+    const mapped = mapImport({
+      items: [
+        {
+          title: 'T',
+          template: 'login',
+          fields: [],
+          notes: 'x'.repeat(ITEM_CAP),
+          files: [{ name: 'a.txt', bytes }],
+        },
+      ],
+      skipped: 0,
+    });
+    expect(mapped).toMatchObject({ items: [], skipped: 1, attachments: 0 });
+    expect(keys).toHaveLength(1);
+    expect(keys[0]?.every((b) => b === 0)).toBe(true);
+    expect(bytes.every((b) => b === 0)).toBe(true);
   });
 
   it('leaves out an empty value', () => {
