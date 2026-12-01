@@ -262,3 +262,64 @@ test('imports the real Bitwarden zip with its attachments, and stores none of th
   expect(stored.chunks).toBeGreaterThan(0);
   expect(stored.found).toEqual([]);
 });
+
+test('imports the real 1Password export with its Document and attachments, and stores none of their text (D321, D325)', async ({
+  page,
+}) => {
+  const file = fileURLToPath(
+    new URL(
+      '../../../tests/fixtures/imports/onepassword/1password-mac-8.12.48.1pux',
+      import.meta.url,
+    ),
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await createVault(page, PASSWORD);
+
+  await openSettingsPage(page, 'import');
+  await page
+    .locator('label')
+    .filter({ hasText: /^1Password$/ })
+    .click();
+  await expect(page.getByRole('radio', { name: '1Password' })).toBeChecked();
+  await page.getByTestId('import-file').setInputFiles(file);
+  await page.getByTestId('file-continue').click();
+  const shown = page.getByTestId('import-preview');
+  await expect(shown).toContainText('3 items to import into a new folder, Imported from 1Password');
+  await expect(shown).toContainText('3 attachments imported.');
+  await expect(page.getByTestId('import-attachments-unlinked')).toHaveCount(0);
+  await expect(page.getByTestId('import-attachments-size')).toHaveCount(0);
+  await page.getByTestId('import-confirm').click();
+  await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
+    'Imported 3 items into Imported from 1Password',
+  );
+
+  await toList(page);
+  await page.getByRole('button', { name: /^Imported from 1Password / }).click();
+  await page
+    .getByRole('button', { name: /^Personal/ })
+    .first()
+    .click();
+  await button(page, 'bv-fixture-1p-login').click();
+  await expect(page.getByTestId('attachment-file')).toHaveCount(2);
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download: relatório final.txt' }).click();
+  const download = await saved;
+  // WebKit on macOS gives the name decomposed (NFD), as the file system writes it.
+  expect(download.suggestedFilename().normalize('NFC')).toBe('relatório final.txt');
+  expect(await readFile(await download.path(), 'utf8')).toBe(
+    'BlindVault 1Password fixture: a second attachment, its name with a space and an accent.\n',
+  );
+
+  // Nothing read from the file reaches IndexedDB or localStorage (§18, CRYPTO-INV-001, D321).
+  const stored = await storedPlaintext(page, [
+    'the Document item bv-fixture-1p-doc',
+    'an attachment of the Login',
+    'a second attachment, its name',
+    'bv-fixture-1p-password',
+    'bv-fixture-1p-user',
+    'relatório final',
+  ]);
+  expect(stored.chunks).toBeGreaterThan(0);
+  expect(stored.found).toEqual([]);
+});

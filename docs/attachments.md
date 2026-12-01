@@ -161,8 +161,11 @@ restores.
 An export that carries a source attachment's file imports it (D321); D273's premise that the
 exports carry no files held for none of 1Password, Bitwarden and Proton Pass.
 
-- **Sources.** 1Password `.1pux`: `files/<documentId>___<name>`, a Document's file by its
-  `documentId`, another item's only once a real export shows how `export.data` cites it.
+- **Sources.** 1Password `.1pux`: `files/<documentId>__<fileName>`, two underscores, cited by a
+  Document's `details.documentAttributes` or by a section field's `value.file`; a cited file the
+  zip does not hold, or cited with no `documentId`, is named as not in the export, a file two items
+  cite goes to each as its own copy, and a file of `files/` that no item cites is named in the
+  preview as linked to no item (D325).
   Bitwarden `.zip` with attachments: `attachments/<folder>/<file>` beside `data.json`, the folder
   being the item's name with `/\><:"|?*` turned into `_` and runs of `_` collapsed, and `_1`,
   `_2`… after a repeated name; a folder imports its files only when exactly one item of

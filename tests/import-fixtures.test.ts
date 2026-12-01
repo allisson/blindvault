@@ -1,5 +1,5 @@
-// Real exports of other managers (tests/fixtures/imports, D321, D322, D324): each file as its source
-// wrote it, parsed, rewritten and mapped as the app does it.
+// Real exports of other managers (tests/fixtures/imports, D321, D322, D324, D325): each file as its
+// source wrote it, parsed, rewritten and mapped as the app does it.
 
 import { createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -11,6 +11,7 @@ import {
   mapImport,
   parseBitwardenJson,
   parseBitwardenZip,
+  parseOnePasswordExport,
   parseProtonPassZip,
   rewritePasskeys,
 } from '@blindvault/vault';
@@ -48,6 +49,11 @@ const BITWARDEN_ZIP = new URL(
 
 const PROTON_PASS_ZIP = new URL(
   './fixtures/imports/protonpass/proton-pass-web-1.44.0.zip',
+  import.meta.url,
+);
+
+const ONE_PASSWORD = new URL(
+  './fixtures/imports/onepassword/1password-mac-8.12.48.1pux',
   import.meta.url,
 );
 
@@ -172,6 +178,77 @@ describe('Bitwarden real zip with attachments (D322)', () => {
       attachments: 3,
       lostAttachments: { missing: 0, size: 0, ambiguous: 2 },
     });
+  });
+});
+
+describe('1Password real export (D325)', () => {
+  const pux = () => new Uint8Array(readFileSync(ONE_PASSWORD));
+  const TEXTS = {
+    'bv-fixture-1p-doc.txt': 'BlindVault 1Password fixture: the Document item bv-fixture-1p-doc.\n',
+    'bv-fixture-1p-attach.txt':
+      'BlindVault 1Password fixture: an attachment of the Login bv-fixture-1p-login.\n',
+    'relatório final.txt':
+      'BlindVault 1Password fixture: a second attachment, its name with a space and an accent.\n',
+  };
+  const read = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+  it('gives the Document its file and the Login its two, by documentId, and nothing unlinked', () => {
+    const parse = parseOnePasswordExport(pux());
+    expect(
+      parse.items.map((i) => [
+        i.title,
+        i.category ?? i.template,
+        (i.files ?? []).map((f) => f.name),
+      ]),
+    ).toEqual([
+      ['bv-fixture-1p-doc', 'Document', ['bv-fixture-1p-doc.txt']],
+      ['bv-fixture-1p-login', 'login', ['bv-fixture-1p-attach.txt', 'relatório final.txt']],
+      ['webauthn.io', 'login', []],
+    ]);
+    expect(parse.items.flatMap((i) => i.files ?? []).map((f) => [f.name, read(f.bytes)])).toEqual(
+      Object.entries(TEXTS),
+    );
+    expect(parse.items.every((i) => i.attachments === undefined)).toBe(true);
+    expect(parse.unlinked).toBeUndefined();
+    expect(parse.skipped).toBe(0);
+  });
+
+  it('carries no passkey: the item that holds one in 1Password comes as its username only', () => {
+    const item = parseOnePasswordExport(pux()).items.find((i) => i.title === 'webauthn.io');
+    expect(item).toEqual({
+      title: 'webauthn.io',
+      template: 'login',
+      fields: [
+        { key: 'Username', value: 'bv-fixture-1p-pk', role: 'username' },
+        { key: 'URL', value: 'https://webauthn.io', role: 'url' },
+      ],
+      folder: ['Personal'],
+    });
+  });
+
+  it('seals each file as an attachment that opens to its bytes in the export', async () => {
+    const mapped = mapImport(await rewritePasskeys(parseOnePasswordExport(pux())));
+    expect(mapped).toMatchObject({
+      attachments: 3,
+      lostAttachments: { missing: 0, size: 0, ambiguous: 0 },
+      unlinked: [],
+    });
+    const opened = mapped.items.flatMap((m) =>
+      m.item.fields
+        .filter((f) => f.type === 'attachment')
+        .map((f) => {
+          const value = f.value as AttachmentValue;
+          const blob = m.blobs?.find((b) => Buffer.from(b.blobId).equals(value.blobId));
+          if (!blob) throw new Error('no blob');
+          return [value.name, read(openBlob(value.key, value.size, blob.blob))];
+        }),
+    );
+    expect(opened).toEqual(Object.entries(TEXTS));
+    expect(mapped.items.map((m) => m.item.title)).toEqual([
+      '[Document] bv-fixture-1p-doc',
+      'bv-fixture-1p-login',
+      'webauthn.io',
+    ]);
   });
 });
 
