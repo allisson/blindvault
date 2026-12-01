@@ -6675,6 +6675,26 @@ describe('blob collection (attachments.md §4, §5, D278)', () => {
     expect(held(store)).toEqual([idKey(a.blobId), idKey(b.blobId)].sort());
   });
 
+  it('writes an import’s blobs in its one commit, and refuses one its item does not cite', async () => {
+    const { session, store } = await create();
+    const a = sealed(1);
+    const b = sealed(2);
+    const commits = store.commits.length;
+    await session.importItems('Imported from Bitwarden', [
+      { item: attached('Bank', a, b), folder: ['Work'], blobs: [a.stored, b.stored] },
+      { item: login('Plain'), folder: [] },
+    ]);
+    expect(store.commits).toHaveLength(commits + 1);
+    expect(must(store.commits.at(-1)).putBlobs).toEqual([a.stored, b.stored]);
+    expect(held(store)).toEqual([idKey(a.blobId), idKey(b.blobId)].sort());
+    const stray = sealed(3);
+    await expect(
+      session.importItems('I', [{ item: attached('Bank', a), folder: [], blobs: [stray.stored] }]),
+    ).rejects.toThrow(new ContentInvalidError('attachment blob'));
+    expect(store.commits).toHaveLength(commits + 1);
+    expect(held(store)).toEqual([idKey(a.blobId), idKey(b.blobId)].sort());
+  });
+
   it('refuses a blob its item does not cite, writing nothing', async () => {
     const { session, store } = await create();
     const a = sealed(1);

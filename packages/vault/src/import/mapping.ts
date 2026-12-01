@@ -4,12 +4,14 @@
 import {
   ITEM_CAP,
   ID_LENGTH,
+  MAX_ATTACHMENT_SIZE,
   itemContentLength,
   parseOtpauthUri,
   parseTotpSecret,
 } from '@blindvault/crypto';
 
 import {
+  type AttachmentValue,
   type Field,
   type Item,
   LABEL_MAX,
@@ -22,24 +24,43 @@ import {
   normalizeSeedPhrase,
   normalizeTags,
 } from '../item';
+import { sealAttachment } from '../attachment';
 import { FOLDER_NAME_MAX } from '../folder';
+import type { StoredBlob } from '../store';
 import { type FieldType, type RoleDefinition, type Template, roleOf, template } from '../templates';
 import { codePointLength } from '../text';
-import type { PasskeyLoss, SourceField, SourceItem, SourceParse, SourcePasskey } from './source';
+import type {
+  AttachmentLoss,
+  PasskeyLoss,
+  SourceField,
+  SourceFile,
+  SourceItem,
+  SourceParse,
+  SourcePasskey,
+} from './source';
 
 export interface MappedItem {
   /** With no `folderId`: the import places it under its landing folder (D125). */
   readonly item: Item;
   /** The source folder path, outermost first, blank names left out; empty for the landing folder. */
   readonly folder: readonly string[];
+  /** The blobs of its attachments, written with it (attachments.md §8). */
+  readonly blobs?: readonly StoredBlob[];
 }
 
 export interface MappedImport {
   readonly items: readonly MappedItem[];
   /** Source entries the parser left out, and items above the item cap (D129, D139). */
   readonly skipped: number;
-  /** Source attachments dropped, each named in its item's notes. */
+  /** Source attachments imported as `attachment` fields (D321). */
   readonly attachments: number;
+  /**
+   * Source attachments not imported, by reason: `missing` and `size` named in their item's notes,
+   * `ambiguous` in `unlinked` (attachments.md §8, D322).
+   */
+  readonly lostAttachments: Readonly<Record<AttachmentLoss, number>>;
+  /** The export's paths of the files linked to no one item, which the preview names (D322). */
+  readonly unlinked: readonly string[];
   /** Items whose category matched no template, turned into Secure Notes. */
   readonly notes: number;
   /** Source passkeys imported as `passkey` fields (D321). */
@@ -141,8 +162,33 @@ function passkeyField(p: SourcePasskey): Field[] {
   return p.kind === 'rewritten' ? [{ type: 'passkey', value: p.value }] : [];
 }
 
+interface SealedFiles {
+  readonly fields: readonly Field[];
+  readonly blobs: readonly StoredBlob[];
+  /** Names of the files empty or above 10 MiB, wiped. */
+  readonly lost: readonly string[];
+}
+
+/** Each file sealed as an attachment (attachments.md §8), its bytes wiped; `type` is unknown. */
+function sealFiles(files: readonly SourceFile[]): SealedFiles {
+  const fields: Field[] = [];
+  const blobs: StoredBlob[] = [];
+  const lost: string[] = [];
+  for (const file of files) {
+    if (file.bytes.length < 1 || file.bytes.length > MAX_ATTACHMENT_SIZE) {
+      file.bytes.fill(0);
+      lost.push(file.name);
+      continue;
+    }
+    const sealed = sealAttachment({ name: file.name, type: '', bytes: file.bytes });
+    fields.push({ type: 'attachment', value: sealed.value });
+    blobs.push(sealed.blob);
+  }
+  return { fields, blobs, lost };
+}
+
 /** The item of a source item; `note` when its category matched no template. */
-function mapItem(source: SourceItem): { item: Item; note: boolean } {
+function mapItem(source: SourceItem, files: SealedFiles): { item: Item; note: boolean } {
   const known = source.template === undefined ? undefined : template(source.template);
   const t = known ?? NOTE;
   const note = known === undefined;
@@ -151,13 +197,14 @@ function mapItem(source: SourceItem): { item: Item; note: boolean } {
   const taken = new Set<string>();
   const fields = [
     ...source.fields.filter((f) => f.value !== '').map((f) => mapField(f, t, taken)),
+    ...files.fields,
     ...(source.passkeys ?? []).flatMap(passkeyField),
   ];
 
   const valid = (tag: string) => !/[\r\n]/.test(tag) && codePointLength(tag.trim()) <= TAG_MAX;
   const tags = normalizeTags((source.tags ?? []).filter(valid));
   const extraTags = [...(source.tags ?? []).filter((tag) => !valid(tag)), ...tags.slice(TAGS_MAX)];
-  const lost = source.attachments ?? [];
+  const lost = [...(source.attachments ?? []), ...files.lost];
   const lostPasskeys = (source.passkeys ?? []).filter((p) => p.kind === 'lost').map(passkeyName);
   const notes = [
     source.notes ?? '',
@@ -181,29 +228,46 @@ function mapItem(source: SourceItem): { item: Item; note: boolean } {
   };
 }
 
-/** Maps every source item; one above the item cap, with its landing folder ID, is skipped. */
+/**
+ * Maps every source item; one above the item cap, with its landing folder ID, is skipped. Each
+ * source file is sealed and its bytes wiped; a skipped item's attachment keys are wiped too.
+ */
 export function mapImport(parse: SourceParse): MappedImport {
   const items: MappedItem[] = [];
   let skipped = parse.skipped;
   let attachments = 0;
+  const unlinked = parse.unlinked ?? [];
+  const lostAttachments: Record<AttachmentLoss, number> = {
+    missing: 0,
+    size: 0,
+    ambiguous: unlinked.length,
+  };
   let notes = 0;
   let passkeys = 0;
   const lostPasskeys: Record<PasskeyLoss, number> = { counter: 0, 'user-handle': 0, format: 0 };
   for (const source of parse.items) {
-    const { item, note } = mapItem(source);
+    const files = sealFiles(source.files ?? []);
+    const { item, note } = mapItem(source, files);
     const placed = itemToCbor({ ...item, folderId: new Uint8Array(ID_LENGTH) }, false);
     if (itemContentLength(placed) > ITEM_CAP) {
+      for (const f of files.fields) (f.value as AttachmentValue).key.fill(0);
       skipped++;
       continue;
     }
     const folder = (source.folder ?? []).map((name) => bounded(name, FOLDER_NAME_MAX));
-    items.push({ item, folder: folder.filter((name) => name !== '') });
-    attachments += source.attachments?.length ?? 0;
+    items.push({
+      item,
+      folder: folder.filter((name) => name !== ''),
+      ...(files.blobs.length > 0 ? { blobs: files.blobs } : {}),
+    });
+    attachments += files.blobs.length;
+    lostAttachments.missing += source.attachments?.length ?? 0;
+    lostAttachments.size += files.lost.length;
     if (note) notes++;
     for (const p of source.passkeys ?? []) {
       if (p.kind === 'lost') lostPasskeys[p.reason]++;
       else passkeys++;
     }
   }
-  return { items, skipped, attachments, notes, passkeys, lostPasskeys };
+  return { items, skipped, attachments, lostAttachments, unlinked, notes, passkeys, lostPasskeys };
 }

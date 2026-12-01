@@ -26,11 +26,27 @@ export interface SourceItem {
   /** The source folder or group path, outermost first (D125). */
   readonly folder?: readonly string[];
   readonly tags?: readonly string[];
-  /** Names of the source attachments, which the import drops (D124). */
+  /** Names of the source attachments whose files the export does not carry, dropped (D124). */
   readonly attachments?: readonly string[];
+  /** The files the export carries for the item, each sealed as an attachment or named (D321). */
+  readonly files?: readonly SourceFile[];
   /** The source's passkeys, each imported or named in the notes (D321). */
   readonly passkeys?: readonly SourcePasskey[];
 }
+
+/** A file of a source item, as the export carries it. */
+export interface SourceFile {
+  /** Its name in the export. */
+  readonly name: string;
+  /** Wiped once sealed, or once dropped. */
+  readonly bytes: Uint8Array;
+}
+
+/**
+ * Why a source attachment is not imported, as the preview counts it (attachments.md §8): its file
+ * not in the export, empty or above 10 MiB, or linked to no one item (D322).
+ */
+export type AttachmentLoss = 'missing' | 'size' | 'ambiguous';
 
 /** Why a source passkey is not imported, as the preview counts it (D321). */
 export type PasskeyLoss = 'counter' | 'user-handle' | 'format';
@@ -63,6 +79,8 @@ export interface SourceParse {
   readonly items: readonly SourceItem[];
   /** Source entries left out, each counted once (overview §15, the preview). */
   readonly skipped: number;
+  /** Files the export carries that no one item is known to hold, by their path in it (D322). */
+  readonly unlinked?: readonly string[];
 }
 
 /** The field, or nothing for an empty value. */

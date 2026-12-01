@@ -177,9 +177,11 @@ exports carry no files held for none of 1Password, Bitwarden and Proton Pass.
   one transaction with its items and folders, so a lock before the commit writes none
   (overview §15). Before the commit, `navigator.storage.estimate()` must leave room for every blob,
   or the import is refused with the text of D196.
-- **Not imported.** A file above 10 MiB, an ambiguous link, an attachment of a source without a
+- **Not imported.** An empty file or one above 10 MiB, an attachment of a source without a
   fixture and one whose file the export does not carry are named in the item's notes
-  (`[Lost attachments: …]`) and counted in the preview by reason. The import caps of D130 stay.
+  (`[Lost attachments: …]`); a file of an ambiguous link, which no item is known to hold, is named
+  in the preview by its path in the export (D322). Each is counted in the preview by reason. The
+  import caps of D130 stay.
 
 ## 9. Security
 
