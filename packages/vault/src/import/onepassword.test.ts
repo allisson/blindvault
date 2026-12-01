@@ -1,9 +1,22 @@
 import { strToU8, zipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ImportRejectedError } from '../errors';
 import { MAX_ZIP_ENTRIES } from './zip';
 import { parseOnePasswordExport } from './onepassword';
+
+// The entries `readZip` gives, so a test sees the bytes the parser wipes.
+const zipped = vi.hoisted(() => ({ entries: new Map<string, Uint8Array>() }));
+vi.mock('./zip', async (actual) => {
+  const real = await actual<typeof import('./zip')>();
+  return {
+    ...real,
+    readZip: (bytes: Uint8Array) => {
+      zipped.entries = real.readZip(bytes);
+      return zipped.entries;
+    },
+  };
+});
 
 // Adapted from BlindPass (`apps/web/src/lib/import/__tests__/1password.test.ts`), with the login
 // fields as the export writes them: a plain string value and a `designation`.
@@ -336,5 +349,156 @@ describe('1Password .1pux export', () => {
     refused(pux({ accounts: 'x' }), 'not-this-format');
     refused(pux(null), 'not-this-format');
     refused(strToU8('{"accounts":[]}'), 'not-this-format');
+  });
+
+  it('wipes every entry of a file it refuses', () => {
+    refused(
+      zipSync({ 'export.data': strToU8('{"accounts":1}'), 'files/d__a.txt': strToU8('a') }),
+      'not-this-format',
+    );
+    expect([...zipped.entries.values()].every((c) => c.every((b) => b === 0))).toBe(true);
+  });
+});
+
+describe('1Password files (D321, D325)', () => {
+  const document = (title: string, documentId: string, fileName: string) => ({
+    categoryUuid: '006',
+    overview: { title },
+    details: { documentAttributes: { fileName, documentId, decryptedSize: 1 } },
+  });
+  const attached = (title: string, ...files: [documentId: string, fileName: string][]) => ({
+    categoryUuid: '001',
+    overview: { title },
+    details: section(
+      { title: 'note', id: 'n', value: { string: 'kept' } },
+      ...files.map(([documentId, fileName]) => ({
+        title: '',
+        id: documentId,
+        value: { file: { fileName, documentId, decryptedSize: 1 } },
+      })),
+    ),
+  });
+  const zip = (items: unknown[], files: Record<string, string>) =>
+    zipSync({
+      'export.attributes': strToU8('{}'),
+      'export.data': strToU8(
+        JSON.stringify({ accounts: [{ vaults: [{ attrs: { name: 'Personal' }, items }] }] }),
+      ),
+      'files/': new Uint8Array(0),
+      ...Object.fromEntries(Object.entries(files).map(([path, t]) => [path, strToU8(t)])),
+    });
+  const read = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+  const held = (items: unknown[], files: Record<string, string>) => {
+    const parse = parseOnePasswordExport(zip(items, files));
+    return {
+      files: parse.items.map((i) => (i.files ?? []).map((f) => `${f.name}=${read(f.bytes)}`)),
+      attachments: parse.items.map((i) => i.attachments ?? []),
+      unlinked: parse.unlinked ?? [],
+    };
+  };
+
+  it('gives a Document its file and an item each file field’s, by documentId and two _', () => {
+    expect(
+      parseOnePasswordExport(zip([document('Doc', 'pq', 'doc.txt')], {})).items[0],
+    ).toMatchObject({ title: 'Doc', category: 'Document', fields: [] });
+    expect(
+      held(
+        [
+          document('Doc', 'pq', 'doc.txt'),
+          attached('Login', ['3r', 'attach.txt'], ['tk', 'relatório final.txt']),
+        ],
+        {
+          'files/pq__doc.txt': 'd',
+          'files/3r__attach.txt': 'a',
+          'files/tk__relatório final.txt': 'r',
+        },
+      ),
+    ).toEqual({
+      files: [['doc.txt=d'], ['attach.txt=a', 'relatório final.txt=r']],
+      attachments: [[], []],
+      unlinked: [],
+    });
+  });
+
+  it('keeps the item’s other fields beside its files', () => {
+    const parse = parseOnePasswordExport(
+      zip([attached('Login', ['3r', 'a.txt'])], { 'files/3r__a.txt': 'a' }),
+    );
+    expect(parse.items[0]).toMatchObject({
+      title: 'Login',
+      template: 'login',
+      fields: [{ key: 'note', value: 'kept' }],
+      folder: ['Personal'],
+    });
+  });
+
+  it('names in the item a file it cites that the zip does not hold, or holds under another name', () => {
+    expect(
+      held(
+        [
+          document('Doc', 'pq', 'doc.txt'),
+          attached('Login', ['3r', 'a.txt'], ['', 'b.txt']),
+          document('Three', 'xx', 'x.txt'),
+        ],
+        {
+          'files/pq___doc.txt': 'three underscores',
+          'files/3r__A.txt': 'case',
+          'files/__b.txt': 'no id',
+        },
+      ),
+    ).toEqual({
+      files: [[], [], []],
+      attachments: [['doc.txt'], ['a.txt', 'b.txt'], ['x.txt']],
+      unlinked: ['files/pq___doc.txt', 'files/3r__A.txt', 'files/__b.txt'],
+    });
+  });
+
+  it('gives each item its own copy of a file two items cite', () => {
+    const parse = parseOnePasswordExport(
+      zip([attached('One', ['id', 'f.txt']), attached('Two', ['id', 'f.txt'])], {
+        'files/id__f.txt': 'f',
+      }),
+    );
+    const [one, two] = parse.items.map((i) => i.files?.[0]?.bytes);
+    one?.fill(0);
+    expect(two && read(two)).toBe('f');
+    expect(parse.unlinked).toBeUndefined();
+  });
+
+  it('names every file of files/ that no item cites, and wipes every entry', () => {
+    const parse = parseOnePasswordExport(
+      zip([document('Doc', 'pq', 'doc.txt')], {
+        'files/pq__doc.txt': 'd',
+        'files/icon__icon.png': 'i',
+        'files/deep/x__y.txt': 'y',
+        'outside.txt': 'o',
+      }),
+    );
+    expect(parse.unlinked).toEqual(['files/icon__icon.png', 'files/deep/x__y.txt']);
+    expect(read(parse.items[0]?.files?.[0]?.bytes ?? new Uint8Array())).toBe('d');
+    expect([...zipped.entries.values()].every((c) => c.every((b) => b === 0))).toBe(true);
+  });
+
+  it('takes a file only from a Document or a file field, and only with a name', () => {
+    expect(
+      held(
+        [
+          {
+            categoryUuid: '001',
+            details: {
+              documentAttributes: { documentId: 'n' },
+              sections: [
+                { fields: [{ value: { string: 'files/s__s.txt' } }, { value: { file: null } }] },
+              ],
+            },
+          },
+        ],
+        { 'files/n__': 'x', 'files/s__s.txt': 's' },
+      ),
+    ).toEqual({
+      files: [[]],
+      attachments: [[]],
+      unlinked: ['files/n__', 'files/s__s.txt'],
+    });
   });
 });

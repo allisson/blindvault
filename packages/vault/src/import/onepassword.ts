@@ -1,12 +1,14 @@
 // 1Password's `.1pux` export (overview §15, D123): a zip whose `export.data` is JSON, accounts →
 // vaults → items. Copied from BlindPass's parser and adapted to `SourceItem` (architecture.md,
 // BlindPass inventory): each vault is a folder, a login field's value is read as the plain string
-// the export writes, and every field is kept, its source id giving the template role.
+// the export writes, and every field is kept, its source id giving the template role. A file an
+// item cites is `files/<documentId>__<fileName>` in the zip, as the real export of D325 shows it.
 
 import { ImportRejectedError } from '../errors';
 import {
   type Json,
   type SourceField,
+  type SourceFile,
   type SourceItem,
   type SourceParse,
   field,
@@ -33,6 +35,8 @@ const TEMPLATES = new Map([
 ]);
 
 const CATEGORIES = new Map([
+  // A file, as the real export of D325 shows it.
+  ['006', 'Document'],
   ['100', 'Software License'],
   ['101', 'Bank Account'],
   ['102', 'Database'],
@@ -150,16 +154,48 @@ function fields(details: Json, overview: Json, template: string | undefined): So
   ];
 }
 
-function item(o: Json, folder: string[]): SourceItem {
+/** The files an item cites: a Document's `documentAttributes` and each file field's (D325). */
+function cited(details: Json): { name: string; path: string }[] {
+  const sections = (Array.isArray(details.sections) ? details.sections : []).filter(isObject);
+  return [
+    object(details.documentAttributes),
+    ...sections.flatMap((s) =>
+      (Array.isArray(s.fields) ? s.fields : [])
+        .filter(isObject)
+        .map((f) => object(object(f.value).file)),
+    ),
+  ].flatMap((f) => {
+    const name = text(f.fileName);
+    const id = text(f.documentId);
+    // No documentId, no path: the file is named as not in the export.
+    return name ? [{ name, path: id ? `files/${id}__${name}` : '' }] : [];
+  });
+}
+
+/**
+ * The item; each file it cites that the zip holds goes in `files` as a copy, its path in `used`,
+ * and one the zip does not hold is named in `attachments`.
+ */
+function item(o: Json, folder: string[], entries: Map<string, Uint8Array>, used: Set<string>) {
   const uuid = text(o.categoryUuid);
   const template = TEMPLATES.get(uuid);
   const overview = object(o.overview);
   const details = object(o.details);
   const tags = (Array.isArray(overview.tags) ? overview.tags : []).map(text).filter(Boolean);
-  const attachments = [
-    ...(Array.isArray(o.files) ? o.files : []).map((f: unknown) => text(object(f).fileName)),
-    text(object(details.documentAttributes).fileName),
-  ].filter(Boolean);
+  const attachments = (Array.isArray(o.files) ? o.files : [])
+    .map((f: unknown) => text(object(f).fileName))
+    .filter(Boolean);
+  const files: SourceFile[] = [];
+  for (const { name, path } of cited(details)) {
+    const content = entries.get(path);
+    if (content === undefined) {
+      attachments.push(name);
+      continue;
+    }
+    // A copy each: the sealing wipes it, and two items may cite one file.
+    files.push({ name, bytes: content.slice() });
+    used.add(path);
+  }
   const category = CATEGORIES.get(uuid) ?? (uuid ? `1Password category ${uuid}` : '1Password item');
   return {
     title: text(overview.title),
@@ -172,27 +208,48 @@ function item(o: Json, folder: string[]): SourceItem {
     ...optional(text(details.notesPlain), folder),
     ...(tags.length > 0 ? { tags } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
-  };
+    ...(files.length > 0 ? { files } : {}),
+  } satisfies SourceItem;
 }
 
-/** Parses a 1Password `.1pux` export; an item that is not an object is skipped and counted. */
+/**
+ * Parses a 1Password `.1pux` export; an item that is not an object is skipped and counted. Each
+ * file of `files/` that no item cites is named in `unlinked` (D325); every entry is wiped once
+ * read, the items holding copies of the files they cite.
+ */
 export function parseOnePasswordExport(bytes: Uint8Array): SourceParse {
-  const data = readZip(bytes).get('export.data');
-  if (data === undefined) throw new ImportRejectedError('not-this-format');
-  const json = readJson(readText(data));
-  if (!isObject(json) || !Array.isArray(json.accounts)) {
-    throw new ImportRejectedError('not-this-format');
-  }
-  const items: SourceItem[] = [];
-  let entries = 0;
-  for (const account of json.accounts.filter(isObject)) {
-    for (const vault of (Array.isArray(account.vaults) ? account.vaults : []).filter(isObject)) {
-      const folder = [text(object(vault.attrs).name)].filter(Boolean);
-      for (const entry of Array.isArray(vault.items) ? vault.items : []) {
-        entries++;
-        if (isObject(entry)) items.push(item(entry, folder));
+  const entries = readZip(bytes);
+  const wipe = () => {
+    for (const content of entries.values()) content.fill(0);
+  };
+  try {
+    const data = entries.get('export.data');
+    if (data === undefined) throw new ImportRejectedError('not-this-format');
+    const json = readJson(readText(data));
+    if (!isObject(json) || !Array.isArray(json.accounts)) {
+      throw new ImportRejectedError('not-this-format');
+    }
+    const items: SourceItem[] = [];
+    const used = new Set<string>();
+    let count = 0;
+    for (const account of json.accounts.filter(isObject)) {
+      for (const vault of (Array.isArray(account.vaults) ? account.vaults : []).filter(isObject)) {
+        const folder = [text(object(vault.attrs).name)].filter(Boolean);
+        for (const entry of Array.isArray(vault.items) ? vault.items : []) {
+          count++;
+          if (isObject(entry)) items.push(item(entry, folder, entries, used));
+        }
       }
     }
+    const unlinked = [...entries.keys()].filter(
+      (path) => path.startsWith('files/') && !path.endsWith('/') && !used.has(path),
+    );
+    return {
+      items,
+      skipped: count - items.length,
+      ...(unlinked.length > 0 ? { unlinked } : {}),
+    };
+  } finally {
+    wipe();
   }
-  return { items, skipped: entries - items.length };
 }
