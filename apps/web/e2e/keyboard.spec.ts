@@ -6,7 +6,9 @@ import { type Locator, type Page, expect, test } from '@playwright/test';
 
 import { WIDTHS } from './axe';
 import { createVault, toList } from './create';
+import { expirePairing } from './expired';
 import { lock } from './lock';
+import { PAIRING_URL } from '../playwright.config';
 
 // Creating a vault calibrates Argon2id at about 1 s (D9), and the unlock runs it again.
 test.setTimeout(180_000);
@@ -291,3 +293,74 @@ for (const [layout, width] of WIDTHS) {
     await expect(page.getByTestId('generator-entropy')).toHaveText('262 bits of entropy');
   });
 }
+
+for (const [layout, width] of WIDTHS) {
+  test(`the status card, the sidebar or the bottom bar, and Devices work from the keyboard, ${layout} (D316)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await createVault(page, PASSWORD);
+
+    // The notices: the status card's button on a desktop, the tablet's pill, the phone's line.
+    await press(
+      page,
+      page
+        .getByTestId('notices-open')
+        .or(page.getByTestId('status-pill'))
+        .locator('visible=true')
+        .first(),
+    );
+    await expect(page.getByTestId('notices')).toBeVisible();
+    await toList(page);
+
+    // Devices and Settings: the sidebar's entries, in Menu's drawer on a tablet, and the bottom
+    // bar's tabs on a phone, each marked as the page shown.
+    const entries =
+      layout === 'mobile'
+        ? page.getByRole('contentinfo')
+        : page.getByRole('navigation', { name: 'Navigation' });
+    const open = async (name: string) => {
+      if (layout === 'tablet') await press(page, button(page, 'Menu'));
+      await press(page, entries.getByRole('button', { name, exact: true }));
+      if (layout === 'tablet') await press(page, button(page, 'Menu'));
+      await expect(entries.getByRole('button', { name, exact: true })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      if (layout === 'tablet') await page.keyboard.press('Escape');
+    };
+    await open('Devices');
+    await expect(page.getByTestId('devices')).toBeVisible();
+
+    // Devices: a pairing opens on its first step, and Cancel leaves it.
+    await press(page, button(page, 'Pair a device…'));
+    await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Prepare');
+    await press(page, button(page, 'Cancel'));
+    await expect(page.getByTestId('wizard')).toHaveCount(0);
+    await expect(page.getByTestId('devices')).toBeVisible();
+
+    await open('Settings');
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  });
+}
+
+test.describe("a pairing's error screen", () => {
+  // Firefox gathers no ICE candidate on `localhost`: the pairing runs on 127.0.0.1.
+  test.use({ baseURL: PAIRING_URL });
+
+  for (const [layout, width] of WIDTHS) {
+    test(`a pairing's error screen works from the keyboard, ${layout} (D316)`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      // The app reads the clock it found at load: a fake one goes in before (it runs at real speed).
+      await page.clock.install();
+      await page.goto('/');
+      await createVault(page, PASSWORD);
+      await expirePairing(page, PASSWORD);
+      // Its two ways out, Start again first.
+      await tabTo(page, button(page, 'Start again'));
+      await press(page, button(page, 'Open Locking'));
+      await expect(page.getByRole('heading', { level: 1, name: 'Locking' })).toBeVisible();
+    });
+  }
+});

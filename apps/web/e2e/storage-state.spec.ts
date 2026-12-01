@@ -174,6 +174,11 @@ test.describe('Safari', () => {
     await expect(banner).toHaveAttribute('data-warning', 'safari-tab');
     // No vault yet: nothing to move, so start in the installed app (D198).
     await expect(banner).toContainText('start there');
+    // Nothing dismisses it before unlock either: its one button shows the whole text (D196, D254).
+    await expect(banner.getByRole('button')).toHaveText(['Details']);
+    await banner.getByRole('button', { name: 'Details', exact: true }).click();
+    await expect(banner.getByRole('button')).toHaveText(['Less']);
+    await expect(banner).toHaveAttribute('data-warning', 'safari-tab');
     await createVault(page, PASSWORD);
     await expect(page.getByTestId('status-card')).toContainText('Open in a plain Safari tab.');
     await openNotices(page);

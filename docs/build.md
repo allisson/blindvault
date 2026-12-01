@@ -27,6 +27,8 @@ The build writes `asset-manifest.txt` at the root of its output (`apps/web/dist`
 - Lines are in byte order of the UTF-8 paths.
 - It lists every file except itself and `sw.js`, which the browser updates on its own outside the
   asset bundle (D63), and `_headers`, which Cloudflare Pages reads and does not serve (D229).
+  The self-hosted fonts are files of the build like the others (`assets/*.woff2`, D316), so the
+  manifest and the reproducible build cover them; `e2e/asset-manifest.spec.ts` asserts it.
 - A path that holds a newline or a backslash fails the build, since `shasum` would escape it.
 
 The **manifest hash** is the SHA-256 of the manifest's bytes. The build prints it:

@@ -16,6 +16,8 @@ import {
   startScreen,
   toList,
 } from './create';
+import { expirePairing } from './expired';
+import { PAIRING_URL } from '../playwright.config';
 
 // Creating a vault calibrates Argon2id at about 1 s (D9).
 test.setTimeout(120_000);
@@ -700,5 +702,96 @@ test.describe('on a coarse pointer', () => {
     await page.getByRole('button', { name: /^Lock( now)?$/ }).click();
     await expect(page.getByTestId('unlock-password')).toBeVisible();
     expect(await smallTargets(page), 'the unlock screen').toEqual([]);
+  });
+});
+
+test('shows the status card in a desktop sidebar and a phone status line above the list (D316)', async ({
+  page,
+}) => {
+  await create(page, 1280);
+  // The card holds the lock state, the notices, the last backup; Lock now sits under it.
+  const card = page.getByTestId('status-card');
+  await expect(card.getByTestId('lock-state')).toHaveText('Unlocked');
+  await expect(card.getByTestId('notices-open')).toHaveText(/^\d+ notices$/);
+  await expect(card.getByTestId('status-backup')).toHaveText('No backup yet');
+  const sidebar = await page.getByRole('complementary').boundingBox();
+  const box = await card.boundingBox();
+  if (!sidebar || !box) throw new Error('the sidebar and its card are shown');
+  expect(box.x + box.width).toBeLessThanOrEqual(sidebar.x + sidebar.width);
+
+  // A phone: the header keeps the lock state, and the notices' line sits between the search and
+  // the list, the first steps of an empty vault under it.
+  await resize(page, 390);
+  await expect(card).toBeHidden();
+  const line = page.getByTestId('notices-open').locator('visible=true');
+  await expect(line).toHaveText(/^\d+ notices · /);
+  const [search, status, steps] = await Promise.all([
+    page.getByTestId('search').boundingBox(),
+    line.boundingBox(),
+    page.getByRole('region', { name: 'First steps' }).boundingBox(),
+  ]);
+  if (!search || !status || !steps) throw new Error('the search, the line and the list are shown');
+  expect(status.y).toBeGreaterThanOrEqual(search.y + search.height);
+  expect(steps.y).toBeGreaterThanOrEqual(status.y + status.height);
+  await noOverflow(page, 'the status line');
+});
+
+for (const [layout, width] of WIDTHS) {
+  test(`shows the lock state on every vault screen, Vault ready, Notices, an item's history and editor and each wizard included, ${layout} (D15, D316)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/');
+    const state = page.getByTestId('lock-state');
+    await confirmPhrase(page);
+    await page.getByTestId('new-password').fill(PASSWORD);
+    await page.getByTestId('confirm-password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Create vault', exact: true }).click();
+    await expect(page.getByTestId('ready')).toBeVisible({ timeout: 30_000 });
+    await expect(state, 'on Vault ready').toHaveText('Unlocked');
+    await page.getByRole('button', { name: 'Open the vault', exact: true }).click();
+
+    await openNotices(page);
+    await expect(state, 'on Notices').toHaveText('Unlocked');
+    await toList(page);
+    await newLogin(page);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(state, 'in the editor').toHaveText('Unlocked');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('button', { name: 'History', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'History' }).first()).toBeVisible();
+    await expect(state, 'in the history').toHaveText('Unlocked');
+
+    await toList(page);
+    await openDevices(page);
+    await page.getByTestId('invite-start').click();
+    await expect(page.getByTestId('wizard')).toBeVisible();
+    await expect(state, 'in a pairing').toHaveText('Unlocked');
+    await toList(page);
+    await openSettingsPage(page, 'merge');
+    await expect(page.getByTestId('wizard')).toBeVisible();
+    await expect(state, 'in a merge').toHaveText('Unlocked');
+  });
+}
+
+test.describe("a pairing's error screen", () => {
+  // Firefox gathers no ICE candidate on `localhost`: the pairing runs on 127.0.0.1.
+  test.use({ baseURL: PAIRING_URL });
+
+  test("puts a pairing's error screen actions at the foot of a phone screen, without overflow (D316)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    // The app reads the clock it found at load: a fake one goes in before (it runs at real speed).
+    await page.clock.install();
+    await page.goto('/');
+    await createVault(page, PASSWORD);
+    await expirePairing(page, PASSWORD);
+    await expect(page.getByRole('contentinfo')).toBeHidden();
+    const bar = await wizardBar(page);
+    expect(bar.gap, 'the error screen bar, from the foot of the screen').toBeLessThanOrEqual(24);
+    expect(bar.ground, 'the error screen bar takes the page ground').toBe(true);
+    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+    await noOverflow(page, "a pairing's error screen");
   });
 });

@@ -74,9 +74,36 @@ test('a row shows non-secret fields only and copies the password, cleared after 
   await button(page, 'Copy password: Harbor Credit Union').click();
   await expect(page.getByText(/clear the clipboard in 10 s .* not guaranteed/)).toBeVisible();
   expect(await writes(page)).toEqual(['Tulip-Orbit-5528-Granite']);
+  // CRYPTO-INV-024: the toast names the copy, never what was copied.
+  expect(await page.getByTestId('toast-region').innerHTML()).not.toContain('Tulip-Orbit');
   await expect
     .poll(() => writes(page), { timeout: 15_000 })
     .toEqual(['Tulip-Orbit-5528-Granite', '']);
+});
+
+test('on a phone, a row copies the password, its toast holds no secret, and a lock clears it before the timeout (D54, D246)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/');
+  await createVault(page, PASSWORD);
+  await newLogin(page, 'Harbor Credit Union');
+  await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
+  await button(page, 'Save').click();
+  await expect(page.getByRole('heading', { name: 'Harbor Credit Union', level: 1 })).toBeVisible();
+  await toList(page);
+
+  const row = page.getByRole('region', { name: 'Items' }).getByRole('listitem');
+  // CRYPTO-INV-024: no password in the row.
+  expect(await row.innerHTML()).not.toContain('Tulip-Orbit');
+  await button(page, 'Copy password: Harbor Credit Union').click();
+  await expect(page.getByText(/clear the clipboard in \d+ s .* not guaranteed/)).toBeVisible();
+  expect(await writes(page)).toEqual(['Tulip-Orbit-5528-Granite']);
+  expect(await page.getByTestId('toast-region').innerHTML()).not.toContain('Tulip-Orbit');
+  // The default timeout is longer than this wait: the lock is what clears it.
+  await page.getByRole('button', { name: /^Lock( now)?$/ }).click();
+  await expect(page.getByTestId('unlock-password')).toBeVisible();
+  await expect.poll(() => writes(page)).toEqual(['Tulip-Orbit-5528-Granite', '']);
 });
 
 test('on a phone, items fall under their first letter, seen only (D246)', async ({ page }) => {
