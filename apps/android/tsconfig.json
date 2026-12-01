@@ -1,13 +1,17 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "lib": ["ES2022"],
+    "lib": ["ES2022", "DOM"],
     "types": ["node"],
     "allowImportingTsExtensions": true,
     "rootDir": ".",
     "outDir": ".tsbuild",
     "tsBuildInfoFile": ".tsbuild/tsconfig.tsbuildinfo"
   },
-  "references": [{ "path": "../web/tsconfig.node.json" }],
-  "include": ["build", "vitest.config.ts"]
+  "references": [
+    {
+      "path": "../web/tsconfig.node.json"
+    }
+  ],
+  "include": ["build", "e2e", "playwright.audit.config.ts", "vitest.config.ts"]
 }

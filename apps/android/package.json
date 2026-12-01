@@ -8,9 +8,11 @@
     "build": "pnpm --filter @blindvault/web build:android && node build/assets.ts && ./gradlew --no-daemon assembleRelease",
     "test": "vitest run",
     "test:coverage": "vitest run",
-    "test:kotlin": "node build/assets.ts && ./gradlew --no-daemon test"
+    "test:kotlin": "node build/assets.ts && ./gradlew --no-daemon test",
+    "audit:capture": "pnpm --filter @blindvault/web build:android && node build/assets.ts && ./gradlew --no-daemon -q assembleDebug && playwright test -c playwright.audit.config.ts"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/node": "26.6.5",
     "vitest": "5.0.5"
   }
