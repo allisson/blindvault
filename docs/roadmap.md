@@ -578,11 +578,13 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 ### Tasks
 
 - [ ] The extension in the Chrome Web Store and listed on AMO (D270): a hosted privacy policy (nothing collected, the vault local and encrypted, STUN sees the IP), a 128×128 icon in the manifest, store screenshots of the new popup and the passkey confirmation window, the listing texts (single purpose, each permission's justification, data-use disclosures, reviewer notes on `<all_urls>` and the MAIN-world script), AMO's source package with build instructions for Node 26.13 and pnpm through corepack, and the publisher accounts with 2FA and the Web Store's trader declaration; after the first upload, the served CRX and XPI checked against `asset-manifest.txt` (`extension.md` §8), and decisions on how that check treats a rewritten `manifest.json` and on the Web Store's verified CRX uploads
+- [ ] Import of attachments and passkeys (D321), each source only after a real export of a test account is its fixture: Bitwarden passkeys, Bitwarden and Proton Pass attachments, 1Password Documents, Proton Pass passkeys, 1Password's other attachments; what is not imported named in the notes and counted in the preview by reason; CRYPTO-INV-030 tested
+- [ ] Release v1.0.0-rc.8 with the import of D321, before the external review
 
 ### Release Gate → v1.0
 
 - [ ] External cryptographic and protocol review of the whole app (the PWA, attachments, the extension, stored passkeys and the Android app) complete, findings resolved (D276)
-- [x] Every invariant in `security-invariants.md` has an associated passing test, the new ones included
+- [ ] Every invariant in `security-invariants.md` has an associated passing test, the new ones included (CRYPTO-INV-030 of D321 pending)
 - [x] Reproducible build validated on the release candidate for the PWA, the extension and the APK (v1.0.0-rc.4, `build.md`)
 - [x] `threat-model.md`: the planned entries of attachments, the extension and Android reviewed against what was implemented
 - [ ] A `.bvault` exported by the published v1.0.0 app frozen in `tests/fixtures/backups`, with its manifest, restored by `tests/frozen-backups.test.ts` with the phrase and the export password (D310); one of v1.0.0-rc.4 too
