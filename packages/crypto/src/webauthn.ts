@@ -14,11 +14,12 @@ interface EcdsaSubtle {
     usages: ['sign'],
   ): Promise<{ readonly privateKey: unknown }>;
   exportKey(format: 'pkcs8', key: unknown): Promise<ArrayBuffer>;
+  exportKey(format: 'jwk', key: unknown): Promise<{ d?: string; x?: string; y?: string }>;
   importKey(
     format: 'pkcs8',
     key: Uint8Array,
     algorithm: { name: 'ECDSA'; namedCurve: 'P-256' },
-    extractable: false,
+    extractable: boolean,
     usages: ['sign'],
   ): Promise<unknown>;
   sign(
@@ -46,6 +47,10 @@ const ES256_LENGTH = 138;
 const D_AT = ES256_HEAD.length;
 const X_AT = D_AT + 32 + ES256_MIDDLE.length;
 const P256_N = hex('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+// PKCS#8 of P-256 holding `d` alone (RFC 5915, no public key), so the engine derives the point.
+const ES256_BARE_HEAD = hex(
+  '3041020100301306072a8648ce3d020106082a8648ce3d030107042730250201010420',
+);
 const ES256_SPKI_HEAD = hex('3059301306072a8648ce3d020106082a8648ce3d030107034200');
 // RFC 8410.
 const EDDSA_HEAD = hex('302e020100300506032b657004220420');
@@ -296,5 +301,88 @@ export async function signPasskeyAssertionHash(
     };
   } finally {
     pair.privateKey.fill(0);
+  }
+}
+
+/** The coordinates of a P-256 JWK, each 32 bytes, or `undefined` when one is missing or malformed. */
+function jwkBytes(value: string | undefined): Uint8Array | undefined {
+  if (value === undefined) return undefined;
+  try {
+    const bytes = lib().from_base64(value, lib().base64_variants.URLSAFE_NO_PADDING);
+    if (bytes.length === 32) return bytes;
+    bytes.fill(0);
+  } catch {
+    // Not base64url: refused below.
+  }
+  return undefined;
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+/** Whether `bytes` is one DER SEQUENCE and nothing after it: engines differ on trailing bytes. */
+function isOneSequence(bytes: Uint8Array): boolean {
+  if (bytes.length < 2 || bytes[0] !== 0x30) return false;
+  const first = bytes[1] ?? 0;
+  if (first < 0x80) return bytes.length === 2 + first;
+  const octets = first & 0x7f;
+  if (octets < 1 || octets > 2 || bytes.length < 2 + octets) return false;
+  let length = 0;
+  for (let i = 0; i < octets; i++) length = length * 256 + (bytes[2 + i] ?? 0);
+  return bytes.length === 2 + octets + length;
+}
+
+/** `d`, `x` and `y` of a P-256 PKCS#8, through WebCrypto with the key extractable for this only. */
+async function es256Jwk(
+  pkcs8: Uint8Array,
+): Promise<{ d: Uint8Array; x: Uint8Array; y: Uint8Array }> {
+  let jwk: { d?: string; x?: string; y?: string };
+  if (!isOneSequence(pkcs8))
+    throw new EncodingError('imported passkey key is not one DER sequence');
+  try {
+    const key = await crypto.subtle.importKey('pkcs8', pkcs8, P256, true, ['sign']);
+    jwk = await crypto.subtle.exportKey('jwk', key);
+  } catch {
+    throw new EncodingError('imported passkey key is not a P-256 PKCS#8 key');
+  }
+  const d = jwkBytes(jwk.d);
+  const x = jwkBytes(jwk.x);
+  const y = jwkBytes(jwk.y);
+  if (d === undefined || x === undefined || y === undefined) {
+    for (const part of [d, x, y]) part?.fill(0);
+    throw new EncodingError('imported passkey key has no P-256 coordinates');
+  }
+  return { d, x, y };
+}
+
+/**
+ * Rewrites a passkey key from another manager's export (a PKCS#8 P-256 key, Bitwarden's
+ * `keyValue`) in the ES256 layout of record-content.md §4 (D321, CRYPTO-INV-030): `d` taken
+ * through WebCrypto, the public point derived again from `d` alone and checked against the one the
+ * source gives, the layout written from them, never from the source's bytes. `source` is left
+ * unchanged; the caller wipes it. A JWK is a string WebCrypto returns and cannot be wiped; every
+ * byte array taken from it is.
+ */
+export async function importPasskeyKey(source: Uint8Array): Promise<Uint8Array> {
+  const given = await es256Jwk(source);
+  const bare = concat(ES256_BARE_HEAD, given.d);
+  let derived: { d: Uint8Array; x: Uint8Array; y: Uint8Array } | undefined;
+  try {
+    if (!scalarInRange(given.d)) throw new EncodingError('imported passkey scalar out of range');
+    derived = await es256Jwk(bare);
+    if (
+      !sameBytes(derived.d, given.d) ||
+      !sameBytes(derived.x, given.x) ||
+      !sameBytes(derived.y, given.y)
+    ) {
+      throw new EncodingError('imported passkey public key does not match its private key');
+    }
+    return concat(ES256_HEAD, derived.d, ES256_MIDDLE, derived.x, derived.y);
+  } finally {
+    bare.fill(0);
+    for (const part of [given.d, given.x, given.y, derived?.d, derived?.x, derived?.y]) {
+      part?.fill(0);
+    }
   }
 }

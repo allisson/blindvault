@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { decodeCbor } from './cbor';
 import { EncodingError } from './errors';
@@ -11,6 +11,7 @@ import {
   authenticatorData,
   createPasskey,
   ecdsaDer,
+  importPasskeyKey,
   passkeyAlgorithm,
   passkeyPublicKey,
   signPasskeyAssertion,
@@ -426,5 +427,146 @@ describe('signPasskeyAssertionHash (android.md §7.3, D301)', () => {
     await signPasskeyAssertionHash(key, 'example.com', hash);
     expect(key).toEqual(eddsa(RFC8032_SEED));
     expect(hash).toEqual(clientDataHash);
+  });
+});
+
+describe('importPasskeyKey (record-content.md §4, D321, CRYPTO-INV-030)', () => {
+  // The key of the real Bitwarden export (tests/fixtures/imports/bitwarden, D322), as its
+  // `keyValue` decodes: PKCS#8 of P-256 with its public point.
+  const BITWARDEN_KEY =
+    '308187020100301306072a8648ce3d020106082a8648ce3d030107046d306b020101042006204afc72459f7c3e' +
+    '3f9b3f0f63dedf5ef0f53c0e147b03c6cb5a66361b84afa144034200047d4df4253631656e9b2900a731f26325' +
+    'f0ef702397dd753dd19ad8e68e29a978092a473c6149d869c83eadd0190d97e8ea2aa652b591df2f2364d55d0b' +
+    'd1bdb4';
+  // PKCS#8 of P-256 with no public key: RFC 5915's ECPrivateKey holding `d` alone.
+  const bare = (d: string) =>
+    fromHex(`3041020100301306072a8648ce3d020106082a8648ce3d030107042730250201010420${d}`);
+  const P256_P = 'ffffffff00000001000000000000000000000000ffffffffffffffffffffffff';
+
+  async function refuses(source: Uint8Array) {
+    await expect(importPasskeyKey(source)).rejects.toThrow(EncodingError);
+  }
+
+  it('rewrites the real Bitwarden key in the ES256 layout, its source left unchanged', async () => {
+    const source = fromHex(BITWARDEN_KEY);
+    const key = await importPasskeyKey(source);
+    expect(passkeyAlgorithm(key)).toBe('ES256');
+    expect(toHex(key)).toBe(BITWARDEN_KEY);
+    expect(key).not.toBe(source);
+    expect(toHex(source)).toBe(BITWARDEN_KEY);
+  });
+
+  it('signs an assertion that the public key the source gives verifies', async () => {
+    const source = fromHex(BITWARDEN_KEY);
+    const sourceSpki = fromHex(
+      `3059301306072a8648ce3d020106082a8648ce3d030107034200${BITWARDEN_KEY.slice(-130)}`,
+    );
+    const key = await importPasskeyKey(source);
+    const clientDataJSON = new TextEncoder().encode('{"type":"webauthn.get"}');
+    const { authenticatorData: data, signature } = await signPasskeyAssertion(
+      key,
+      'webauthn.io',
+      clientDataJSON,
+    );
+    const signed = concat(data, sha256(clientDataJSON));
+    expect(await verifyEs256(sourceSpki, signature, signed)).toBe(true);
+  });
+
+  it('derives the public point from d when the source gives none', async () => {
+    const key = await importPasskeyKey(bare(RFC6979_D));
+    expect(toHex(key)).toBe(toHex(es256(RFC6979_D)));
+  });
+
+  it('refuses a public key that does not match d', async () => {
+    const other = await createPasskey('example.com', 'ES256');
+    await refuses(
+      es256(
+        RFC6979_D,
+        toHex(other.privateKey.subarray(-64, -32)),
+        toHex(other.privateKey.subarray(-32)),
+      ),
+    );
+  });
+
+  // WebCrypto as the tests below replace it, to stand for an engine laxer than Node's.
+  interface MockableSubtle {
+    importKey(...args: unknown[]): Promise<unknown>;
+    exportKey(format: string, key: unknown): Promise<unknown>;
+  }
+  const subtle = (globalThis as unknown as { crypto: { subtle: MockableSubtle } }).crypto.subtle;
+  const realExport = subtle.exportKey.bind(subtle);
+
+  describe('with an engine that takes a mismatched public key as given', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('still refuses it, on the point derived from d', async () => {
+      let calls = 0;
+      vi.spyOn(subtle, 'exportKey').mockImplementation(async (format: string, key: unknown) => {
+        const jwk = (await realExport(format, key)) as { x: string };
+        calls++;
+        // The first export reads the source; its x is replaced, as a lax engine would keep it.
+        return calls === 1 ? { ...jwk, x: 'A'.repeat(43) } : jwk;
+      });
+      await refuses(fromHex(BITWARDEN_KEY));
+      expect(calls).toBe(2);
+    });
+
+    it('refuses d = n even when the engine takes it', async () => {
+      const b64 = (h: string) =>
+        lib().to_base64(fromHex(h), lib().base64_variants.URLSAFE_NO_PADDING);
+      vi.spyOn(subtle, 'importKey').mockResolvedValue({});
+      vi.spyOn(subtle, 'exportKey').mockResolvedValue({
+        d: b64(P256_N),
+        x: b64(RFC6979_X),
+        y: b64(RFC6979_Y),
+      });
+      await refuses(es256(RFC6979_D));
+    });
+
+    it.each([
+      ['no d', { d: undefined }],
+      ['an x of 31 bytes', { x: 'A'.repeat(42) }],
+      ['a y that is not base64url', { y: '!'.repeat(43) }],
+    ])('refuses a JWK with %s', async (_, change) => {
+      vi.spyOn(subtle, 'exportKey').mockImplementation(async (format: string, key: unknown) => ({
+        ...((await realExport(format, key)) as object),
+        ...change,
+      }));
+      await refuses(fromHex(BITWARDEN_KEY));
+    });
+  });
+
+  it('refuses a point off the curve, a compressed marker and a flipped coordinate', async () => {
+    await refuses(es256(RFC6979_D, RFC6979_X, RFC6979_Y.replace(/.$/, '0')));
+    await refuses(es256(RFC6979_D, P256_P, RFC6979_Y));
+    const compressed = es256(RFC6979_D);
+    compressed[ES256_PREFIX.length / 2 + 32 + 5] = 0x02;
+    await refuses(compressed);
+  });
+
+  it('refuses d = 0 and d = n', async () => {
+    await refuses(bare('00'.repeat(32)));
+    await refuses(bare(P256_N));
+  });
+
+  it('refuses a malformed PKCS#8: empty, cut, extended, garbage', async () => {
+    const key = fromHex(BITWARDEN_KEY);
+    await refuses(new Uint8Array(0));
+    await refuses(key.subarray(0, key.length - 1));
+    await refuses(concat(key, new Uint8Array(1)));
+    await refuses(new TextEncoder().encode('not a key'));
+    await refuses(Uint8Array.from([0x30, 0x80]));
+    await refuses(Uint8Array.from([0x30, 0x83, 0, 0, 1, 0]));
+    await refuses(Uint8Array.from([0x30, 0x82, 0]));
+  });
+
+  it('refuses a key of another algorithm: Ed25519, P-384', async () => {
+    await refuses(eddsa(RFC8032_SEED));
+    const p384 = fromHex(
+      '304e020100301006072a8648ce3d020106052b81040022043730350201010430' + '11'.repeat(48),
+    );
+    await refuses(p384);
   });
 });

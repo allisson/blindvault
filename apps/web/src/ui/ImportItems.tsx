@@ -238,6 +238,22 @@ export function ImportItems({
                     {format(m.import.attachments, { count: String(step.mapped.attachments) })}
                   </li>
                   <li>{format(m.import.notes, { count: String(step.mapped.notes) })}</li>
+                  {step.mapped.passkeys > 0 ? (
+                    <li>{format(m.import.passkeys, { count: String(step.mapped.passkeys) })}</li>
+                  ) : null}
+                  {(
+                    [
+                      ['counter', m.import.passkeysCounter],
+                      ['user-handle', m.import.passkeysUserHandle],
+                      ['format', m.import.passkeysFormat],
+                    ] as const
+                  ).map(([reason, text]) =>
+                    step.mapped.lostPasskeys[reason] > 0 ? (
+                      <li key={reason} data-testid={`import-passkeys-${reason}`}>
+                        {format(text, { count: String(step.mapped.lostPasskeys[reason]) })}
+                      </li>
+                    ) : null,
+                  )}
                 </ul>
               </div>
               <Notice tone="warning" icon="triangle-alert">

@@ -24,6 +24,7 @@ import {
   parseOnePasswordExport,
   parseProtonPassJson,
   parseProtonPassZip,
+  rewritePasskeys,
 } from '@blindvault/vault';
 
 /** Product names, untranslated: the picker and the landing folder's name show them. */
@@ -110,7 +111,10 @@ export async function readImport(
 ): Promise<ImportRead> {
   if (bytes.length > MAX_IMPORT_SIZE) return { kind: 'rejected', reason: 'too-large' };
   try {
-    if (source !== 'blindpass') return { kind: 'ok', mapped: mapImport(parse(source, bytes)) };
+    // A source passkey's key is rewritten in a fixed layout before the mapping (D321).
+    if (source !== 'blindpass') {
+      return { kind: 'ok', mapped: mapImport(await rewritePasskeys(parse(source, bytes))) };
+    }
     const raw = text(bytes);
     if (!isEncryptedBlindPass(raw))
       return { kind: 'ok', mapped: mapImport(parseBlindPassExport(raw)) };

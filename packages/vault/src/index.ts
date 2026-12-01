@@ -169,5 +169,12 @@ export {
 export { parseDashlaneExport } from './import/dashlane';
 export { type MappedImport, type MappedItem, mapImport } from './import/mapping';
 export { parseOnePasswordExport } from './import/onepassword';
+export { rewritePasskeys } from './import/passkeys';
 export { parseProtonPassJson, parseProtonPassZip } from './import/protonpass';
-export { type SourceField, type SourceItem, type SourceParse } from './import/source';
+export {
+  type PasskeyLoss,
+  type SourceField,
+  type SourceItem,
+  type SourceParse,
+  type SourcePasskey,
+} from './import/source';

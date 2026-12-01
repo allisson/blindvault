@@ -260,6 +260,17 @@ function readPasskey(value: CborValue | undefined): PasskeyValue {
   };
 }
 
+/** Whether `value` holds to record-content.md §4, as a reader of its field checks it. */
+export function isValidPasskeyValue(value: PasskeyValue): boolean {
+  try {
+    readPasskey(passkeyToCbor(value));
+    return true;
+  } catch (e) {
+    if (e instanceof ReadOnly) return false;
+    throw e;
+  }
+}
+
 /**
  * A site's `user.name` as a passkey stores it (record-content.md §4): line breaks as spaces, cut
  * to 255 code points, `undefined` when empty.

@@ -2,6 +2,7 @@
 // it into items: the source's own keys and values, with no BlindVault rule applied yet.
 
 import { ImportRejectedError } from '../errors';
+import type { PasskeyValue } from '../item';
 
 export interface SourceField {
   /** The source's name for the value, kept as the field's label when no role takes it. */
@@ -27,7 +28,36 @@ export interface SourceItem {
   readonly tags?: readonly string[];
   /** Names of the source attachments, which the import drops (D124). */
   readonly attachments?: readonly string[];
+  /** The source's passkeys, each imported or named in the notes (D321). */
+  readonly passkeys?: readonly SourcePasskey[];
 }
+
+/** Why a source passkey is not imported, as the preview counts it (D321). */
+export type PasskeyLoss = 'counter' | 'user-handle' | 'format';
+
+interface NamedPasskey {
+  /** As the source gives them, for the note naming a passkey not imported. */
+  readonly rpId: string;
+  readonly userName?: string;
+}
+
+/**
+ * A source passkey: `read` from the file, its key not yet rewritten; `rewritten` by
+ * `rewritePasskeys`, the field's value; or `lost`, with the reason.
+ */
+export type SourcePasskey = NamedPasskey &
+  (
+    | {
+        readonly kind: 'read';
+        /** The source's PKCS#8 bytes, wiped once rewritten. */
+        readonly pkcs8: Uint8Array;
+        readonly credentialId: Uint8Array;
+        readonly userHandle: Uint8Array;
+        readonly createdAt: number;
+      }
+    | { readonly kind: 'rewritten'; readonly value: PasskeyValue }
+    | { readonly kind: 'lost'; readonly reason: PasskeyLoss }
+  );
 
 export interface SourceParse {
   readonly items: readonly SourceItem[];
@@ -105,4 +135,26 @@ export function rest(o: Json, taken: readonly string[]): SourceField[] {
   return Object.entries(o).flatMap(([key, value]) =>
     taken.includes(key) ? [] : field(humanize(key), text(value)),
   );
+}
+
+const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** Unpadded base64url, strictly: `undefined` for any other character, length or trailing bits. */
+export function base64url(value: string): Uint8Array | undefined {
+  if (value.length % 4 === 1) return undefined;
+  const out = new Uint8Array(Math.floor((value.length * 3) / 4));
+  let bits = 0;
+  let acc = 0;
+  let at = 0;
+  for (const char of value) {
+    const digit = BASE64URL.indexOf(char);
+    if (digit < 0) return undefined;
+    acc = (acc << 6) | digit;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[at++] = (acc >> bits) & 0xff;
+    }
+  }
+  return (acc & ((1 << bits) - 1)) === 0 ? out : undefined;
 }
