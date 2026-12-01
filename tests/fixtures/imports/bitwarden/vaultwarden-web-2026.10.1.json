@@ -1,0 +1,97 @@
+{
+  "encrypted": false,
+  "folders": [],
+  "items": [
+    {
+      "type": 1,
+      "favorite": false,
+      "reprompt": 0,
+      "id": "2194e43d-4ae3-458c-aa4a-f81ca2b5c824",
+      "collectionIds": null,
+      "name": "Bank: A/B",
+      "fields": [],
+      "login": {
+        "uris": [
+          {
+            "uri": "https://bank.example.test"
+          }
+        ],
+        "fido2Credentials": [],
+        "username": "fixture-user",
+        "password": "fixture-pass-123"
+      },
+      "passwordHistory": [],
+      "creationDate": "2026-12-01T19:37:41.915Z",
+      "revisionDate": "2026-12-01T19:37:41.917Z"
+    },
+    {
+      "type": 2,
+      "favorite": false,
+      "reprompt": 0,
+      "id": "5bf2a183-da6a-4a40-bb3f-0e28425689a9",
+      "collectionIds": null,
+      "name": "Twin",
+      "notes": "first twin",
+      "fields": [],
+      "secureNote": {
+        "type": 0
+      },
+      "passwordHistory": [],
+      "creationDate": "2026-12-01T19:37:47.589Z",
+      "revisionDate": "2026-12-01T19:37:47.590Z"
+    },
+    {
+      "type": 2,
+      "favorite": false,
+      "reprompt": 0,
+      "id": "5ec4a089-0684-4e0a-9c80-4c490025e0b0",
+      "collectionIds": null,
+      "name": "Twin",
+      "notes": "second twin",
+      "fields": [],
+      "secureNote": {
+        "type": 0
+      },
+      "passwordHistory": [],
+      "creationDate": "2026-12-01T19:37:53.733Z",
+      "revisionDate": "2026-12-01T19:37:53.733Z"
+    },
+    {
+      "type": 1,
+      "favorite": false,
+      "reprompt": 0,
+      "id": "299e52e4-a0d5-4eb0-a85b-f31bc5b1fe68",
+      "collectionIds": null,
+      "name": "webauthn.io",
+      "fields": [],
+      "login": {
+        "uris": [
+          {
+            "uri": "https://webauthn.io/"
+          }
+        ],
+        "fido2Credentials": [
+          {
+            "credentialId": "e24177a3-a225-4370-8c73-a62c00bb60e1",
+            "keyType": "public-key",
+            "keyAlgorithm": "ECDSA",
+            "keyCurve": "P-256",
+            "keyValue": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgBiBK_HJFn3w-P5s_D2Pe317w9TwOFHsDxstaZjYbhK-hRANCAAR9TfQlNjFlbpspAKcx8mMl8O9wI5fddT3RmtjmjimpeAkqRzxhSdhpyD6t0BkNl-jqKqZStZHfLyNk1V0L0b20",
+            "rpId": "webauthn.io",
+            "counter": "0",
+            "discoverable": "true",
+            "creationDate": "2026-12-01T19:36:25.280Z",
+            "userHandle": "d2ViYXV0aG5pby1idi1maXh0dXJlLWJ3LWJzZ2JvNA",
+            "userName": "bv-fixture-bw-bsgbo4",
+            "rpName": "webauthn.io",
+            "userDisplayName": "bv-fixture-bw-bsgbo4"
+          }
+        ],
+        "username": "bv-fixture-bw-bsgbo4"
+      },
+      "passwordHistory": [],
+      "creationDate": "2026-12-01T19:36:25.303Z",
+      "revisionDate": "2026-12-01T19:36:25.352Z"
+    }
+  ]
+}
