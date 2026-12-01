@@ -2,6 +2,8 @@
 // it into items: the source's own keys and values, with no BlindVault rule applied yet.
 
 import { ImportRejectedError } from '../errors';
+import type { CosePasskeyKey } from '@blindvault/crypto';
+
 import type { PasskeyValue } from '../item';
 
 export interface SourceField {
@@ -65,8 +67,8 @@ export type SourcePasskey = NamedPasskey &
   (
     | {
         readonly kind: 'read';
-        /** The source's PKCS#8 bytes, wiped once rewritten. */
-        readonly pkcs8: Uint8Array;
+        /** The source's key, wiped once rewritten. */
+        readonly key: SourcePasskeyKey;
         readonly credentialId: Uint8Array;
         readonly userHandle: Uint8Array;
         readonly createdAt: number;
@@ -74,6 +76,22 @@ export type SourcePasskey = NamedPasskey &
     | { readonly kind: 'rewritten'; readonly value: PasskeyValue }
     | { readonly kind: 'lost'; readonly reason: PasskeyLoss }
   );
+
+/** A source passkey's key: PKCS#8 (Bitwarden, D322) or a COSE key's values (Proton Pass, D324). */
+export type SourcePasskeyKey =
+  | { readonly format: 'pkcs8'; readonly bytes: Uint8Array }
+  | ({ readonly format: 'cose' } & CosePasskeyKey);
+
+/** Zero-fills every byte array of a source passkey's key. */
+export function wipePasskeyKey(key: SourcePasskeyKey): void {
+  const parts =
+    key.format === 'pkcs8'
+      ? [key.bytes]
+      : key.algorithm === 'ES256'
+        ? [key.d, key.x, key.y]
+        : [key.seed, key.x];
+  for (const part of parts) part.fill(0);
+}
 
 export interface SourceParse {
   readonly items: readonly SourceItem[];
@@ -156,6 +174,12 @@ export function rest(o: Json, taken: readonly string[]): SourceField[] {
 }
 
 const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** Padded standard base64, strictly: `undefined` for any other character, padding or length. */
+export function base64(value: string): Uint8Array | undefined {
+  if (value.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return undefined;
+  return base64url(value.replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'));
+}
 
 /** Unpadded base64url, strictly: `undefined` for any other character, length or trailing bits. */
 export function base64url(value: string): Uint8Array | undefined {

@@ -174,12 +174,14 @@ by a space and cut to 255 code points, and leaves it out when that is empty.
   as extractable for this step only and exported as JWK; its `d`, `x` and `y` go in the ES256
   layout. The source must be that 138-byte layout, its point included, and the layout written
   from `d`, `x` and `y` must sign a random challenge that the SPKI of `(x, y)` verifies (D323).
-  A COSE key (Proton Pass, EC2 P-256 or OKP Ed25519) gives `d` and its point, or the seed. Every
-  intermediate is wiped (CRYPTO-INV-030).
+  A COSE key (Proton Pass's `content`, D324): EC2 P-256's `d`, `x` and `y` are written in the
+  ES256 layout and rewritten as above; OKP Ed25519's seed goes in the EdDSA layout only once the
+  public key derived from it equals the source's `x`. Every intermediate is wiped
+  (CRYPTO-INV-030).
 - `credentialId`: Bitwarden's GUID as its 16 bytes, or the bytes after its `b64.` prefix; Proton
-  Pass's bytes.
+  Pass's `credentialId` in standard base64, equal to its `content`'s `cid` (D324).
 - `rpId`, `userHandle` and `userName` from the source, under the rules above; `createdAt` from its
-  creation date.
+  creation date (Proton Pass's `createTime`, in seconds).
 - `rpName`, the display name, `discoverable` and the counter are not kept.
 
 A passkey is not imported, and is named in its item's notes (`[Passkeys not imported: <rpId>

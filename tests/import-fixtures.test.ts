@@ -1,6 +1,7 @@
-// Real exports of other managers (tests/fixtures/imports, D321, D322): each file as its source
+// Real exports of other managers (tests/fixtures/imports, D321, D322, D324): each file as its source
 // wrote it, parsed, rewritten and mapped as the app does it.
 
+import { createPublicKey, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { initCrypto, openBlob, signPasskeyAssertion } from '@blindvault/crypto';
@@ -10,6 +11,7 @@ import {
   mapImport,
   parseBitwardenJson,
   parseBitwardenZip,
+  parseProtonPassZip,
   rewritePasskeys,
 } from '@blindvault/vault';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -41,6 +43,11 @@ const BITWARDEN = new URL(
 );
 const BITWARDEN_ZIP = new URL(
   './fixtures/imports/bitwarden/vaultwarden-web-2026.10.1.zip',
+  import.meta.url,
+);
+
+const PROTON_PASS_ZIP = new URL(
+  './fixtures/imports/protonpass/proton-pass-web-1.44.0.zip',
   import.meta.url,
 );
 
@@ -165,5 +172,88 @@ describe('Bitwarden real zip with attachments (D322)', () => {
       attachments: 3,
       lostAttachments: { missing: 0, size: 0, ambiguous: 2 },
     });
+  });
+});
+
+describe('Proton Pass real export (D324)', () => {
+  const zip = () => new Uint8Array(readFileSync(PROTON_PASS_ZIP));
+  // The public keys the export's COSE keys give: x of the Ed25519 key, x and y of the P-256 one.
+  const ED25519_X = 'd8d7734e38d1ec8195de1a40c6e8f35f69aaacae7a09258928bdc0e4372d92a5';
+  const P256_XY =
+    '2cff8d6d101e39da2358d00252156b41933d035911432397f57a2662f2995239' +
+    '400437be6b2eb48dc9413540cb7556bc4dcda1c6b6e836e5f4a6f9ba176480bd';
+
+  async function passkeys(): Promise<PasskeyValue[]> {
+    const mapped = mapImport(await rewritePasskeys(parseProtonPassZip(zip())));
+    expect(mapped).toMatchObject({
+      passkeys: 2,
+      lostPasskeys: { counter: 0, 'user-handle': 0, format: 0 },
+    });
+    return mapped.items.flatMap((m) =>
+      m.item.fields.filter((f) => f.type === 'passkey').map((f) => f.value as PasskeyValue),
+    );
+  }
+
+  it('imports both passkeys, Ed25519 and P-256, as passkey fields of their items', async () => {
+    const mapped = mapImport(await rewritePasskeys(parseProtonPassZip(zip())));
+    expect(mapped.items.map((m) => [m.item.title, m.item.notes])).toEqual([
+      ['webauthn.io', 'Autosaved on https://webauthn.io/'],
+      ['webauthn.io', 'Autosaved on https://webauthn.io/'],
+    ]);
+    const values = await passkeys();
+    expect(
+      values.map((v) => [v.rpId, v.userName, Buffer.from(v.credentialId).toString('hex')]),
+    ).toEqual([
+      ['webauthn.io', 'bv-fixture-pp-k7q2m9', '3cfc99ab9106f45ed8f84c3ddad82c0e'],
+      ['webauthn.io', 'bv-fixture-pp-es256', '10a2011bea14a06c9fbbe3b784451ac4'],
+    ]);
+    expect(values.map((v) => new TextDecoder().decode(v.userHandle))).toEqual([
+      'webauthnio-bv-fixture-pp-k7q2m9',
+      'webauthnio-bv-fixture-pp-es256',
+    ]);
+    expect(values.map((v) => v.createdAt)).toEqual([1796162287000, 1796162760000]);
+    expect(values.map((v) => v.privateKey.length)).toEqual([48, 138]);
+  });
+
+  it('signs assertions that the public keys of the source verify', async () => {
+    const [ed, es] = await passkeys();
+    if (!ed || !es) throw new Error('no passkeys');
+    const clientDataJSON = new TextEncoder().encode('{"type":"webauthn.get"}');
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', clientDataJSON));
+
+    const edSigned = await signPasskeyAssertion(ed.privateKey, 'webauthn.io', clientDataJSON);
+    const edKey = createPublicKey({
+      key: Buffer.from(`302a300506032b6570032100${ED25519_X}`, 'hex'),
+      format: 'der',
+      type: 'spki',
+    });
+    expect(
+      verify(
+        null,
+        Uint8Array.from([...edSigned.authenticatorData, ...hash]),
+        edKey,
+        edSigned.signature,
+      ),
+    ).toBe(true);
+
+    const esSigned = await signPasskeyAssertion(es.privateKey, 'webauthn.io', clientDataJSON);
+    const spki = Uint8Array.from(
+      Buffer.from(`3059301306072a8648ce3d020106082a8648ce3d03010703420004${P256_XY}`, 'hex'),
+    );
+    const key = await crypto.subtle.importKey(
+      'spki',
+      spki,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify'],
+    );
+    expect(
+      await crypto.subtle.verify(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        key,
+        derToRaw(esSigned.signature),
+        Uint8Array.from([...esSigned.authenticatorData, ...hash]),
+      ),
+    ).toBe(true);
   });
 });

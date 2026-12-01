@@ -133,7 +133,8 @@ function passkey(entry: unknown): SourcePasskey {
     pkcs8?.fill(0);
     return { ...named, kind: 'lost', reason: 'format' };
   }
-  return { ...named, kind: 'read', pkcs8, credentialId: id, userHandle, createdAt };
+  const key = { format: 'pkcs8', bytes: pkcs8 } as const;
+  return { ...named, kind: 'read', key, credentialId: id, userHandle, createdAt };
 }
 
 function passkeys(o: Json): SourcePasskey[] {
