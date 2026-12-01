@@ -472,9 +472,8 @@ describe('importPasskeyKey (record-content.md §4, D321, CRYPTO-INV-030)', () =>
     expect(await verifyEs256(sourceSpki, signature, signed)).toBe(true);
   });
 
-  it('derives the public point from d when the source gives none', async () => {
-    const key = await importPasskeyKey(bare(RFC6979_D));
-    expect(toHex(key)).toBe(toHex(es256(RFC6979_D)));
+  it('refuses a source with no public point, which Firefox and WebKit cannot derive (D323)', async () => {
+    await refuses(bare(RFC6979_D));
   });
 
   it('refuses a public key that does not match d', async () => {
@@ -492,35 +491,45 @@ describe('importPasskeyKey (record-content.md §4, D321, CRYPTO-INV-030)', () =>
   interface MockableSubtle {
     importKey(...args: unknown[]): Promise<unknown>;
     exportKey(format: string, key: unknown): Promise<unknown>;
+    verify(...args: unknown[]): Promise<boolean>;
   }
   const subtle = (globalThis as unknown as { crypto: { subtle: MockableSubtle } }).crypto.subtle;
   const realExport = subtle.exportKey.bind(subtle);
+  const realImport = subtle.importKey.bind(subtle);
+  const b64 = (bytes: Uint8Array) =>
+    lib().to_base64(bytes, lib().base64_variants.URLSAFE_NO_PADDING);
 
   describe('with an engine that takes a mismatched public key as given', () => {
     afterEach(() => {
       vi.restoreAllMocks();
     });
 
-    it('still refuses it, on the point derived from d', async () => {
-      let calls = 0;
-      vi.spyOn(subtle, 'exportKey').mockImplementation(async (format: string, key: unknown) => {
-        const jwk = (await realExport(format, key)) as { x: string };
-        calls++;
-        // The first export reads the source; its x is replaced, as a lax engine would keep it.
-        return calls === 1 ? { ...jwk, x: 'A'.repeat(43) } : jwk;
-      });
+    it('still refuses it, on a signature by d that its point does not verify', async () => {
+      const other = (await createPasskey('example.com', 'ES256')).privateKey;
+      // The source's d with another key's point, as a lax engine would keep it.
+      vi.spyOn(subtle, 'exportKey').mockImplementation(async (format: string, key: unknown) => ({
+        ...((await realExport(format, key)) as object),
+        x: b64(other.subarray(-64, -32)),
+        y: b64(other.subarray(-32)),
+      }));
+      // The signer holds d whatever point the layout gives, as such an engine would sign.
+      vi.spyOn(subtle, 'importKey').mockImplementation((...args: unknown[]) =>
+        args[0] === 'pkcs8'
+          ? realImport('pkcs8', fromHex(BITWARDEN_KEY), ...args.slice(2))
+          : realImport(...args),
+      );
+      const verify = vi.spyOn(subtle, 'verify');
       await refuses(fromHex(BITWARDEN_KEY));
-      expect(calls).toBe(2);
+      expect(verify).toHaveBeenCalledOnce();
+      await expect(verify.mock.results[0]?.value).resolves.toBe(false);
     });
 
     it('refuses d = n even when the engine takes it', async () => {
-      const b64 = (h: string) =>
-        lib().to_base64(fromHex(h), lib().base64_variants.URLSAFE_NO_PADDING);
       vi.spyOn(subtle, 'importKey').mockResolvedValue({});
       vi.spyOn(subtle, 'exportKey').mockResolvedValue({
-        d: b64(P256_N),
-        x: b64(RFC6979_X),
-        y: b64(RFC6979_Y),
+        d: b64(fromHex(P256_N)),
+        x: b64(fromHex(RFC6979_X)),
+        y: b64(fromHex(RFC6979_Y)),
       });
       await refuses(es256(RFC6979_D));
     });
@@ -547,8 +556,8 @@ describe('importPasskeyKey (record-content.md §4, D321, CRYPTO-INV-030)', () =>
   });
 
   it('refuses d = 0 and d = n', async () => {
-    await refuses(bare('00'.repeat(32)));
-    await refuses(bare(P256_N));
+    await refuses(es256('00'.repeat(32)));
+    await refuses(es256(P256_N));
   });
 
   it('refuses a malformed PKCS#8: empty, cut, extended, garbage', async () => {

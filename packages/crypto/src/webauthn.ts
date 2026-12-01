@@ -22,11 +22,24 @@ interface EcdsaSubtle {
     extractable: boolean,
     usages: ['sign'],
   ): Promise<unknown>;
+  importKey(
+    format: 'spki',
+    key: Uint8Array,
+    algorithm: { name: 'ECDSA'; namedCurve: 'P-256' },
+    extractable: false,
+    usages: ['verify'],
+  ): Promise<unknown>;
   sign(
     algorithm: { name: 'ECDSA'; hash: 'SHA-256' },
     key: unknown,
     data: Uint8Array,
   ): Promise<ArrayBuffer>;
+  verify(
+    algorithm: { name: 'ECDSA'; hash: 'SHA-256' },
+    key: unknown,
+    signature: ArrayBuffer,
+    data: Uint8Array,
+  ): Promise<boolean>;
 }
 declare const crypto: { readonly subtle: EcdsaSubtle };
 
@@ -47,10 +60,6 @@ const ES256_LENGTH = 138;
 const D_AT = ES256_HEAD.length;
 const X_AT = D_AT + 32 + ES256_MIDDLE.length;
 const P256_N = hex('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
-// PKCS#8 of P-256 holding `d` alone (RFC 5915, no public key), so the engine derives the point.
-const ES256_BARE_HEAD = hex(
-  '3041020100301306072a8648ce3d020106082a8648ce3d030107042730250201010420',
-);
 const ES256_SPKI_HEAD = hex('3059301306072a8648ce3d020106082a8648ce3d030107034200');
 // RFC 8410.
 const EDDSA_HEAD = hex('302e020100300506032b657004220420');
@@ -317,29 +326,11 @@ function jwkBytes(value: string | undefined): Uint8Array | undefined {
   return undefined;
 }
 
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((v, i) => v === b[i]);
-}
-
-/** Whether `bytes` is one DER SEQUENCE and nothing after it: engines differ on trailing bytes. */
-function isOneSequence(bytes: Uint8Array): boolean {
-  if (bytes.length < 2 || bytes[0] !== 0x30) return false;
-  const first = bytes[1] ?? 0;
-  if (first < 0x80) return bytes.length === 2 + first;
-  const octets = first & 0x7f;
-  if (octets < 1 || octets > 2 || bytes.length < 2 + octets) return false;
-  let length = 0;
-  for (let i = 0; i < octets; i++) length = length * 256 + (bytes[2 + i] ?? 0);
-  return bytes.length === 2 + octets + length;
-}
-
 /** `d`, `x` and `y` of a P-256 PKCS#8, through WebCrypto with the key extractable for this only. */
 async function es256Jwk(
   pkcs8: Uint8Array,
 ): Promise<{ d: Uint8Array; x: Uint8Array; y: Uint8Array }> {
   let jwk: { d?: string; x?: string; y?: string };
-  if (!isOneSequence(pkcs8))
-    throw new EncodingError('imported passkey key is not one DER sequence');
   try {
     const key = await crypto.subtle.importKey('pkcs8', pkcs8, P256, true, ['sign']);
     jwk = await crypto.subtle.exportKey('jwk', key);
@@ -356,33 +347,45 @@ async function es256Jwk(
   return { d, x, y };
 }
 
+/** Whether `key`, in the ES256 layout, signs a random challenge that `spki` verifies. */
+async function signsFor(key: Uint8Array, spki: Uint8Array): Promise<boolean> {
+  const challenge = randomBytes(32);
+  const ecdsa = { name: 'ECDSA', hash: 'SHA-256' } as const;
+  try {
+    const signer = await crypto.subtle.importKey('pkcs8', key, P256, false, ['sign']);
+    const verifier = await crypto.subtle.importKey('spki', spki, P256, false, ['verify']);
+    const signature = await crypto.subtle.sign(ecdsa, signer, challenge);
+    return await crypto.subtle.verify(ecdsa, verifier, signature, challenge);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Rewrites a passkey key from another manager's export (a PKCS#8 P-256 key, Bitwarden's
- * `keyValue`) in the ES256 layout of record-content.md §4 (D321, CRYPTO-INV-030): `d` taken
- * through WebCrypto, the public point derived again from `d` alone and checked against the one the
- * source gives, the layout written from them, never from the source's bytes. `source` is left
+ * Rewrites a passkey key from another manager's export (a PKCS#8 P-256 key with its public point,
+ * Bitwarden's `keyValue`) in the ES256 layout of record-content.md §4 (D321, D323,
+ * CRYPTO-INV-030): `d`, `x` and `y` taken through WebCrypto, the layout written from them, never
+ * from the source's bytes, and the point checked against `d` by a signature of the layout that
+ * the point verifies, since Firefox and WebKit derive no point from `d` alone. `source` is left
  * unchanged; the caller wipes it. A JWK is a string WebCrypto returns and cannot be wiped; every
  * byte array taken from it is.
  */
 export async function importPasskeyKey(source: Uint8Array): Promise<Uint8Array> {
-  const given = await es256Jwk(source);
-  const bare = concat(ES256_BARE_HEAD, given.d);
-  let derived: { d: Uint8Array; x: Uint8Array; y: Uint8Array } | undefined;
-  try {
-    if (!scalarInRange(given.d)) throw new EncodingError('imported passkey scalar out of range');
-    derived = await es256Jwk(bare);
-    if (
-      !sameBytes(derived.d, given.d) ||
-      !sameBytes(derived.x, given.x) ||
-      !sameBytes(derived.y, given.y)
-    ) {
-      throw new EncodingError('imported passkey public key does not match its private key');
-    }
-    return concat(ES256_HEAD, derived.d, ES256_MIDDLE, derived.x, derived.y);
-  } finally {
-    bare.fill(0);
-    for (const part of [given.d, given.x, given.y, derived?.d, derived?.x, derived?.y]) {
-      part?.fill(0);
-    }
+  if (passkeyAlgorithm(source) !== 'ES256') {
+    throw new EncodingError('imported passkey key is not a P-256 PKCS#8 key with its point');
   }
+  const { d, x, y } = await es256Jwk(source);
+  const key = concat(ES256_HEAD, d, ES256_MIDDLE, x, y);
+  let signs = false;
+  try {
+    if (!scalarInRange(d)) throw new EncodingError('imported passkey scalar out of range');
+    signs = await signsFor(key, concat(ES256_SPKI_HEAD, key.subarray(X_AT - 1)));
+  } finally {
+    for (const part of [d, x, y]) part.fill(0);
+    if (!signs) key.fill(0);
+  }
+  if (!signs) {
+    throw new EncodingError('imported passkey public key does not match its private key');
+  }
+  return key;
 }
