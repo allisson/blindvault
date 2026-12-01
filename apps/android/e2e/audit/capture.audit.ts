@@ -1,0 +1,510 @@
+// The Android app's screen audit (D320), as the web's (D318) and the extension's (D319): the screens
+// only the app has (biometric unlock set up and used, the provider window locked, creating,
+// replacing, signing in and filling a password, About and This device) and a sample of the web's
+// screens at the A54's 384 px with the system font at 115 % (start, creation, the vault, an item
+// and its editor, Devices, Settings, Locking, Backup, Import), in English and Portuguese, in the
+// system's light and dark themes, on the Samsung A54 over ADB with the debug build. Each state is
+// captured with axe and the DOM checks of the web's audit into apps/android/audit-results/, beside
+// the prototype's artboard by sheets.audit.ts. A finger is needed for the biometric prompt and in
+// Chrome, which starts each provider request: a notification on the phone says what to do, and the
+// capture waits for it. A state that cannot be reached is a line of skips.jsonl, with why.
+// `pnpm --filter @blindvault/android audit:capture`, with the A54 connected, outside the test run.
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { stripVTControlCharacters } from 'node:util';
+
+import { type Locator, type Page, test } from '@playwright/test';
+
+import { type Violation, domChecks } from '../../../web/e2e/audit/lib/audit';
+import { L, setLanguage, variants } from '../../../web/e2e/audit/lib/i18n';
+import { TAGS } from '../../../web/e2e/axe';
+import { click, closeTab, openTab, reload, tapAutofill, tapSheet } from './lib/chrome';
+import { Device, adb, freshStart, launch, notify, prepare, restore, setTheme } from './lib/device';
+import {
+  APK,
+  DEBUG,
+  FILL_PASSWORD,
+  FILL_SITE,
+  FILL_USER,
+  OUT,
+  PASSWORD,
+  RUNS,
+  type Run,
+  THEMES,
+} from './lib/env';
+
+const LANGUAGE_KEY = 'blindvault.language';
+/** How long the capture waits for a step the owner takes on the phone. */
+const OWNER = 600_000;
+
+/** axe-core's source, from the package the web's audit already uses. */
+function axeSource(): string {
+  const web = createRequire(new URL('../../../web/e2e/axe.ts', import.meta.url));
+  const axe = createRequire(web.resolve('@axe-core/playwright')).resolve('axe-core/axe.min.js');
+  return readFileSync(axe, 'utf8');
+}
+const AXE = axeSource();
+
+interface AxeResult {
+  readonly violations: readonly {
+    readonly id: string;
+    readonly impact?: string | null;
+    readonly nodes: readonly { readonly target: readonly string[] }[];
+  }[];
+}
+
+/**
+ * axe's violations on `page`, run in the page: AxeBuilder opens a page of its own, which a WebView
+ * refuses (`Target.createTarget`).
+ */
+async function violations(page: Page): Promise<Violation[]> {
+  try {
+    if (!(await page.evaluate(() => 'axe' in window))) await page.evaluate(AXE);
+    return await page.evaluate(async (tags) => {
+      const axe = (window as unknown as { axe: { run: (...a: unknown[]) => Promise<AxeResult> } })
+        .axe;
+      const result = await axe.run(document, { runOnly: { type: 'tag', values: tags } });
+      return result.violations.map((v) => ({
+        id: v.id,
+        impact: v.impact,
+        targets: v.nodes.map((n) => n.target.join(' ')),
+      }));
+    }, TAGS);
+  } catch (error) {
+    return [{ id: 'axe-failed', impact: null, targets: [String(error).split('\n')[0] ?? ''] }];
+  }
+}
+
+function append(file: string, entry: object): void {
+  mkdirSync(OUT, { recursive: true });
+  appendFileSync(`${OUT}${file}`, `${JSON.stringify(entry)}\n`);
+}
+
+class Capture {
+  private snapped = new Set<string>();
+  run: Run = RUNS[0] ?? { name: 'a54-en', language: 'en' };
+
+  constructor(readonly device: Device) {}
+
+  use(run: Run): void {
+    this.run = run;
+    this.snapped = new Set();
+    setLanguage(run.language);
+  }
+
+  /** The state's two PNGs, axe in each theme and the DOM checks, as one line of checks.jsonl. */
+  async snap(page: Page, state: string, artboard?: string): Promise<void> {
+    const dir = `${OUT}${this.run.name}/`;
+    mkdirSync(dir, { recursive: true });
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    const axe: Record<string, Violation[]> = {};
+    let checks: object = {};
+    // Dark first, so the phone is left light.
+    for (const theme of [...THEMES].reverse()) {
+      await setTheme(page, theme);
+      await page.waitForTimeout(400);
+      await page.screenshot({
+        path: `${dir}${state}-${theme}.png`,
+        scale: 'css',
+        animations: 'disabled',
+      });
+      axe[theme] = await violations(page);
+      if (theme === 'light') checks = await page.evaluate(domChecks);
+    }
+    append('checks.jsonl', {
+      run: this.run.name,
+      state,
+      artboard: artboard ?? null,
+      axe,
+      ...checks,
+    });
+    this.snapped.add(state);
+  }
+
+  /** Runs a part that captures `states`; a failure skips those it did not capture, with why. */
+  async part(states: readonly string[], fn: () => Promise<void>): Promise<boolean> {
+    try {
+      await fn();
+      return true;
+    } catch (error) {
+      const message = stripVTControlCharacters(
+        error instanceof Error ? error.message : String(error),
+      );
+      const reason = message
+        .split('\n')
+        .filter((line) => line.trim() !== '')
+        .slice(0, 3)
+        .join(' | ')
+        .slice(0, 400);
+      for (const state of states) {
+        if (!this.snapped.has(state)) append('skips.jsonl', { run: this.run.name, state, reason });
+      }
+      if (process.env.AUDIT_DEBUG) {
+        mkdirSync(DEBUG, { recursive: true });
+        for (const [index, page] of this.device.pages().entries()) {
+          await page
+            .screenshot({
+              path: `${DEBUG}${this.run.name}-${states[0] ?? 'part'}-${String(index)}.png`,
+            })
+            .catch(() => undefined);
+        }
+      }
+      return false;
+    }
+  }
+}
+
+const button = (scope: Page | Locator, en: string): Locator =>
+  scope.getByRole('button', { name: L(en), exact: true }).first();
+
+/** A field of the item editor, by its label in the run's language. */
+const field = (page: Page, en: string): Locator =>
+  page.locator(
+    variants(en)
+      .map((label) => `[data-testid="input-${label}"]`)
+      .join(', '),
+  );
+
+/** A tab of the phone's bottom bar (D316). */
+async function tab(page: Page, en: 'Items' | 'Devices' | 'Settings'): Promise<void> {
+  const back = button(page, 'Back');
+  while (await back.isVisible()) await back.click();
+  await button(page.getByRole('contentinfo'), en).click();
+}
+
+async function settingsPage(page: Page, name: string): Promise<void> {
+  await tab(page, 'Settings');
+  await page.getByTestId(`settings-${name}`).click();
+  await page.waitForTimeout(400);
+}
+
+/** The main window unlocked with the password, taking the vault back from the provider window. */
+async function unlock(page: Page): Promise<void> {
+  // The bottom bar, in whatever language the app is in.
+  const items = page.getByRole('contentinfo');
+  const password = page.getByTestId('unlock-password');
+  if (!(await items.or(password).first().isVisible())) {
+    await page.reload();
+  }
+  await items.or(password).first().waitFor();
+  if (await password.isVisible()) {
+    await password.fill(PASSWORD);
+    await password.press('Enter');
+  }
+  await items.waitFor({ timeout: 60_000 });
+}
+
+async function create(c: Capture, page: Page): Promise<void> {
+  await button(page, 'Create a new vault').waitFor();
+  await c.snap(page, 'start', 'Main');
+  await button(page, 'Create a new vault').click();
+  await page.getByTestId('recovery-phrase').waitFor();
+  await c.snap(page, 'create-phrase', 'Criar-1');
+  const words = await page.evaluate(() =>
+    Array.from(
+      { length: 24 },
+      (_, i) =>
+        document.querySelector(`[data-testid="phrase-word-${String(i + 1)}"]`)?.textContent ?? '',
+    ),
+  );
+  await button(page, 'I wrote them down').click();
+  const fields = page.locator('[data-testid^="confirm-word-"]');
+  await fields.first().waitFor();
+  await c.snap(page, 'create-confirm', 'Criar-2');
+  for (const input of await fields.all()) {
+    const n = Number((await input.getAttribute('data-testid'))?.replace('confirm-word-', ''));
+    await input.fill(words[n - 1] ?? '');
+  }
+  await button(page, 'Confirm').click();
+  await page.getByTestId('new-password').waitFor();
+  await c.snap(page, 'create-password', 'Criar-3');
+  await page.getByTestId('new-password').fill(PASSWORD);
+  await page.getByTestId('confirm-password').fill(PASSWORD);
+  await button(page, 'Create vault').click();
+  await button(page, 'Open the vault').waitFor({ timeout: 90_000 });
+  await c.snap(page, 'ready', 'Criar-pronto');
+  await button(page, 'Open the vault').click();
+  await page.getByTestId('ready').waitFor({ state: 'detached' });
+}
+
+/** The vault's screens a single A54 reaches, in the run's language. */
+async function vault(c: Capture, page: Page, english: boolean): Promise<void> {
+  await c.part(['locking'], async () => {
+    await settingsPage(page, 'locking');
+    // An hour of inactivity, so the vault waits for the owner's steps.
+    await page.getByTestId('autoLockMinutes').fill('60');
+    await button(page, 'Save').click();
+    await page.getByText(L('Saved.'), { exact: true }).waitFor();
+    await c.snap(page, 'locking', 'Bloqueio');
+  });
+
+  await c.part(['editor', 'item'], async () => {
+    await tab(page, 'Items');
+    if (english) {
+      await button(page, 'New item').click();
+      await button(page, 'Login').click();
+      await page.getByTestId('item-title').fill('The Internet');
+      await field(page, 'Username').fill(FILL_USER);
+      await field(page, 'Password').fill(FILL_PASSWORD);
+      await field(page, 'Website').fill(FILL_SITE);
+      await c.snap(page, 'editor', 'Editor');
+      await button(page, 'Save').click();
+      await page.getByRole('heading', { name: 'The Internet', exact: true }).waitFor();
+      await c.snap(page, 'item', 'Item-celular');
+    } else {
+      await page.getByText('The Internet', { exact: true }).first().click();
+      await page.getByRole('heading', { name: 'The Internet', exact: true }).waitFor();
+      await c.snap(page, 'item', 'Item-celular');
+      await button(page, 'Edit').click();
+      await page.getByTestId('item-title').waitFor();
+      await c.snap(page, 'editor', 'Editor');
+      await button(page, 'Cancel').click();
+    }
+  });
+
+  await c.part(['vault'], async () => {
+    await tab(page, 'Items');
+    await page.waitForTimeout(400);
+    await c.snap(page, 'vault', 'Cofre-celular');
+  });
+
+  await c.part(['devices'], async () => {
+    await tab(page, 'Devices');
+    await page.getByTestId('devices').waitFor();
+    await c.snap(page, 'devices', 'Aparelhos-celular');
+  });
+
+  await c.part(['settings'], async () => {
+    await tab(page, 'Settings');
+    await page.getByTestId('settings-appearance').waitFor();
+    await c.snap(page, 'settings', 'Configuracoes-celular');
+  });
+
+  const pages = [
+    ['storage', 'this-device', 'Este-aparelho'],
+    ['about', 'about', 'Android-sobre'],
+    ['backup', 'backup', 'Backup'],
+    ['import', 'import', 'Importar-formato'],
+  ] as const;
+  for (const [name, state, artboard] of pages) {
+    await c.part([state], async () => {
+      await settingsPage(page, name);
+      await c.snap(page, state, artboard);
+    });
+  }
+}
+
+/** Biometric unlock set up: the owner's finger on the BiometricPrompt. */
+async function biometric(c: Capture, page: Page): Promise<void> {
+  await c.part(['biometric-setup', 'biometric-on'], async () => {
+    await settingsPage(page, 'passkey');
+    await page.getByTestId('keystore-password').waitFor();
+    await c.snap(page, 'biometric-setup', 'Passkey-desbloqueio');
+    await page.getByTestId('keystore-password').fill(PASSWORD);
+    await page.getByTestId('keystore-password').press('Enter');
+    notify('Toque o sensor de digital para ligar o desbloqueio por biometria.');
+    await page
+      .getByText(L('Biometric unlock set up.'), { exact: true })
+      .waitFor({ timeout: OWNER });
+    await c.snap(page, 'biometric-on');
+  });
+}
+
+/** Locked by its Lock: biometric unlock first, then a wrong password. */
+async function locked(c: Capture, page: Page): Promise<void> {
+  await c.part(['unlock-biometric', 'unlock-wrong'], async () => {
+    await tab(page, 'Items');
+    await button(page, 'Lock').click();
+    await page.getByTestId('unlock-password').waitFor();
+    await c.snap(page, 'unlock-biometric', 'Android-biometria');
+    await page.getByTestId('unlock-password').fill('wrong-password-1234');
+    await page.getByTestId('unlock-password').press('Enter');
+    await page.getByRole('alert').waitFor({ timeout: 60_000 });
+    await c.snap(page, 'unlock-wrong', 'Desbloquear-erro');
+    await unlock(page);
+  });
+}
+
+interface Request {
+  readonly state: string;
+  readonly artboard?: string;
+  /** Starts the request in Chrome (chrome.ts). */
+  readonly start: () => Promise<void>;
+  /** What the owner does when `start` cannot. */
+  readonly instruction: string;
+  readonly ready: (win: Page) => Locator;
+  readonly act: (win: Page) => Promise<void>;
+  /** The state of the window found locked, captured before its unlock. */
+  readonly unlocked?: string;
+}
+
+/**
+ * One provider request, started in Chrome: its window unlocked with the password, its screen
+ * captured, then `act` answers it.
+ */
+async function provider(c: Capture, r: Request): Promise<void> {
+  await c.part(r.unlocked ? [r.unlocked, r.state] : [r.state], async () => {
+    void r.start().catch((error: unknown) => {
+      notify(`${r.instruction} (${String(error).split('\n')[0] ?? ''})`);
+    });
+    const win = await c.device.page('provider.html', OWNER);
+    const password = win.getByTestId('unlock-password');
+    await password.or(win.getByTestId('provider')).first().waitFor({ timeout: 60_000 });
+    if (await password.isVisible()) {
+      if (r.unlocked) await c.snap(win, r.unlocked, 'Passkey-bloqueado');
+      await password.fill(PASSWORD);
+      await password.press('Enter');
+    }
+    await r.ready(win).waitFor({ timeout: 60_000 });
+    await c.snap(win, r.state, r.artboard);
+    await r.act(win);
+    await win.waitForEvent('close', { timeout: 30_000 }).catch(() => undefined);
+  });
+}
+
+/** The window's Confirm once armed: it waits a moment before it takes a click (input-delay.ts). */
+const armed = (win: Page, id: string): Locator =>
+  win.locator(`[data-testid="${id}"]:not(:disabled)`);
+
+/** The sheet's buttons, in the A54's language or in English. */
+const CREATE = ['Criar', 'Create'];
+const SIGN_IN = ['Entrar', 'Sign in', 'Continuar', 'Continue'];
+
+async function providers(c: Capture): Promise<void> {
+  const user = c.run.name;
+  const passkeys = await openTab('https://webauthn.io/');
+  // A new load before each request: a request left pending or a page without focus refuses one.
+  const register = async () => {
+    await reload(passkeys);
+    await click(passkeys, 'Register', user);
+    await tapSheet(CREATE);
+  };
+  await provider(c, {
+    state: 'provider-create',
+    artboard: 'Android-provedor',
+    start: register,
+    instruction: `No Chrome, abra webauthn.io, escreva o nome ${user}, toque em Register e escolha BlindVault.`,
+    ready: (win) => armed(win, 'confirm-save'),
+    act: (win) => armed(win, 'confirm-save').click(),
+    unlocked: 'provider-unlock',
+  });
+  await provider(c, {
+    state: 'provider-replace',
+    artboard: 'Passkey-salvar',
+    start: register,
+    instruction: `No webauthn.io, toque em Register de novo com o nome ${user} e escolha BlindVault.`,
+    ready: (win) => armed(win, 'confirm-save'),
+    act: (win) => button(win, 'Cancel').click(),
+  });
+  await provider(c, {
+    state: 'provider-get',
+    artboard: 'Passkey-entrar',
+    start: async () => {
+      await reload(passkeys);
+      await click(passkeys, 'Authenticate');
+      await tapSheet(SIGN_IN);
+    },
+    instruction: 'No webauthn.io, toque em Authenticate e escolha a passkey do BlindVault.',
+    ready: (win) => armed(win, 'confirm-use'),
+    act: (win) => armed(win, 'confirm-use').click(),
+  });
+  await closeTab(passkeys);
+  const login = await openTab(`${FILL_SITE}/login`);
+  await provider(c, {
+    state: 'provider-fill',
+    start: () => tapAutofill(login, '#username'),
+    instruction:
+      'No Chrome, abra the-internet.herokuapp.com/login, toque no campo Username e escolha BlindVault.',
+    ready: (win) => win.getByRole('button', { name: new RegExp(FILL_USER) }),
+    act: (win) => win.getByRole('button', { name: new RegExp(FILL_USER) }).click(),
+  });
+  await closeTab(login);
+}
+
+async function capture(device: Device): Promise<void> {
+  const c = new Capture(device);
+  const [en, pt] = RUNS;
+  if (!en || !pt) return;
+
+  // AUDIT_ONLY=pt: the Portuguese run alone, on the vault an English run left on the phone.
+  if (process.env.AUDIT_ONLY !== 'pt') {
+    // English: a new vault, its screens, biometric unlock, the lock, the provider window.
+    c.use(en);
+    freshStart();
+    const first = await device.page('index.html');
+    await first.evaluate((key) => {
+      localStorage.setItem(key, 'en');
+    }, LANGUAGE_KEY);
+    await first.reload();
+    const made = await c.part(
+      ['start', 'create-phrase', 'create-confirm', 'create-password', 'ready'],
+      () => create(c, first),
+    );
+    if (!made) return;
+    await vault(c, first, true);
+    await biometric(c, first);
+    await locked(c, first);
+    await providers(c);
+  }
+
+  // Portuguese: the same vault, unlocked in English then switched in Settings; biometric unlock is
+  // still on.
+  launch();
+  let app = await device.page('index.html');
+  const switched = await c.part(['vault'], async () => {
+    // The names the steps look for are the app's language: English unless a run left it in Portuguese.
+    const left = await app.evaluate((key) => localStorage.getItem(key), LANGUAGE_KEY);
+    setLanguage(left === 'pt-BR' ? 'pt-BR' : 'en');
+    await unlock(app);
+    await settingsPage(app, 'language');
+    await app.locator('select').selectOption('pt-BR');
+    c.use(pt);
+    await button(app, 'Back').waitFor();
+  });
+  c.use(pt);
+  if (!switched) return;
+  await vault(c, app, false);
+  await c.part(['biometric-on'], async () => {
+    await settingsPage(app, 'passkey');
+    await c.snap(app, 'biometric-on');
+  });
+  await locked(c, app);
+  await providers(c);
+  launch();
+  app = await device.page('index.html');
+  await c.part(['biometric-setup'], async () => {
+    await unlock(app);
+    await settingsPage(app, 'passkey');
+    await button(app, 'Remove biometric unlock').click();
+    await app.getByTestId('keystore-password').waitFor();
+    await c.snap(app, 'biometric-setup', 'Passkey-desbloqueio');
+  });
+
+  // Portuguese creation, from a new start.
+  freshStart();
+  app = await device.page('index.html');
+  await app.evaluate((key) => {
+    localStorage.setItem(key, 'pt-BR');
+  }, LANGUAGE_KEY);
+  await app.reload();
+  await c.part(['start', 'create-phrase', 'create-confirm', 'create-password', 'ready'], () =>
+    create(c, app),
+  );
+}
+
+test('captures the Android app’s screens on the A54', async () => {
+  if (!existsSync(APK)) throw new Error(`no ${APK}: run assembleDebug first`);
+  adb('install', '-r', APK);
+  const saved = prepare();
+  const device = new Device();
+  try {
+    await capture(device);
+  } finally {
+    await device.close();
+    restore(saved);
+    notify('Captura terminada: o tema, o autofill e o provedor voltaram ao que eram.');
+  }
+});

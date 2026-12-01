@@ -559,7 +559,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Android: shell, biometric unlock and provider window in the new language on the A54
 - [x] Copy: pt-BR and en in `messages.ts`, the glossary's pt-BR terms through the catalogs, e2e specs and `warnings.test.ts`; the facts the prototype gets wrong corrected
 - [x] Release v1.0.0-rc.6 for a hands-on test
-- [ ] Audit every screen at 375, 800 and 1280 px in both themes, the extension in Chrome and Firefox, the Android app on the A54, as in D312–D314: each finding fixed or recorded with its reason to stay
+- [x] Audit every screen at 375, 800 and 1280 px in both themes, the extension in Chrome and Firefox, the Android app on the A54, as in D312–D314: each finding fixed or recorded with its reason to stay (D318, D319, D320)
 - [ ] Release v1.0.0-rc.7 with the audit's fixes
 
 ### New UX Gate

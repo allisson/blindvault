@@ -141,9 +141,10 @@ export function Wizard({
   const actions: Actions = {
     cancel: header ? null : cancel,
     // On a phone, at the foot of the screen on the page's ground, its buttons the screen's width
-    // (D316).
+    // (D316). On a screen the keyboard shortens, as the Android app's, it follows the fields
+    // instead of covering the one being typed in (D320).
     bar: mobile
-      ? 'sticky bottom-0 z-10 mt-auto flex-col bg-surface py-3'
+      ? 'sticky bottom-0 z-10 mt-auto flex-col bg-surface py-3 [@media(max-height:30rem)]:static'
       : 'flex-wrap items-center',
     aside: asideAbove ? aside : null,
     claim,

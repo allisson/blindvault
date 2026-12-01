@@ -11,6 +11,7 @@ import {
   openDevices,
   openNotices,
   openSettings,
+  openSettingsPage,
   readPhrase,
   startScreen,
   toList,
@@ -173,6 +174,94 @@ test('shows the phone bottom bar labels whole at 375 px in Portuguese (D318)', a
     spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
   );
   expect(clipped).toEqual([]);
+});
+
+/**
+ * The A54 (D320): its text at the system's 115 %, which the Android WebView applies, on a page
+ * already at its 384 px.
+ */
+async function a54Text(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '115%';
+  });
+}
+
+test('shows the phone bottom bar labels whole on the A54, its text at 115 %, in Portuguese (D320)', async ({
+  page,
+}) => {
+  await create(page, 384);
+  await inPortuguese(page);
+  await a54Text(page);
+  const labels = page.getByRole('contentinfo').locator('button > span');
+  await expect(labels).toHaveText(['Itens', 'Lixeira', 'Aparelhos', 'Configurações']);
+  const clipped = await labels.evaluateAll((spans) =>
+    spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
+  );
+  expect(clipped).toEqual([]);
+});
+
+test('keeps About’s verification command inside its card on the A54 (D320)', async ({ page }) => {
+  await create(page, 384);
+  await a54Text(page);
+  await openSettingsPage(page, 'about');
+  const past = await page
+    .getByText('shasum -a 256 -c asset-manifest.txt', { exact: true })
+    .evaluate((code) => {
+      const card = code.closest('div');
+      if (!card) return Infinity;
+      const inner =
+        card.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(card).paddingRight);
+      return code.getBoundingClientRect().right - inner;
+    });
+  expect(past).toBeLessThanOrEqual(0);
+});
+
+test('keeps a masked secret on one line beside Show and Copy on the A54, in Portuguese (D320)', async ({
+  page,
+}) => {
+  await create(page, 384);
+  await newLogin(page);
+  await inPortuguese(page);
+  await a54Text(page);
+  await page.getByText(TITLE, { exact: true }).first().click();
+  const mask = page.getByTestId('secret-Senha').locator('span[aria-hidden="true"]');
+  await expect(mask).toHaveText('••••••••');
+  expect(await mask.evaluate((span) => span.getClientRects().length)).toBe(1);
+});
+
+test('keeps a creation step’s fields clear of its actions when the keyboard shortens the A54’s screen (D320)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 384, height: 750 });
+  await page.goto('/');
+  const words = await readPhrase(page);
+  await page.getByRole('button', { name: 'I wrote them down', exact: true }).click();
+  // The keyboard leaves the WebView 440 px of the A54's 750.
+  await page.setViewportSize({ width: 384, height: 440 });
+  await a54Text(page);
+  // Brought into view as focusing it does, at the nearest edge, where actions at the foot would
+  // lie over it; WebKit scrolls on focus only later.
+  const hidden = (field: Locator) =>
+    field.evaluate((el) => {
+      el.scrollIntoView({ block: 'nearest' });
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !(hit && el.contains(hit));
+    });
+  const fields = page.locator('[data-testid^="confirm-word-"]');
+  await expect(fields).toHaveCount(3);
+  for (const field of await fields.all()) {
+    await field.focus();
+    expect(await hidden(field), 'a word field under the actions').toBe(false);
+    const n = Number((await field.getAttribute('data-testid'))?.replace('confirm-word-', ''));
+    await field.fill(words[n - 1] ?? '');
+  }
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  for (const id of ['new-password', 'confirm-password']) {
+    const field = page.getByTestId(id);
+    await field.focus();
+    expect(await hidden(field), `${id} under the actions`).toBe(false);
+  }
 });
 
 test('never breaks a Recovery Phrase word, the longest of the list included, down to 320 px (D237, D318)', async ({
