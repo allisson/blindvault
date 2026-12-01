@@ -10,12 +10,14 @@ import { useToast } from './Toast';
 
 // Secrets are masked by default in every layout; revealing takes an explicit action, and the
 // mask never shows the value's length (overview §13.1, §13.2). A screen reader hears "hidden", not
-// the dots.
+// the dots, which stay on one line beside Show and Copy (D320).
 function Mask() {
   const m = useMessages();
   return (
     <>
-      <span aria-hidden="true">••••••••</span>
+      <span aria-hidden="true" className="whitespace-nowrap">
+        ••••••••
+      </span>
       <span className="sr-only">{m.items.masked}</span>
     </>
   );

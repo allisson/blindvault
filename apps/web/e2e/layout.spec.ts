@@ -216,6 +216,19 @@ test('keeps About’s verification command inside its card on the A54 (D320)', a
   expect(past).toBeLessThanOrEqual(0);
 });
 
+test('keeps a masked secret on one line beside Show and Copy on the A54, in Portuguese (D320)', async ({
+  page,
+}) => {
+  await create(page, 384);
+  await newLogin(page);
+  await inPortuguese(page);
+  await a54Text(page);
+  await page.getByText(TITLE, { exact: true }).first().click();
+  const mask = page.getByTestId('secret-Senha').locator('span[aria-hidden="true"]');
+  await expect(mask).toHaveText('••••••••');
+  expect(await mask.evaluate((span) => span.getClientRects().length)).toBe(1);
+});
+
 test('never breaks a Recovery Phrase word, the longest of the list included, down to 320 px (D237, D318)', async ({
   page,
 }) => {
