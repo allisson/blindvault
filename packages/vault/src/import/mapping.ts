@@ -25,7 +25,7 @@ import {
 import { FOLDER_NAME_MAX } from '../folder';
 import { type FieldType, type RoleDefinition, type Template, roleOf, template } from '../templates';
 import { codePointLength } from '../text';
-import type { SourceField, SourceItem, SourceParse } from './source';
+import type { PasskeyLoss, SourceField, SourceItem, SourceParse, SourcePasskey } from './source';
 
 export interface MappedItem {
   /** With no `folderId`: the import places it under its landing folder (D125). */
@@ -42,6 +42,10 @@ export interface MappedImport {
   readonly attachments: number;
   /** Items whose category matched no template, turned into Secure Notes. */
   readonly notes: number;
+  /** Source passkeys imported as `passkey` fields (D321). */
+  readonly passkeys: number;
+  /** Source passkeys not imported, by reason, each named in its item's notes (D321). */
+  readonly lostPasskeys: Readonly<Record<PasskeyLoss, number>>;
 }
 
 // Copied from BlindPass's `isSecretKey` (apps/web/src/lib/import/customFields.ts), run against the
@@ -127,6 +131,16 @@ function mapField(f: SourceField, t: Template, taken: Set<string>): Field {
   return { type: /[\r\n]/.test(f.value) ? 'long-text' : 'text', value: f.value, label };
 }
 
+/** `rpId (user name)`, as a passkey not imported is named in its item's notes (D321). */
+function passkeyName(p: SourcePasskey): string {
+  return p.userName === undefined ? p.rpId : `${p.rpId} (${p.userName})`;
+}
+
+function passkeyField(p: SourcePasskey): Field[] {
+  if (p.kind === 'read') throw new Error('a passkey reached the mapping with its source key');
+  return p.kind === 'rewritten' ? [{ type: 'passkey', value: p.value }] : [];
+}
+
 /** The item of a source item; `note` when its category matched no template. */
 function mapItem(source: SourceItem): { item: Item; note: boolean } {
   const known = source.template === undefined ? undefined : template(source.template);
@@ -135,15 +149,20 @@ function mapItem(source: SourceItem): { item: Item; note: boolean } {
   const title = bounded(source.title, TITLE_MAX) || 'Untitled';
   const category = note ? bounded(source.category ?? '', TITLE_MAX) : '';
   const taken = new Set<string>();
-  const fields = source.fields.filter((f) => f.value !== '').map((f) => mapField(f, t, taken));
+  const fields = [
+    ...source.fields.filter((f) => f.value !== '').map((f) => mapField(f, t, taken)),
+    ...(source.passkeys ?? []).flatMap(passkeyField),
+  ];
 
   const valid = (tag: string) => !/[\r\n]/.test(tag) && codePointLength(tag.trim()) <= TAG_MAX;
   const tags = normalizeTags((source.tags ?? []).filter(valid));
   const extraTags = [...(source.tags ?? []).filter((tag) => !valid(tag)), ...tags.slice(TAGS_MAX)];
   const lost = source.attachments ?? [];
+  const lostPasskeys = (source.passkeys ?? []).filter((p) => p.kind === 'lost').map(passkeyName);
   const notes = [
     source.notes ?? '',
     lost.length > 0 ? `[Lost attachments: ${lost.join(', ')}]` : '',
+    lostPasskeys.length > 0 ? `[Passkeys not imported: ${lostPasskeys.join(', ')}]` : '',
     extraTags.length > 0 ? `[More tags: ${extraTags.join(', ')}]` : '',
   ]
     .filter((part) => part !== '')
@@ -168,6 +187,8 @@ export function mapImport(parse: SourceParse): MappedImport {
   let skipped = parse.skipped;
   let attachments = 0;
   let notes = 0;
+  let passkeys = 0;
+  const lostPasskeys: Record<PasskeyLoss, number> = { counter: 0, 'user-handle': 0, format: 0 };
   for (const source of parse.items) {
     const { item, note } = mapItem(source);
     const placed = itemToCbor({ ...item, folderId: new Uint8Array(ID_LENGTH) }, false);
@@ -179,6 +200,10 @@ export function mapImport(parse: SourceParse): MappedImport {
     items.push({ item, folder: folder.filter((name) => name !== '') });
     attachments += source.attachments?.length ?? 0;
     if (note) notes++;
+    for (const p of source.passkeys ?? []) {
+      if (p.kind === 'lost') lostPasskeys[p.reason]++;
+      else passkeys++;
+    }
   }
-  return { items, skipped, attachments, notes };
+  return { items, skipped, attachments, notes, passkeys, lostPasskeys };
 }

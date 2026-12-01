@@ -172,9 +172,10 @@ by a space and cut to 255 code points, and leaves it out when that is empty.
 - `privateKey`: `packages/crypto` writes the layout from the source's key, never its bytes as
   they came. A PKCS#8 P-256 key (Bitwarden's `keyValue`, base64url) is imported through WebCrypto
   as extractable for this step only and exported as JWK; its `d`, `x` and `y` go in the ES256
-  layout. A COSE key (Proton Pass, EC2 P-256 or OKP Ed25519) gives `d` and its point, or the seed.
-  A public key the source gives must match the one derived; every intermediate is wiped
-  (CRYPTO-INV-030).
+  layout. The source must be that 138-byte layout, its point included, and the layout written
+  from `d`, `x` and `y` must sign a random challenge that the SPKI of `(x, y)` verifies (D323).
+  A COSE key (Proton Pass, EC2 P-256 or OKP Ed25519) gives `d` and its point, or the seed. Every
+  intermediate is wiped (CRYPTO-INV-030).
 - `credentialId`: Bitwarden's GUID as its 16 bytes, or the bytes after its `b64.` prefix; Proton
   Pass's bytes.
 - `rpId`, `userHandle` and `userName` from the source, under the rules above; `createdAt` from its

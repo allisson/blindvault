@@ -251,3 +251,99 @@ describe('Bitwarden JSON export', () => {
     refused('{"items":"x"}', 'not-this-format');
   });
 });
+
+describe('Bitwarden passkeys (D321, D322)', () => {
+  // As the real export writes one (tests/fixtures/imports/bitwarden): strings for the counter and
+  // `discoverable`, a GUID for the credential ID, base64url for the key and the user handle.
+  const credential = (change: Record<string, unknown> = {}) => ({
+    credentialId: 'e24177a3-a225-4370-8c73-a62c00bb60e1',
+    keyType: 'public-key',
+    keyAlgorithm: 'ECDSA',
+    keyCurve: 'P-256',
+    keyValue: 'MIGHAgEA',
+    rpId: 'webauthn.io',
+    counter: '0',
+    discoverable: 'true',
+    creationDate: '2026-12-01T19:36:25.280Z',
+    userHandle: 'd2ViYXV0aG4',
+    userName: 'alice',
+    rpName: 'webauthn.io',
+    userDisplayName: 'Alice',
+    ...change,
+  });
+  const passkeysOf = (...credentials: unknown[]) =>
+    one({ type: 1, name: 'x', login: { username: 'alice', fido2Credentials: credentials } })
+      ?.passkeys;
+
+  it('reads a passkey as the real export writes it', () => {
+    expect(passkeysOf(credential())).toEqual([
+      {
+        rpId: 'webauthn.io',
+        userName: 'alice',
+        kind: 'read',
+        pkcs8: Uint8Array.from([0x30, 0x81, 0x87, 0x02, 0x01, 0x00]),
+        credentialId: Uint8Array.from([
+          0xe2, 0x41, 0x77, 0xa3, 0xa2, 0x25, 0x43, 0x70, 0x8c, 0x73, 0xa6, 0x2c, 0x00, 0xbb, 0x60,
+          0xe1,
+        ]),
+        userHandle: new TextEncoder().encode('webauthn'),
+        createdAt: Date.UTC(2026, 11, 1, 19, 36, 25, 280),
+      },
+    ]);
+  });
+
+  it('takes a b64. credential ID and a numeric counter of 0', () => {
+    const [p] = passkeysOf(credential({ credentialId: 'b64.AQID', counter: 0 })) ?? [];
+    expect(p).toMatchObject({ kind: 'read', credentialId: Uint8Array.from([1, 2, 3]) });
+  });
+
+  it('leaves out a passkey whose counter is in use, by reason', () => {
+    expect(passkeysOf(credential({ counter: '3' }), credential({ counter: 7 }))).toEqual([
+      { rpId: 'webauthn.io', userName: 'alice', kind: 'lost', reason: 'counter' },
+      { rpId: 'webauthn.io', userName: 'alice', kind: 'lost', reason: 'counter' },
+    ]);
+  });
+
+  it('leaves out a passkey with no user handle', () => {
+    expect(passkeysOf(credential({ userHandle: '' }), credential({ userHandle: null }))).toEqual([
+      { rpId: 'webauthn.io', userName: 'alice', kind: 'lost', reason: 'user-handle' },
+      { rpId: 'webauthn.io', userName: 'alice', kind: 'lost', reason: 'user-handle' },
+    ]);
+  });
+
+  it.each([
+    ['another algorithm', { keyAlgorithm: 'EdDSA' }],
+    ['another curve', { keyCurve: 'P-384' }],
+    ['another key type', { keyType: 'secret' }],
+    ['a credential ID neither GUID nor b64.', { credentialId: 'abc' }],
+    ['a b64. credential ID that is not base64url', { credentialId: 'b64.A+B/' }],
+    ['a key that is not base64url', { keyValue: 'MIGH+AgEA' }],
+    ['a padded key', { keyValue: 'MIGHAg==' }],
+    ['a key with a lone character', { keyValue: 'MIGHA' }],
+    ['a key with trailing bits', { keyValue: 'MIGHAgF' }],
+    ['a user handle that is not base64url', { userHandle: 'a b' }],
+    ['a counter that is not a number', { counter: 'x' }],
+    ['a negative counter', { counter: -1 }],
+    ['an unreadable creation date', { creationDate: 'yesterday' }],
+    ['a creation date before 1970', { creationDate: '1969-12-31T00:00:00Z' }],
+  ])('leaves out a passkey with %s as a format not read', (_, change) => {
+    expect(passkeysOf(credential(change))).toEqual([
+      { rpId: 'webauthn.io', userName: 'alice', kind: 'lost', reason: 'format' },
+    ]);
+  });
+
+  it('names an entry that is not an object as a format not read, and keeps no user name blank', () => {
+    expect(passkeysOf('x', credential({ userName: '' }))).toEqual([
+      { rpId: '', kind: 'lost', reason: 'format' },
+      expect.objectContaining({ rpId: 'webauthn.io', kind: 'read' }),
+    ]);
+    expect(passkeysOf(credential({ userName: '' }))?.[0]).not.toHaveProperty('userName');
+  });
+
+  it('reads passkeys of a login only, and none when the list is missing', () => {
+    expect(one({ type: 1, name: 'x', login: {} })).not.toHaveProperty('passkeys');
+    expect(
+      one({ type: 2, name: 'x', secureNote: {}, login: { fido2Credentials: [credential()] } }),
+    ).not.toHaveProperty('passkeys');
+  });
+});

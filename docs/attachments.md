@@ -163,9 +163,12 @@ exports carry no files held for none of 1Password, Bitwarden and Proton Pass.
 
 - **Sources.** 1Password `.1pux`: `files/<documentId>___<name>`, a Document's file by its
   `documentId`, another item's only once a real export shows how `export.data` cites it.
-  Bitwarden `.zip` with attachments: `attachments/<item name>/<file>` beside `data.json`, the
-  item's name sanitised as Bitwarden sanitises it; a file is imported only when that name points to
-  one item of `data.json`, and a name that repeats imports none of its files. Proton Pass `.zip`:
+  Bitwarden `.zip` with attachments: `attachments/<folder>/<file>` beside `data.json`, the folder
+  being the item's name with `/\><:"|?*` turned into `_` and runs of `_` collapsed, and `_1`,
+  `_2`… after a repeated name; a folder imports its files only when exactly one item of
+  `data.json` sanitises to it and it is not a repeated name's suffixed folder, and any other
+  folder's files are counted as an ambiguous link (D322). `data.json` lists no attachment, so a
+  Bitwarden `.json` import has none to name. Proton Pass `.zip`:
   the files each item lists in `files`. A source gains this only once a real export of it is a
   test fixture.
 - **Field.** Section 3's input rules, from the file's name in the archive and its bytes; `mediaType`

@@ -856,6 +856,13 @@ const en = {
     skipped: '{count} entries skipped: unreadable, or above the size limit of an item.',
     attachments: '{count} attachments dropped: each item names its own in its notes.',
     notes: '{count} items of a category with no template, imported as Secure notes.',
+    passkeys: '{count} passkeys imported.',
+    passkeysCounter:
+      '{count} passkeys not imported: their counter is in use, and a site may take a copy for a clone. Each item names its own in its notes.',
+    passkeysUserHandle:
+      '{count} passkeys not imported: they have no user handle. Each item names its own in its notes.',
+    passkeysFormat:
+      '{count} passkeys not imported: a format BlindVault does not read. Each item names its own in its notes.',
     nothing: 'This file holds no item to import.',
     newFolder: 'New folder',
     submit: 'Import',
@@ -2388,6 +2395,13 @@ const ptBR: Messages = {
     skipped: '{count} entradas ignoradas: ilegíveis, ou acima do limite de tamanho de um item.',
     attachments: '{count} anexos descartados: cada item cita os seus nas notas.',
     notes: '{count} itens de uma categoria sem modelo, importados como Notas seguras.',
+    passkeys: '{count} passkeys importadas.',
+    passkeysCounter:
+      '{count} passkeys não importadas: o contador delas está em uso, e um site pode tomar a cópia por um clone. Cada item cita as suas nas notas.',
+    passkeysUserHandle:
+      '{count} passkeys não importadas: não têm identificador de usuário. Cada item cita as suas nas notas.',
+    passkeysFormat:
+      '{count} passkeys não importadas: num formato que o BlindVault não lê. Cada item cita as suas nas notas.',
     nothing: 'Este arquivo não tem nenhum item a importar.',
     newFolder: 'Pasta nova',
     submit: 'Importar',

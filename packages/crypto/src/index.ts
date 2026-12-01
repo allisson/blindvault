@@ -194,6 +194,7 @@ export {
   type PasskeyAlgorithm,
   type PasskeyAssertion,
   createPasskey,
+  importPasskeyKey,
   passkeyAlgorithm,
   signPasskeyAssertion,
   signPasskeyAssertionHash,

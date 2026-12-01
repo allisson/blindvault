@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { type Page, expect, test } from '@playwright/test';
 
 import { createVault, openSettingsPage, toList } from './create';
@@ -93,6 +96,57 @@ test('imports a Bitwarden export into a landing folder in one commit, after a pr
     SECRET,
     NOTE,
     'Imported from',
+  ]);
+  expect(stored.chunks).toBeGreaterThan(0);
+  expect(stored.found).toEqual([]);
+});
+
+test('imports the real Bitwarden export with its passkey, and stores none of its text (D321, D322)', async ({
+  page,
+}) => {
+  const file = fileURLToPath(
+    new URL(
+      '../../../tests/fixtures/imports/bitwarden/vaultwarden-web-2026.10.1.json',
+      import.meta.url,
+    ),
+  );
+  const credential = (
+    JSON.parse(readFileSync(file, 'utf8')) as {
+      items: { login?: { fido2Credentials?: Record<string, string>[] } }[];
+    }
+  ).items.flatMap((i) => i.login?.fido2Credentials ?? [])[0];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/');
+  await createVault(page, PASSWORD);
+
+  await openSettingsPage(page, 'import');
+  await page.getByRole('radio', { name: 'Bitwarden' }).check();
+  await page.getByTestId('import-file').setInputFiles(file);
+  await page.getByTestId('file-continue').click();
+  const shown = page.getByTestId('import-preview');
+  await expect(shown).toContainText('4 items to import into a new folder, Imported from Bitwarden');
+  await expect(shown).toContainText('1 passkeys imported.');
+  await expect(page.getByTestId('import-passkeys-counter')).toHaveCount(0);
+  await page.getByTestId('import-confirm').click();
+  await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
+    'Imported 4 items into Imported from Bitwarden',
+  );
+
+  await toList(page);
+  await page.getByRole('button', { name: FOLDER }).click();
+  await button(page, 'webauthn.io').click();
+  const passkey = page.getByTestId('passkey');
+  await expect(passkey).toContainText('webauthn.io');
+  await expect(passkey).toContainText('bv-fixture-bw-bsgbo4');
+
+  // Nothing read from the file reaches IndexedDB or localStorage (§18, CRYPTO-INV-001, D321).
+  const stored = await storedPlaintext(page, [
+    'bv-fixture-bw-bsgbo4',
+    'fixture-pass-123',
+    'first twin',
+    credential?.keyValue ?? 'keyValue',
+    credential?.userHandle ?? 'userHandle',
+    credential?.credentialId ?? 'credentialId',
   ]);
   expect(stored.chunks).toBeGreaterThan(0);
   expect(stored.found).toEqual([]);
