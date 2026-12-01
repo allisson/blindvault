@@ -229,6 +229,38 @@ test('keeps a masked secret on one line beside Show and Copy on the A54, in Port
   expect(await mask.evaluate((span) => span.getClientRects().length)).toBe(1);
 });
 
+test('keeps a creation step’s fields clear of its actions when the keyboard shortens the A54’s screen (D320)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 384, height: 750 });
+  await page.goto('/');
+  const words = await readPhrase(page);
+  await page.getByRole('button', { name: 'I wrote them down', exact: true }).click();
+  // The keyboard leaves the WebView 440 px of the A54's 750.
+  await page.setViewportSize({ width: 384, height: 440 });
+  await a54Text(page);
+  const hidden = (field: Locator) =>
+    field.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !(hit && el.contains(hit));
+    });
+  const fields = page.locator('[data-testid^="confirm-word-"]');
+  await expect(fields).toHaveCount(3);
+  for (const field of await fields.all()) {
+    await field.focus();
+    expect(await hidden(field), 'a word field under the actions').toBe(false);
+    const n = Number((await field.getAttribute('data-testid'))?.replace('confirm-word-', ''));
+    await field.fill(words[n - 1] ?? '');
+  }
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+  for (const id of ['new-password', 'confirm-password']) {
+    const field = page.getByTestId(id);
+    await field.focus();
+    expect(await hidden(field), `${id} under the actions`).toBe(false);
+  }
+});
+
 test('never breaks a Recovery Phrase word, the longest of the list included, down to 320 px (D237, D318)', async ({
   page,
 }) => {
