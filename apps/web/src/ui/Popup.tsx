@@ -17,7 +17,7 @@ import { type Copyable, type Found, type Matched, type Refusal } from '../extens
 import { useMessages } from '../i18n/context';
 import { format } from '../i18n/messages';
 import { Brand, Button, INPUT, Notice, describedBy } from './components';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { Avatar } from './ItemRow';
 import { TOAST_MS } from './Toast';
 
@@ -239,24 +239,18 @@ export function Popup({
               <h2 className="text-sm font-semibold">{m.popup.onPage}</h2>
               <ul data-testid="popup-matches" className="flex flex-col">
                 {matched.map((item) => (
-                  <Row
-                    key={item.itemId}
-                    item={item}
-                    url={item.url}
-                    action={
-                      item.fields.some((f) => f !== 'totp') ? (
-                        <Button
-                          className="shrink-0 px-3!"
-                          onClick={() => {
-                            fillItem(item.itemId);
-                          }}
-                        >
-                          {m.popup.fill}
-                        </Button>
-                      ) : null
-                    }
-                  >
-                    <CopyButtons item={item} copyField={copyField} />
+                  <Row key={item.itemId} item={item} url={item.url}>
+                    <CopyButtons item={item} columns={columns(matched)} copyField={copyField} />
+                    {item.fields.some((f) => f !== 'totp') ? (
+                      <Button
+                        className="ms-1 shrink-0 px-3!"
+                        onClick={() => {
+                          fillItem(item.itemId);
+                        }}
+                      >
+                        {m.popup.fill}
+                      </Button>
+                    ) : null}
                   </Row>
                 ))}
               </ul>
@@ -275,7 +269,7 @@ export function Popup({
             <ul data-testid="popup-items" className="flex flex-col">
               {items?.map((item) => (
                 <Row key={item.itemId} item={item}>
-                  <CopyButtons item={item} copyField={copyField} />
+                  <CopyButtons item={item} columns={columns(items)} copyField={copyField} />
                 </Row>
               ))}
             </ul>
@@ -317,60 +311,82 @@ export function Popup({
   );
 }
 
-/** One Login item of a list: its title, user name, the URL that matched, its fill and copies. */
+/**
+ * One Login item of a list: its title, user name and the URL that matched, then its copies and fill
+ * on the same line (D331).
+ */
 function Row({
   item,
   url,
-  action,
   children,
 }: {
   readonly item: Found;
   readonly url?: string;
-  readonly action?: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
-    <li className="flex flex-col gap-2 py-2">
-      <span className="flex items-center gap-3">
-        <Avatar title={item.title} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-sm font-semibold break-words">{item.title}</span>
-          {item.username === undefined ? null : (
-            <span className="text-xs text-muted break-all">{item.username}</span>
-          )}
-          {url === undefined ? null : <span className="text-xs text-muted break-all">{url}</span>}
-        </span>
-        {action}
+    <li className="flex items-center gap-3 py-2">
+      <Avatar title={item.title} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-sm font-semibold break-words">{item.title}</span>
+        {item.username === undefined ? null : (
+          <span className="text-xs text-muted break-all">{item.username}</span>
+        )}
+        {url === undefined ? null : <span className="text-xs text-muted break-all">{url}</span>}
       </span>
-      <span className="flex flex-wrap gap-1 ps-12">{children}</span>
+      <span className="flex shrink-0 items-center">{children}</span>
     </li>
   );
 }
 
+/** The fields a list copies, in a fixed order: one column each, so the icons line up (D331). */
+const COPYABLE: readonly Copyable[] = ['username', 'password', 'totp'];
+
+function columns(list: readonly Found[]): readonly Copyable[] {
+  return COPYABLE.filter((field) => list.some((item) => item.fields.includes(field)));
+}
+
+/**
+ * The copies of one item, an icon each, named "<label>: <title>" with the label as its tooltip; an
+ * empty cell where the item lacks a field another item of the list has (D331).
+ */
 function CopyButtons({
   item,
+  columns,
   copyField,
 }: {
   readonly item: Found;
+  readonly columns: readonly Copyable[];
   readonly copyField: (itemId: string, field: Copyable) => void;
 }) {
   const m = useMessages();
-  return item.fields.map((field) => (
-    <Button
-      key={field}
-      variant="secondary"
-      className="px-3! py-1! text-xs!"
-      onClick={() => {
-        copyField(item.itemId, field);
-      }}
-    >
-      {COPY_LABEL[field](m)}
-    </Button>
-  ));
+  return columns.map((field) => {
+    if (!item.fields.includes(field)) {
+      return <span key={field} aria-hidden="true" className="w-10 shrink-0" />;
+    }
+    const label = COPY[field].label(m);
+    return (
+      <Button
+        key={field}
+        variant="quiet"
+        className="inline-flex w-10 shrink-0 items-center justify-center p-0! text-muted enabled:hover:text-fg"
+        aria-label={`${label}: ${item.title}`}
+        title={label}
+        onClick={() => {
+          copyField(item.itemId, field);
+        }}
+      >
+        <Icon name={COPY[field].icon} />
+      </Button>
+    );
+  });
 }
 
-const COPY_LABEL: Record<Copyable, (m: ReturnType<typeof useMessages>) => string> = {
-  username: (m) => m.popup.copyUsername,
-  password: (m) => m.popup.copyPassword,
-  totp: (m) => m.popup.copyCode,
+const COPY: Record<
+  Copyable,
+  { readonly label: (m: ReturnType<typeof useMessages>) => string; readonly icon: IconName }
+> = {
+  username: { label: (m) => m.popup.copyUsername, icon: 'user' },
+  password: { label: (m) => m.popup.copyPassword, icon: 'key-round' },
+  totp: { label: (m) => m.popup.copyCode, icon: 'timer' },
 };

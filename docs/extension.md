@@ -206,7 +206,8 @@ reviewed change, never a fetch at run time.
    and computes the top frame's origin; on a page that cannot match (§5.1) the popup says why.
 3. The popup lists the matching items: title, user name and the URL that matched, with Fill and the
    copy buttons, above every Login item. A search box finds any Login item, listed with the copy
-   buttons only: filling stays limited to matching items (D287).
+   buttons only: filling stays limited to matching items (D287). The copy buttons are icons on the
+   item's line, in a column per field (D331).
 4. On a click on an item, the popup sends `fill`.
 5. The session host runs `scripting.executeScript({target: {tabId, allFrames: true}, func:
    probe})` in the isolated world. `probe` returns `location.origin`, whether the frame has a
