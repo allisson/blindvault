@@ -862,6 +862,8 @@ const en = {
       '{count} attachments not imported: the file does not show which item holds them. {files}',
     notes: '{count} items of a category with no template, imported as Secure notes.',
     passkeys: '{count} passkeys imported.',
+    noPasskeys:
+      'A {source} export carries no passkey. Create each one again on its site, then remove the old one there.',
     passkeysCounter:
       '{count} passkeys not imported: their counter is in use, and a site may take a copy for a clone. Each item names its own in its notes.',
     passkeysUserHandle:
@@ -2406,6 +2408,8 @@ const ptBR: Messages = {
       '{count} anexos não importados: o arquivo não mostra a que item pertencem. {files}',
     notes: '{count} itens de uma categoria sem modelo, importados como Notas seguras.',
     passkeys: '{count} passkeys importadas.',
+    noPasskeys:
+      'Uma exportação do {source} não traz passkeys. Crie cada uma de novo no site dela e remova a antiga lá.',
     passkeysCounter:
       '{count} passkeys não importadas: o contador delas está em uso, e um site pode tomar a cópia por um clone. Cada item cita as suas nas notas.',
     passkeysUserHandle:

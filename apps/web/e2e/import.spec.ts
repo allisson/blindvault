@@ -172,6 +172,7 @@ test('imports the real Proton Pass export with its two passkeys, and stores none
     .filter({ hasText: /^Proton Pass$/ })
     .click();
   await expect(page.getByRole('radio', { name: 'Proton Pass' })).toBeChecked();
+  await expect(page.getByText(/export carries no passkey/)).toHaveCount(0);
   await page.getByTestId('import-file').setInputFiles(file);
   await page.getByTestId('file-continue').click();
   const shown = page.getByTestId('import-preview');
@@ -339,9 +340,20 @@ test('imports the real 1Password export with its Document and attachments, and s
   await openSettingsPage(page, 'import');
   await page
     .locator('label')
+    .filter({ hasText: /^Dashlane$/ })
+    .click();
+  await expect(page.getByText(/^A Dashlane export carries no passkey\./)).toBeVisible();
+  await page
+    .locator('label')
     .filter({ hasText: /^1Password$/ })
     .click();
   await expect(page.getByRole('radio', { name: '1Password' })).toBeChecked();
+  // Its export carries no passkey, as D321 has the import say (D326).
+  await expect(
+    page.getByText(
+      'A 1Password export carries no passkey. Create each one again on its site, then remove the old one there.',
+    ),
+  ).toBeVisible();
   await page.getByTestId('import-file').setInputFiles(file);
   await page.getByTestId('file-continue').click();
   const shown = page.getByTestId('import-preview');
