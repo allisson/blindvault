@@ -8,7 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 import { type Plugin } from 'vite';
 
-export const EXTENSION_ICONS = ['icon.svg', 'icon-192.png', 'icon-512.png'] as const;
+export const EXTENSION_ICONS = [
+  'icon.svg',
+  'icon-128.png',
+  'icon-192.png',
+  'icon-512.png',
+] as const;
 
 const WEB_ONLY = [/^\s*<link rel="manifest"[^>]*>\n/m, /^\s*<link rel="apple-touch-icon"[^>]*>\n/m];
 

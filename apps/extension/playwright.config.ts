@@ -4,8 +4,9 @@ import { defineConfig } from '@playwright/test';
 // `pnpm test:e2e` builds it first.
 export default defineConfig({
   testDir: './e2e',
-  // The screen audit runs on its own (playwright.audit.config.ts).
-  testIgnore: 'audit/**',
+  // The screen audit and the store's images run on their own (playwright.audit.config.ts,
+  // playwright.store.config.ts).
+  testIgnore: ['audit/**', 'store-screenshots.spec.ts'],
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',

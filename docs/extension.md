@@ -73,7 +73,7 @@ SHA-256, `manifest.json` included and the manifest itself excluded (D285).
 
 - `vite build --mode extension` writes `apps/web/dist-extension`: no `public/` (its `sw.js`,
   `404.html` and web manifest are the web's), no `_headers`, the page without its links to the web
-  manifest and the Apple icon, and the three icons the extension uses.
+  manifest and the Apple icon, and the four icons the extension uses (the SVG, and the 128, 192 and 512 PNGs, D330).
 - `vite build --mode extension` has three entries, `index.html` (the session host), `popup.html`
   and `confirm.html`.
 - `apps/extension/build/package.ts` adds the browser's `manifest.json`, `background.js`, the
@@ -509,6 +509,10 @@ keeps the session until the vault locks. The store and the publisher account rem
 version, unpack it, remove `_metadata/` (Chrome) or `META-INF/` (Firefox), and run `shasum -a 256 -c
 asset-manifest.txt` in it; the hash of `asset-manifest.txt` must equal the one About shows and the
 release publishes. `docs/build.md` gives the commands.
+
+**Verified uploads (D330).** The Web Store item takes only a CRX signed by the maintainer's offline
+key, which `apps/extension/build/sign-crx.sh` makes from the release's ZIP; the store signs the package it
+serves with its own key. AMO takes the release's ZIP.
 
 **To confirm at the first Chrome Web Store upload.** No source found states whether the store
 rewrites `manifest.json` in the package it serves (an `update_url`, the `key`). If it does, the

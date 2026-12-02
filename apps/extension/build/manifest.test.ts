@@ -69,7 +69,7 @@ describe('manifestFor (extension.md §2)', () => {
       commands: {
         fill: { suggested_key: { default: 'Ctrl+Shift+L', mac: 'Command+Shift+L' } },
       },
-      icons: { '192': 'icon-192.png', '512': 'icon-512.png' },
+      icons: { '128': 'icon-128.png', '192': 'icon-192.png', '512': 'icon-512.png' },
     });
   });
 

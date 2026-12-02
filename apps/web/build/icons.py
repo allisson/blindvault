@@ -141,6 +141,7 @@ def svg():
 def main():
     OUT.mkdir(exist_ok=True)
     for name, size, maskable in [
+        ('icon-128.png', 128, False),
         ('icon-192.png', 192, False),
         ('icon-512.png', 512, False),
         ('icon-maskable-512.png', 512, True),
