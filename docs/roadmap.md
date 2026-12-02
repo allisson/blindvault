@@ -584,6 +584,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Release v1.0.0-rc.9 without the BlindPass import (D328), before the external review
 - [x] README rewritten from the plain-language explainer: what BlindVault is and how it works (no data server, encryption before storage, the key chain, pairing with the six digits, a full copy on every device, recovery with the 24 words), the features, the building blocks, and more screenshots of the current app, retaken by `readme-screenshots.spec.ts` with Devices, Settings, Backup, the import's preview and the tablet layout
 - [x] New app icon (D329): the header's shield and check on zinc-900, drawn by `icons.py` into the web and extension icons and by the Android adaptive icon
+- [x] Release v1.0.0-rc.10 with the new app icon (D329) and the rewritten README, before the external review
 
 ### Release Gate → v1.0
 
