@@ -581,7 +581,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Import of attachments and passkeys (D321), each source only after a real export of a test account is its fixture: Bitwarden passkeys, Proton Pass passkeys (D324, ahead of its attachments, which Proton Free does not have), Bitwarden attachments, 1Password Documents and its other attachments (D325), Proton Pass attachments from its public export code, with no Pass Plus account (D327); what is not imported named in the notes and counted in the preview by reason; CRYPTO-INV-030 tested
 - [x] Release v1.0.0-rc.8 with the import of D321, before the external review
 - [x] BlindPass import removed (D328): the source, its `.json` and `.blindpass` parsers, the `.blindpass` decryption and `crypto_secretbox` in `packages/crypto`, the `SENSITIVE` Argon2id operation of the KDF worker, the passphrase step and its messages, and `blindpass-format.md`; the overview, `crypto-spec.md`, `threat-model.md`, `security-invariants.md`, `review-brief.md`, `architecture.md`, `AGENTS.md`, `GLOSSARY.md` and the README updated, the history kept
-- [ ] Release v1.0.0-rc.9 without the BlindPass import (D328), before the external review
+- [x] Release v1.0.0-rc.9 without the BlindPass import (D328), before the external review
 
 ### Release Gate → v1.0
 
