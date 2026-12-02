@@ -134,6 +134,13 @@ cmp asset-manifest-firefox.txt firefox/asset-manifest.txt
 
 The same with `chrome` for Chrome's.
 
+For the Chrome Web Store's verified uploads (D330), the maintainer signs the release's ZIP into a
+CRX on their machine; the script checks the attestations and every file first, and the CRX after:
+
+```sh
+apps/extension/build/sign-crx.sh <tag> <private key PEM>
+```
+
 To check the package a store installed (`extension.md` §8.2), run the check in its folder, without
 the store's own folder, and compare the manifest's hash with the release's:
 

@@ -33,7 +33,8 @@ export function storeVersion(version: string): string {
 
 export function manifestFor(browser: Browser, version: string): Record<string, unknown> {
   const numbers = storeVersion(version);
-  const icons = { '192': 'icon-192.png', '512': 'icon-512.png' };
+  // 128: the size the Chrome Web Store asks of the package (D330).
+  const icons = { '128': 'icon-128.png', '192': 'icon-192.png', '512': 'icon-512.png' };
   const common = {
     manifest_version: 3,
     name: 'BlindVault',

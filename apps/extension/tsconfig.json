@@ -17,6 +17,7 @@
     "e2e",
     "playwright.config.ts",
     "playwright.audit.config.ts",
+    "playwright.store.config.ts",
     "vitest.config.ts"
   ]
 }
