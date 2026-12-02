@@ -155,6 +155,10 @@ export function ImportItems({
                   ))}
                 </div>
               </div>
+              {source === 'onepassword' || source === 'dashlane' ? (
+                // Their exports carry no passkey (D321, D326).
+                <Notice>{format(m.import.noPasskeys, { source: name })}</Notice>
+              ) : null}
               <Notice tone="warning" icon="triangle-alert">
                 {m.import.plaintext}
               </Notice>
