@@ -1,11 +1,24 @@
 import { createPasskey, initCrypto } from '@blindvault/crypto';
 import { strToU8, zipSync } from 'fflate';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ImportRejectedError } from '../errors';
 import { MAX_ZIP_ENTRIES } from './zip';
 import { parseProtonPassJson, parseProtonPassZip } from './protonpass';
 import type { SourcePasskeyKey } from './source';
+
+// The entries `readZip` gives, so a test sees the bytes the parser wipes.
+const zipped = vi.hoisted(() => ({ entries: new Map<string, Uint8Array>() }));
+vi.mock('./zip', async (actual) => {
+  const real = await actual<typeof import('./zip')>();
+  return {
+    ...real,
+    readZip: (bytes: Uint8Array) => {
+      zipped.entries = real.readZip(bytes);
+      return zipped.entries;
+    },
+  };
+});
 
 // Adapted from BlindPass (`apps/web/src/lib/import/__tests__/protonpass.test.ts`).
 
@@ -554,5 +567,125 @@ describe('Proton Pass passkeys (D321, D324)', () => {
     expect(passkeysOf()).toBeUndefined();
     const note = one({ type: 'note', metadata: { name: 'n' }, content: { passkeys: ['x'] } });
     expect(note?.passkeys).toBeUndefined();
+  });
+});
+
+describe('Proton Pass attachments (D321, D327)', () => {
+  const note = (name: string, files?: unknown) => ({
+    itemId: name,
+    data: { type: 'note', metadata: { name, note: '' }, content: {} },
+    ...(files === undefined ? {} : { files }),
+  });
+  const zip = (items: unknown[], entries: Record<string, string> = {}) =>
+    zipSync({
+      'Proton Pass/data.json': strToU8(file(items)),
+      ...Object.fromEntries(Object.entries(entries).map(([k, v]) => [k, strToU8(v)])),
+    });
+  const read = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+  const refusedZip = (bytes: Uint8Array, reason: string) => {
+    expect(() => parseProtonPassZip(bytes)).toThrow(
+      expect.objectContaining({ reason }) as ImportRejectedError,
+    );
+  };
+  const wiped = () => [...zipped.entries.values()].every((c) => c.every((b) => b === 0));
+
+  it('imports each file an item lists from files/ beside data.json, named as listed', () => {
+    const parse = parseProtonPassZip(
+      zip([note('A', ['document.1c40ad017a1e32ce.pdf', 'ar.tar.1c40ad017a1e32ce.gz'])], {
+        'Proton Pass/files/document.1c40ad017a1e32ce.pdf': 'pdf',
+        'Proton Pass/files/ar.tar.1c40ad017a1e32ce.gz': 'gz',
+      }),
+    );
+    const [a] = parse.items;
+    expect(a?.files?.map((f) => [f.name, read(f.bytes)])).toEqual([
+      ['document.1c40ad017a1e32ce.pdf', 'pdf'],
+      ['ar.tar.1c40ad017a1e32ce.gz', 'gz'],
+    ]);
+    expect(a).not.toHaveProperty('attachments');
+    expect(parse).not.toHaveProperty('unlinked');
+    expect(wiped()).toBe(true);
+  });
+
+  it("finds a name with / or \\ or spaces at its ends as Proton's sanitizeFileName writes it", () => {
+    const [a] = parseProtonPassZip(
+      zip([note('A', [' a/b\\c.1f.txt '])], { 'Proton Pass/files/a_b_c.1f.txt': 'x' }),
+    ).items;
+    expect(a?.files?.map((f) => [f.name, read(f.bytes)])).toEqual([[' a/b\\c.1f.txt ', 'x']]);
+  });
+
+  it('reads files/ beside data.json wherever the zip puts it', () => {
+    const bytes = zipSync({
+      'data.json': strToU8(file([note('A', ['a.1f.txt'])])),
+      'files/a.1f.txt': strToU8('root'),
+      'Proton Pass/files/a.1f.txt': strToU8('elsewhere'),
+    });
+    const parse = parseProtonPassZip(bytes);
+    expect(read(parse.items[0]?.files?.[0]?.bytes)).toBe('root');
+    expect(parse.unlinked).toBeUndefined();
+  });
+
+  it('names a listed file the zip does not hold, and keeps the files it does', () => {
+    const [a] = parseProtonPassZip(
+      zip([note('A', ['here.1f.txt', 'gone.1f.pdf'])], { 'Proton Pass/files/here.1f.txt': 'h' }),
+    ).items;
+    expect(a?.files?.map((f) => f.name)).toEqual(['here.1f.txt']);
+    expect(a?.attachments).toEqual(['gone.1f.pdf']);
+  });
+
+  it('gives a file two items list to each as its own copy', () => {
+    const [a, b] = parseProtonPassZip(
+      zip([note('A', ['s.1f.txt']), note('B', ['s.1f.txt'])], {
+        'Proton Pass/files/s.1f.txt': 's',
+      }),
+    ).items;
+    expect(read(a?.files?.[0]?.bytes)).toBe('s');
+    expect(read(b?.files?.[0]?.bytes)).toBe('s');
+    expect(a?.files?.[0]?.bytes).not.toBe(b?.files?.[0]?.bytes);
+    expect(wiped()).toBe(true);
+  });
+
+  it('names every file of files/ that no item lists, and wipes every entry', () => {
+    const parse = parseProtonPassZip(
+      zip([note('A', ['a.1f.txt'])], {
+        'Proton Pass/files/a.1f.txt': 'a',
+        'Proton Pass/files/orphan.1f.txt': 'o',
+        'Proton Pass/files/deep/x.txt': 'x',
+        'Proton Pass/other.txt': 'n',
+      }),
+    );
+    expect(parse.unlinked).toEqual([
+      'Proton Pass/files/orphan.1f.txt',
+      'Proton Pass/files/deep/x.txt',
+    ]);
+    expect(wiped()).toBe(true);
+  });
+
+  it('names every file of a JSON export, which carries none', () => {
+    const [a] = parseProtonPassJson(file([note('A', ['a.1f.txt', 'b.1f.pdf'])])).items;
+    expect(a?.attachments).toEqual(['a.1f.txt', 'b.1f.pdf']);
+    expect(a).not.toHaveProperty('files');
+  });
+
+  it('names nothing for an empty list, no list, or entries that are not names', () => {
+    const parse = (files?: unknown) => parseProtonPassJson(file([note('A', files)])).items[0];
+    expect(parse([])).not.toHaveProperty('attachments');
+    expect(parse()).not.toHaveProperty('attachments');
+    expect(parse('a.pdf')).not.toHaveProperty('attachments');
+    expect(parse([null, 3, '', { name: 'a.pdf' }, 'b.pdf'])).toMatchObject({
+      attachments: ['b.pdf'],
+    });
+  });
+
+  it('wipes every entry of a zip it refuses', () => {
+    refusedZip(
+      zipSync({ 'Proton Pass/data.json': strToU8('[]'), 'Proton Pass/files/a.txt': strToU8('a') }),
+      'not-this-format',
+    );
+    expect(wiped()).toBe(true);
+    refusedZip(
+      zipSync({ 'Proton Pass/data.pgp': strToU8('x'), 'Proton Pass/files/a.txt': strToU8('a') }),
+      'encrypted-export',
+    );
+    expect(wiped()).toBe(true);
   });
 });
