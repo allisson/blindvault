@@ -40,11 +40,11 @@ behind a biometric, and answers Credential Manager and autofill requests.
 | Android Keystore KEK: derivation, the Master Key wrap, the bridge's part, invalidation (D271, D290, D292) | `crypto-spec.md` §5.3, §12, `android.md` §5 | `packages/crypto/src/keystore.ts`, `apps/web/src/app/keystore.ts`, `ShellKeystore.kt` |
 | Android shell: the WebView, the bridge, the credential provider, `assetlinks.json` binding, autofill (D269, D290, D297, D301–D304) | `android.md` §3, §6–§9 | `apps/android/app/src/main/java/` (2,219, Kotlin), `apps/web/src/platform/android*.ts`, `apps/web/src/app/provider-flow.ts`, `keystore.ts` (2,043 together) |
 
-**Out of scope** (unless a finding leads there): the UI and its copy, the import parsers other than
-`.blindpass` decryption, the build and release pipeline (a separate gate item), the platforms the
-threat model trusts (the browser's extension APIs, Android's Keystore, Credential Manager and
-WebView), and the documented out-of-scope attackers of `threat-model.md` (compromised OS or
-browser, malicious extensions, an unlocked device in hand, the first load).
+**Out of scope** (unless a finding leads there): the UI and its copy, the import parsers, the build
+and release pipeline (a separate gate item), the platforms the threat model trusts (the browser's
+extension APIs, Android's Keystore, Credential Manager and WebView), and the documented out-of-scope
+attackers of `threat-model.md` (compromised OS or browser, malicious extensions, an unlocked device
+in hand, the first load).
 
 ## Read first
 

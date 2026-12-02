@@ -159,7 +159,6 @@ export {
 } from './tree';
 export { codePointLength } from './text';
 export { parseBitwardenJson, parseBitwardenZip } from './import/bitwarden';
-export { parseBlindPassExport } from './import/blindpass';
 export {
   parseApplePasswordsCsv,
   parseChromeCsv,

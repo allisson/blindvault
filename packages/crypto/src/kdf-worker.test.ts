@@ -42,8 +42,8 @@ describe('Argon2id worker handler', () => {
     ['no params', { op: 'derive', password: new Uint8Array(1), salt: new Uint8Array(16) }],
     ['an unknown op', { op: 'hash', password: new Uint8Array(1), salt: new Uint8Array(16) }],
     [
-      'a .blindpass key with a short salt',
-      { op: 'blindpass', password: new Uint8Array(1), salt: new Uint8Array(15) },
+      'the BlindPass op, removed with its 1 GiB derivation (D328)',
+      { op: 'blindpass', password: new Uint8Array(1), salt: new Uint8Array(16) },
     ],
     [
       'params outside the range',
