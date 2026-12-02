@@ -2,7 +2,8 @@
 // D123). Copied from BlindPass's parser and adapted to `SourceItem` (architecture.md, BlindPass
 // inventory): each vault is a folder, and content keys no reader takes are kept as fields. A
 // PGP-encrypted export is refused (D146): as an armored message, and as the zip's `data.pgp`. A
-// login's passkeys are read from their MessagePack `content` (D321, D324).
+// login's passkeys are read from their MessagePack `content` (D321, D324). A file an item lists in
+// `files` is the zip's `files/<name>` beside `data.json`, as Proton's export code writes it (D327).
 
 import { ImportRejectedError } from '../errors';
 import { type MessagePack, readMessagePack, wipeMessagePack } from './msgpack';
@@ -10,6 +11,7 @@ import {
   type Json,
   type PasskeyLoss,
   type SourceField,
+  type SourceFile,
   type SourceItem,
   type SourceParse,
   type SourcePasskey,
@@ -224,7 +226,44 @@ function passkeys(type: string, c: Json): SourcePasskey[] {
   return type === 'login' && Array.isArray(c.passkeys) ? c.passkeys.map(passkey) : [];
 }
 
-function item(entry: Json, data: Json, folder: string[]): SourceItem {
+/** The zip's entries and where its files are, for an item's `files` (D327). */
+interface Archive {
+  readonly entries: Map<string, Uint8Array>;
+  /** `files/` beside `data.json`. */
+  readonly dir: string;
+  /** The paths an item took. */
+  readonly used: Set<string>;
+}
+
+/** Proton's `sanitizeFileName`: `/` and `\` become `_`, the ends trimmed. */
+const sanitize = (name: string) => name.replace(/[/\\]/g, '_').trim();
+
+/**
+ * The files an item lists: each one the zip holds goes in `files` as a copy, its path in `used`;
+ * one it does not, and every one of a JSON export, is named in `attachments` (D327).
+ */
+function attached(entry: Json, archive: Archive | undefined) {
+  const names = (Array.isArray(entry.files) ? entry.files : []).map(text).filter(Boolean);
+  const files: SourceFile[] = [];
+  const attachments: string[] = [];
+  for (const name of names) {
+    const path = `${archive?.dir ?? ''}${sanitize(name)}`;
+    const content = archive?.entries.get(path);
+    if (archive === undefined || content === undefined) {
+      attachments.push(name);
+      continue;
+    }
+    // A copy each: the sealing wipes it, and two items may list one file.
+    files.push({ name, bytes: content.slice() });
+    archive.used.add(path);
+  }
+  return {
+    ...(attachments.length > 0 ? { attachments } : {}),
+    ...(files.length > 0 ? { files } : {}),
+  };
+}
+
+function item(entry: Json, data: Json, folder: string[], archive?: Archive): SourceItem {
   const type = text(data.type);
   const template = TEMPLATES.get(type);
   const meta = object(data.metadata);
@@ -240,12 +279,17 @@ function item(entry: Json, data: Json, folder: string[]): SourceItem {
       ...extras(Array.isArray(data.extraFields) ? data.extraFields : []),
     ],
     ...optional(text(meta.note), folder),
+    ...attached(entry, archive),
     ...(found.length > 0 ? { passkeys: found } : {}),
   };
 }
 
 /** Parses a Proton Pass JSON export; an entry with no `data` object is skipped and counted. */
 export function parseProtonPassJson(json: string): SourceParse {
+  return parse(json);
+}
+
+function parse(json: string, archive?: Archive): SourceParse {
   if (json.trimStart().startsWith('-----BEGIN PGP MESSAGE-----')) {
     throw new ImportRejectedError('encrypted-export');
   }
@@ -260,18 +304,35 @@ export function parseProtonPassJson(json: string): SourceParse {
     const folder = [text(vault.name)].filter(Boolean);
     for (const entry of vault.items) {
       entries++;
-      if (isObject(entry) && isObject(entry.data)) items.push(item(entry, entry.data, folder));
+      if (isObject(entry) && isObject(entry.data)) {
+        items.push(item(entry, entry.data, folder, archive));
+      }
     }
   }
   return { items, skipped: entries - items.length };
 }
 
-/** Proton Pass's zip export: its `data.json`, or a refusal for the encrypted `data.pgp` (D146). */
+/**
+ * Proton Pass's zip export: its `data.json` and the files its items list, or a refusal for the
+ * encrypted `data.pgp` (D146). Each entry of `files/` that no item lists is named in `unlinked`;
+ * every entry is wiped once read, the items holding copies of their files (D327).
+ */
 export function parseProtonPassZip(bytes: Uint8Array): SourceParse {
-  const files = [...readZip(bytes)];
-  const named = (name: string) => files.find(([n]) => baseName(n) === name)?.[1];
-  if (named('data.pgp')) throw new ImportRejectedError('encrypted-export');
-  const data = named('data.json');
-  if (data === undefined) throw new ImportRejectedError('not-this-format');
-  return parseProtonPassJson(readText(data));
+  const entries = readZip(bytes);
+  try {
+    const named = (name: string) => [...entries.keys()].find((n) => baseName(n) === name);
+    if (named('data.pgp') !== undefined) throw new ImportRejectedError('encrypted-export');
+    const path = named('data.json');
+    const data = path === undefined ? undefined : entries.get(path);
+    if (path === undefined || data === undefined) throw new ImportRejectedError('not-this-format');
+    const dir = `${path.slice(0, path.length - 'data.json'.length)}files/`;
+    const archive = { entries, dir, used: new Set<string>() };
+    const parsed = parse(readText(data), archive);
+    const unlinked = [...entries.keys()].filter(
+      (p) => p.startsWith(dir) && !p.endsWith('/') && !archive.used.has(p),
+    );
+    return { ...parsed, ...(unlinked.length > 0 ? { unlinked } : {}) };
+  } finally {
+    for (const content of entries.values()) content.fill(0);
+  }
 }

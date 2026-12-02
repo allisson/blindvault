@@ -1,7 +1,7 @@
 # BlindVault — Attachments
 
-> Normative for attachments; `overview.md` prevails on design. Implements D273, D277, D278, D279
-> and D321. The bytes on the wire and in a file are in the documents each section names:
+> Normative for attachments; `overview.md` prevails on design. Implements D273, D277, D278, D279,
+> D321 and D327. The bytes on the wire and in a file are in the documents each section names:
 > `record-content.md` §4 (the field), `sync-protocol.md` §10.1 (the blob phase),
 > `pairing-protocol.md` §8 and §9 (the blob phase of an admission) and `backup-format.md` (format
 > version 2).
@@ -172,8 +172,12 @@ exports carry no files held for none of 1Password, Bitwarden and Proton Pass.
   `data.json` sanitises to it and it is not a repeated name's suffixed folder, and any other
   folder's files are counted as an ambiguous link (D322). `data.json` lists no attachment, so a
   Bitwarden `.json` import has none to name. Proton Pass `.zip`:
-  the files each item lists in `files`. A source gains this only once a real export of it is a
-  test fixture.
+  `files/<name>` beside `data.json`, each name as an item's `files` lists it (`<base>.<id><extension>`)
+  with `/` and `\` turned into `_` and its ends trimmed; a listed file the zip does not hold, and
+  every name of a JSON export, is named as not in the export, a file two items list goes to each as
+  its own copy, and a file of `files/` that no item lists is named in the preview as linked to no
+  item (D327). A source gains this only once a real export of it is a test fixture, except Proton
+  Pass, whose public export code stands in for one (D327).
 - **Field.** Section 3's input rules, from the file's name in the archive and its bytes; `mediaType`
   is `application/octet-stream`, since an archive gives none.
 - **Write.** Each file is sealed as section 2 says and its bytes wiped; the blobs go in the import's
