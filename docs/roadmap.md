@@ -593,4 +593,4 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ## After v1
 
-Optional signaling relay for automatic sync (D12: mailbox interface, Nostr adapter first, then ntfy; off by default, no official instance), device revocation via `keyEpoch`, master key rotation, cloud storage plugins, and sharing between people. Details in the overview, section 20 "Planned and out-of-scope work".
+Optional signaling relay for automatic sync (D12: mailbox interface, Nostr adapter first, then ntfy; off by default, no official instance), device revocation via `keyEpoch`, master key rotation, the Android app as a destination of a FIDO Credential Exchange transfer (D326), cloud storage plugins, and sharing between people. Details in the overview, section 20 "Planned and out-of-scope work".
