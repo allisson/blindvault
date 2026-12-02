@@ -124,8 +124,8 @@ The package is apps/extension/dist/blindvault-firefox-<version>.zip, and apps/ex
 1. **Package.** Download `blindvault-chrome-<version>.zip` and `blindvault-firefox-<version>.zip`
    from the release, and check them as `docs/build.md` describes.
 2. **Chrome Web Store, first upload.** Upload the ZIP, fill §1 to §6, and submit. Once the item
-   exists, opt in to verified CRX uploads in the Package tab with the public key of the key kept
-   offline (D330).
+   exists, opt in to verified CRX uploads in the Package tab with the public key pinned in
+   `apps/extension/build/crx-public-key.pem`, whose private key is kept offline (D330).
 3. **Chrome Web Store, later uploads.** Sign the ZIP into a CRX with
    `apps/extension/build/sign-crx.sh <tag> <key>` and upload the CRX.
 4. **AMO.** Upload the ZIP as a listed version, attach the source archive of §7, and paste the
