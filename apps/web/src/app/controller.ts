@@ -1131,11 +1131,10 @@ export class VaultController {
   async readImport(
     source: ImportSource,
     bytes: Uint8Array,
-    passphrase?: string,
   ): Promise<ImportRead | { readonly kind: 'locked' }> {
     if (this.#status.kind !== 'unlocked') return { kind: 'locked' };
     const epoch = this.#epoch;
-    const read = await readImport(source, bytes, passphrase, () => this.#deps.kdf());
+    const read = await readImport(source, bytes);
     return epoch === this.#epoch ? read : { kind: 'locked' };
   }
 

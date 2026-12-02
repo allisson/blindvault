@@ -74,8 +74,8 @@ you make, and your devices sync with each other directly.
 - Password generator: random characters or BIP39 words, with the entropy shown in bits.
 - Secrets stay masked until you reveal them. A copied secret is cleared from the clipboard after
   30 seconds, when the browser allows it.
-- Import from Bitwarden, 1Password, LastPass, Dashlane, Proton Pass, KeePassXC, Apple Passwords,
-  Chrome and BlindPass.
+- Import from Bitwarden, 1Password, LastPass, Dashlane, Proton Pass, KeePassXC, Apple Passwords
+  and Chrome.
 
 **Made for every screen**
 

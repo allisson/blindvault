@@ -2,13 +2,6 @@
 // the parser. The file stays in memory and is only mapped here; nothing derived from it is stored.
 
 import {
-  BlindPassRejectedError,
-  DecryptionError,
-  type KdfPort,
-  KdfWorkerError,
-  openBlindPassExport,
-} from '@blindvault/crypto';
-import {
   type AttachmentValue,
   ImportRejectedError,
   type ImportRejection,
@@ -19,7 +12,6 @@ import {
   parseApplePasswordsCsv,
   parseBitwardenJson,
   parseBitwardenZip,
-  parseBlindPassExport,
   parseChromeCsv,
   parseDashlaneExport,
   parseKeePassXcCsv,
@@ -32,7 +24,6 @@ import {
 
 /** Product names, untranslated: the picker and the landing folder's name show them. */
 export const IMPORT_SOURCES = {
-  blindpass: { name: 'BlindPass', accept: '.json,.blindpass' },
   bitwarden: { name: 'Bitwarden', accept: '.json,.zip' },
   protonpass: { name: 'Proton Pass', accept: '.json,.zip' },
   onepassword: { name: '1Password', accept: '.1pux' },
@@ -50,12 +41,7 @@ export const MAX_IMPORT_SIZE = 100 * 1024 * 1024;
 
 export type ImportRead =
   | { readonly kind: 'ok'; readonly mapped: MappedImport }
-  /** An encrypted `.blindpass` export: read it again with its passphrase. */
-  | { readonly kind: 'passphrase' }
-  | { readonly kind: 'wrong-passphrase' }
-  /** The Argon2id worker failed, at 1 GiB of memory (D126). */
-  | { readonly kind: 'kdf-failed' }
-  | { readonly kind: 'rejected'; readonly reason: ImportRejection; readonly item?: number };
+  | { readonly kind: 'rejected'; readonly reason: ImportRejection };
 
 function text(bytes: Uint8Array): string {
   try {
@@ -65,25 +51,12 @@ function text(bytes: Uint8Array): string {
   }
 }
 
-function isEncryptedBlindPass(raw: string): boolean {
-  try {
-    const data: unknown = JSON.parse(raw);
-    return (
-      typeof data === 'object' &&
-      data !== null &&
-      (data as Record<string, unknown>).type === 'blindpass-export-encrypted'
-    );
-  } catch {
-    return false;
-  }
-}
-
 /** A zip starts with `PK`. */
 function isZip(bytes: Uint8Array): boolean {
   return bytes[0] === 0x50 && bytes[1] === 0x4b;
 }
 
-function parse(source: Exclude<ImportSource, 'blindpass'>, bytes: Uint8Array): SourceParse {
+function parse(source: ImportSource, bytes: Uint8Array): SourceParse {
   switch (source) {
     case 'bitwarden':
       return isZip(bytes) ? parseBitwardenZip(bytes) : parseBitwardenJson(text(bytes));
@@ -104,35 +77,14 @@ function parse(source: Exclude<ImportSource, 'blindpass'>, bytes: Uint8Array): S
   }
 }
 
-/**
- * Parses and maps a source file. An encrypted `.blindpass` export asks for its passphrase first,
- * then derives its key in the worker at BlindPass's fixed parameters (D126).
- */
-export async function readImport(
-  source: ImportSource,
-  bytes: Uint8Array,
-  passphrase: string | undefined,
-  kdf: () => KdfPort,
-): Promise<ImportRead> {
+/** Parses and maps a source file. */
+export async function readImport(source: ImportSource, bytes: Uint8Array): Promise<ImportRead> {
   if (bytes.length > MAX_IMPORT_SIZE) return { kind: 'rejected', reason: 'too-large' };
   try {
     // A source passkey's key is rewritten in a fixed layout before the mapping (D321).
-    if (source !== 'blindpass') {
-      return { kind: 'ok', mapped: mapImport(await rewritePasskeys(parse(source, bytes))) };
-    }
-    const raw = text(bytes);
-    if (!isEncryptedBlindPass(raw))
-      return { kind: 'ok', mapped: mapImport(parseBlindPassExport(raw)) };
-    if (passphrase === undefined) return { kind: 'passphrase' };
-    const json = await openBlindPassExport(kdf(), raw, passphrase);
-    return { kind: 'ok', mapped: mapImport(parseBlindPassExport(json)) };
+    return { kind: 'ok', mapped: mapImport(await rewritePasskeys(parse(source, bytes))) };
   } catch (error) {
-    if (error instanceof ImportRejectedError || error instanceof BlindPassRejectedError) {
-      const item = error instanceof ImportRejectedError ? error.item : undefined;
-      return { kind: 'rejected', reason: error.reason, ...(item !== undefined ? { item } : {}) };
-    }
-    if (error instanceof DecryptionError) return { kind: 'wrong-passphrase' };
-    if (error instanceof KdfWorkerError) return { kind: 'kdf-failed' };
+    if (error instanceof ImportRejectedError) return { kind: 'rejected', reason: error.reason };
     throw error;
   }
 }

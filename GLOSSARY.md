@@ -284,7 +284,7 @@ _pt-BR_: mesclar um backup; mesclagem
 _Avoid_: merge restore, import
 
 **Import**:
-Bringing items from another password manager's export file, BlindPass included, into the vault as new items; the only meaning of "import".
+Bringing items from another password manager's export file into the vault as new items; the only meaning of "import".
 _Avoid_: migration, restore (for this action)
 
 ## Devices and sync

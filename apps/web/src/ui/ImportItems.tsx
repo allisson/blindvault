@@ -18,21 +18,19 @@ import {
 } from '../app/import';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
-import { Button, Field, Notice, TARGET } from './components';
+import { Button, Notice, TARGET } from './components';
 import { writeError } from './errors';
 import { Icon } from './icons';
 import { percent } from './StorageState';
 import { FileDrop, Wizard, WizardActions } from './Wizard';
 
-// Import (overview §15, D123, D125): source → file → passphrase for a `.blindpass` → preview →
-// one commit into a new landing folder. Nothing is written before the confirmation, and a lock
-// unmounts this screen, dropping what was read. One step at a time; the file's password is a step
-// only when the file has one, so the count is set once it is read (D253). On a page of its own
-// that opens at the first step, the source a chip per format (D317).
+// Import (overview §15, D123, D125): source → file → preview → one commit into a new landing
+// folder. Nothing is written before the confirmation, and a lock unmounts this screen, dropping
+// what was read. One step at a time (D253). On a page of its own that opens at the first step, the
+// source a chip per format (D317).
 
 type Step =
   | { readonly kind: 'file' }
-  | { readonly kind: 'passphrase'; readonly bytes: Uint8Array; readonly fileName: string }
   | {
       readonly kind: 'preview';
       readonly mapped: MappedImport;
@@ -62,23 +60,19 @@ export function ImportItems({
   const sourceLabel = useId();
   const [step, setStep] = useState<Step>({ kind: 'file' });
   const [source, setSource] = useState<ImportSource>('bitwarden');
-  const [passphrase, setPassphrase] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  const [withPassphrase, setWithPassphrase] = useState(false);
   const [file, setFile] = useState<File>();
   const name = IMPORT_SOURCES[source].name;
 
   const cancel = () => {
-    setPassphrase('');
     if (step.kind === 'preview') wipeImport(step.mapped);
     onClose();
   };
-  const read = async (bytes: Uint8Array, fileName: string, secret?: string) => {
+  const read = async (bytes: Uint8Array, fileName: string) => {
     setBusy(true);
-    const result = await controller.readImport(source, bytes, secret);
+    const result = await controller.readImport(source, bytes);
     setBusy(false);
-    setPassphrase('');
     if (result.kind === 'ok') {
       const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(Date.now());
       setError(undefined);
@@ -88,28 +82,17 @@ export function ImportItems({
         fileName,
         folder: format(m.import.folder, { source: name, date }),
       });
-    } else if (result.kind === 'passphrase' || result.kind === 'wrong-passphrase') {
-      setError(result.kind === 'wrong-passphrase' ? m.import.wrongPassphrase : undefined);
-      setWithPassphrase(true);
-      setStep({ kind: 'passphrase', bytes, fileName });
     } else if (result.kind === 'locked') {
       cancel();
     } else {
       setError(readError(m, result, name));
-      setWithPassphrase(false);
       setStep({ kind: 'file' });
     }
   };
 
   const g = m.import.steps;
-  const steps = [
-    { name: g.file },
-    ...(withPassphrase ? [{ name: g.passphrase }] : []),
-    { name: g.preview },
-    { name: g.done },
-  ];
-  const later = withPassphrase ? 1 : 0;
-  const index = { file: 1, passphrase: 2, preview: 2 + later, done: 3 + later }[step.kind];
+  const steps = [{ name: g.file }, { name: g.preview }, { name: g.done }];
+  const index = { file: 1, preview: 2, done: 3 }[step.kind];
   return (
     <section className="flex flex-col gap-4" data-section="import">
       {!session.writable ? (
@@ -197,33 +180,6 @@ export function ImportItems({
                 </Button>
               </WizardActions>
             </>
-          ) : null}
-          {step.kind === 'passphrase' ? (
-            <form
-              className="flex flex-col gap-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void read(step.bytes, step.fileName, passphrase);
-              }}
-            >
-              <Field
-                label={m.import.passphrase}
-                hint={m.import.passphraseHint}
-                type="password"
-                value={passphrase}
-                disabled={busy}
-                error={error}
-                data-testid="import-passphrase"
-                onChange={(e) => {
-                  setPassphrase(e.target.value);
-                }}
-              />
-              <WizardActions>
-                <Button type="submit" busy={busy} disabled={passphrase === ''}>
-                  {busy ? m.import.opening : m.import.open}
-                </Button>
-              </WizardActions>
-            </form>
           ) : null}
           {step.kind === 'preview' ? (
             <div className="flex flex-col gap-4" data-testid="import-preview">
@@ -382,10 +338,9 @@ export function ImportItems({
 
 function readError(
   m: Messages,
-  read: Extract<ImportRead, { readonly kind: 'rejected' | 'kdf-failed' }>,
+  read: Extract<ImportRead, { readonly kind: 'rejected' }>,
   source: string,
 ): string {
-  if (read.kind === 'kdf-failed') return m.import.kdfFailed;
   switch (read.reason) {
     case 'too-large':
       return m.import.tooLarge;
@@ -393,10 +348,6 @@ function readError(
       return format(m.import.encrypted, { source });
     case 'missing-columns':
       return format(m.import.missingColumns, { source });
-    case 'unsupported-version':
-      return format(m.import.unsupportedVersion, { source });
-    case 'invalid-item':
-      return format(m.import.invalidItem, { number: String((read.item ?? 0) + 1) });
     case 'not-this-format':
       return format(m.import.notThisFormat, { source });
   }

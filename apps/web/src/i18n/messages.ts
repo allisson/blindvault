@@ -835,7 +835,6 @@ const en = {
   import: {
     steps: {
       file: 'Choose the file',
-      passphrase: 'Open the file',
       preview: 'Check what comes in',
       done: 'Done',
     },
@@ -844,13 +843,8 @@ const en = {
       'Brings the items of another password manager’s export into a new folder of this vault, with no history. Nothing is merged into your folders, and importing the same file again makes a second folder.',
     source: 'Exported from',
     plaintext:
-      'An export file other than an encrypted .blindpass holds every secret in plaintext: anyone who reads it reads them all. Delete it once the import is done.',
+      'An export file holds every secret in plaintext: anyone who reads it reads them all. Delete it once the import is done.',
     file: 'Export file',
-    passphrase: 'Passphrase of the .blindpass export',
-    passphraseHint: 'The one you set in BlindPass when you exported.',
-    open: 'Open',
-    opening: 'Opening… this takes a few seconds',
-    wrongPassphrase: 'Wrong passphrase, or the file is damaged.',
     folder: 'Imported from {source} {date}',
     found: '{count} items to import into a new folder, {folder}.',
     skipped: '{count} entries skipped: unreadable, or above the size limit of an item.',
@@ -883,11 +877,7 @@ const en = {
     encrypted:
       'This {source} export is encrypted. Export it again unencrypted, import it, then delete that file.',
     missingColumns: 'This file lacks the columns of a {source} export.',
-    unsupportedVersion: 'This {source} export is of a version BlindVault does not read.',
-    invalidItem: 'Item {number} of this file is malformed. Nothing was imported.',
     notThisFormat: 'This is not a {source} export.',
-    kdfFailed:
-      'This device could not open the .blindpass export: its key needs 1 GiB of memory. Import it on another device of this vault, then sync.',
   },
   create: {
     steps: {
@@ -2381,7 +2371,6 @@ const ptBR: Messages = {
   import: {
     steps: {
       file: 'Escolher o arquivo',
-      passphrase: 'Abrir o arquivo',
       preview: 'Conferir o que entra',
       done: 'Pronto',
     },
@@ -2390,13 +2379,8 @@ const ptBR: Messages = {
       'Traz os itens da exportação de outro gerenciador de senhas para uma pasta nova deste cofre, sem histórico. Nada se mistura às suas pastas, e importar o mesmo arquivo de novo cria uma segunda pasta.',
     source: 'Exportado de',
     plaintext:
-      'Um arquivo de exportação que não seja um .blindpass criptografado guarda todos os segredos em texto puro: quem o lê, lê todos. Apague-o assim que a importação terminar.',
+      'Um arquivo de exportação guarda todos os segredos em texto puro: quem o lê, lê todos. Apague-o assim que a importação terminar.',
     file: 'Arquivo de exportação',
-    passphrase: 'Senha da exportação .blindpass',
-    passphraseHint: 'A que você definiu no BlindPass ao exportar.',
-    open: 'Abrir',
-    opening: 'Abrindo… isso leva alguns segundos',
-    wrongPassphrase: 'Senha errada, ou o arquivo está danificado.',
     folder: 'Importado de {source} {date}',
     found: '{count} itens a importar para uma pasta nova, {folder}.',
     skipped: '{count} entradas ignoradas: ilegíveis, ou acima do limite de tamanho de um item.',
@@ -2429,11 +2413,7 @@ const ptBR: Messages = {
     encrypted:
       'Esta exportação do {source} é criptografada. Exporte de novo sem criptografia, importe e depois apague esse arquivo.',
     missingColumns: 'Este arquivo não tem as colunas de uma exportação do {source}.',
-    unsupportedVersion: 'Esta exportação do {source} é de uma versão que o BlindVault não lê.',
-    invalidItem: 'O item {number} deste arquivo está malformado. Nada foi importado.',
     notThisFormat: 'Este arquivo não é uma exportação do {source}.',
-    kdfFailed:
-      'Este aparelho não conseguiu abrir a exportação .blindpass: a chave dela precisa de 1 GiB de memória. Importe em outro aparelho deste cofre e sincronize.',
   },
   create: {
     steps: {
