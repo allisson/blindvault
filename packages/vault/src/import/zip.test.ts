@@ -2,7 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import { ImportRejectedError } from '../errors';
-import { MAX_ZIP_ENTRIES, MAX_ZIP_SIZE, baseName, readText, readZip } from './zip';
+import { EntryCopies, MAX_ZIP_ENTRIES, MAX_ZIP_SIZE, baseName, readText, readZip } from './zip';
 
 /** The zip with the sizes its central directory declares rewritten, entry by entry. */
 function declare(zip: Uint8Array, sizes: { size?: number; originalSize?: number }[]): Uint8Array {
@@ -62,6 +62,22 @@ describe('zip reader', () => {
       declare(zipSync({ a: strToU8('x') }), [{ originalSize: MAX_ZIP_SIZE + 1 }]),
       'too-large',
     );
+  });
+
+  it('counts the copies items take against 100 MB, and wipes them on demand (D130, D332)', () => {
+    const copies = new EntryCopies();
+    const entry = new Uint8Array(MAX_ZIP_SIZE / 2).fill(7);
+    const a = copies.take(entry);
+    const b = copies.take(entry);
+    // Compared by identity: a matcher would format 50 MB.
+    expect(a === entry).toBe(false);
+    expect(b[0]).toBe(7);
+    expect(() => copies.take(new Uint8Array(1))).toThrow(
+      expect.objectContaining({ reason: 'too-large' }) as ImportRejectedError,
+    );
+    copies.wipe();
+    expect(a.every((x) => x === 0) && b.every((x) => x === 0)).toBe(true);
+    expect(entry[0]).toBe(7);
   });
 
   it('counts a stored entry at its compressed size, which entries can share', () => {

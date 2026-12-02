@@ -453,6 +453,23 @@ describe('1Password files (D321, D325)', () => {
     });
   });
 
+  it('refuses as too-large a file cited by so many items that their copies pass 100 MB (D332)', () => {
+    const big = new Uint8Array(10 * 1024 * 1024);
+    const items = (n: number) =>
+      Array.from({ length: n }, (_, i) => attached(String(i), ['id', 'big.bin']));
+    const archive = (n: number) =>
+      zipSync({
+        'export.attributes': strToU8('{}'),
+        'export.data': strToU8(
+          JSON.stringify({ accounts: [{ attrs: {}, vaults: [{ attrs: {}, items: items(n) }] }] }),
+        ),
+        'files/id__big.bin': big,
+      });
+    refused(archive(11), 'too-large');
+    expect([...zipped.entries.values()].every((c) => c.every((x) => x === 0))).toBe(true);
+    expect(parseOnePasswordExport(archive(10)).items).toHaveLength(10);
+  });
+
   it('gives each item its own copy of a file two items cite', () => {
     const parse = parseOnePasswordExport(
       zip([attached('One', ['id', 'f.txt']), attached('Two', ['id', 'f.txt'])], {

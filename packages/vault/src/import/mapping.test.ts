@@ -418,6 +418,55 @@ describe('import mapping (D124, D131, D133, D242)', () => {
     expect(bytes.every((b) => b === 0)).toBe(true);
   });
 
+  it('trims every White_Space a title, label or folder name ends with, U+0085 included (D332)', () => {
+    const mapped = mapImport({
+      items: [
+        {
+          title: '\u0085Bank\u0085',
+          fields: [{ key: 'PIN\u0085', value: '1' }],
+          folder: ['\u2003Work\u0085'],
+        },
+      ],
+      skipped: 0,
+    });
+    expect(mapped.items[0]?.item.title).toBe('Bank');
+    expect(mapped.items[0]?.item.fields[0]).toMatchObject({ label: 'PIN' });
+    expect(mapped.items[0]?.folder).toEqual(['Work']);
+  });
+
+  it('wipes every key and file of the parse when an item throws, and rethrows (D332)', () => {
+    keys.length = 0;
+    const privateKey = Uint8Array.from([1, 2, 3]);
+    const later = Uint8Array.from([9]);
+    const passkey = {
+      privateKey,
+      credentialId: Uint8Array.from([1]),
+      rpId: 'a.com',
+      userHandle: Uint8Array.from([1]),
+      createdAt: 0,
+    };
+    expect(() =>
+      mapImport({
+        items: [
+          { title: 'A', fields: [], files: [{ name: 'a.txt', bytes: Uint8Array.from([5]) }] },
+          // A key in no layout fails the item's encoding.
+          {
+            title: 'B',
+            template: 'login',
+            fields: [],
+            passkeys: [{ rpId: 'a.com', kind: 'rewritten', value: passkey }],
+          },
+          { title: 'C', fields: [], files: [{ name: 'c.txt', bytes: later }] },
+        ],
+        skipped: 0,
+      }),
+    ).toThrow();
+    expect(keys).toHaveLength(1);
+    expect(keys[0]?.every((b) => b === 0)).toBe(true);
+    expect(privateKey.every((b) => b === 0)).toBe(true);
+    expect(later.every((b) => b === 0)).toBe(true);
+  });
+
   it('leaves out an empty value', () => {
     expect(fields('login', { key: 'Username', value: '', role: 'username' })).toEqual([]);
   });

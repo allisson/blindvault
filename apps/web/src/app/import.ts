@@ -77,7 +77,12 @@ function parse(source: ImportSource, bytes: Uint8Array): SourceParse {
   }
 }
 
-/** Parses and maps a source file. */
+/**
+ * Parses and maps a source file, then wipes its bytes; the JSON text a parser decoded from them
+ * cannot be wiped (D306). Any failure of a parser or of the mapping is the file not being an
+ * export of that source: the file is hostile input, and the wizard must always get an answer
+ * (D332).
+ */
 export async function readImport(source: ImportSource, bytes: Uint8Array): Promise<ImportRead> {
   if (bytes.length > MAX_IMPORT_SIZE) return { kind: 'rejected', reason: 'too-large' };
   try {
@@ -85,7 +90,9 @@ export async function readImport(source: ImportSource, bytes: Uint8Array): Promi
     return { kind: 'ok', mapped: mapImport(await rewritePasskeys(parse(source, bytes))) };
   } catch (error) {
     if (error instanceof ImportRejectedError) return { kind: 'rejected', reason: error.reason };
-    throw error;
+    return { kind: 'rejected', reason: 'not-this-format' };
+  } finally {
+    bytes.fill(0);
   }
 }
 

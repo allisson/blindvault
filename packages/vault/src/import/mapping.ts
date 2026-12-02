@@ -29,14 +29,15 @@ import { FOLDER_NAME_MAX } from '../folder';
 import type { StoredBlob } from '../store';
 import { type FieldType, type RoleDefinition, type Template, roleOf, template } from '../templates';
 import { codePointLength } from '../text';
-import type {
-  AttachmentLoss,
-  PasskeyLoss,
-  SourceField,
-  SourceFile,
-  SourceItem,
-  SourceParse,
-  SourcePasskey,
+import {
+  type AttachmentLoss,
+  type PasskeyLoss,
+  type SourceField,
+  type SourceFile,
+  type SourceItem,
+  type SourceParse,
+  type SourcePasskey,
+  wipePasskeyKey,
 } from './source';
 
 export interface MappedItem {
@@ -92,10 +93,13 @@ function isTotpKey(key: string): boolean {
   return TOTP_TOKENS.test(normalizedKey(key));
 }
 
+/** Every `White_Space` at either end, as `isTrimmed` reads it; `trim()` keeps U+0085 (D332). */
+const trim = (text: string) => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+
 /** Single-line, trimmed, at most `max` code points; '' when nothing is left. */
 function bounded(text: string, max: number): string {
-  const line = text.replace(/[\r\n]+/g, ' ').trim();
-  return Array.from(line).slice(0, max).join('').trim();
+  const line = trim(text.replace(/[\r\n]+/g, ' '));
+  return trim(Array.from(line).slice(0, max).join(''));
 }
 
 function totpOf(f: SourceField): Field['value'] | undefined {
@@ -228,11 +232,32 @@ function mapItem(source: SourceItem, files: SealedFiles): { item: Item; note: bo
   };
 }
 
+/** Wipes the files and passkey keys a source item still holds. */
+function wipeSource(source: SourceItem): void {
+  for (const file of source.files ?? []) file.bytes.fill(0);
+  for (const p of source.passkeys ?? []) {
+    if (p.kind === 'read') wipePasskeyKey(p.key);
+    if (p.kind === 'rewritten') p.value.privateKey.fill(0);
+  }
+}
+
 /**
  * Maps every source item; one above the item cap, with its landing folder ID, is skipped. Each
- * source file is sealed and its bytes wiped; a skipped item's attachment keys are wiped too.
+ * source file is sealed and its bytes wiped; a skipped item's attachment and passkey keys are
+ * wiped too, and a mapping that throws wipes every key and file of the parse first (D332).
  */
 export function mapImport(parse: SourceParse): MappedImport {
+  const sealed: Uint8Array[] = [];
+  try {
+    return mapAll(parse, sealed);
+  } catch (e) {
+    for (const key of sealed) key.fill(0);
+    for (const source of parse.items) wipeSource(source);
+    throw e;
+  }
+}
+
+function mapAll(parse: SourceParse, sealed: Uint8Array[]): MappedImport {
   const items: MappedItem[] = [];
   let skipped = parse.skipped;
   let attachments = 0;
@@ -247,10 +272,12 @@ export function mapImport(parse: SourceParse): MappedImport {
   const lostPasskeys: Record<PasskeyLoss, number> = { counter: 0, 'user-handle': 0, format: 0 };
   for (const source of parse.items) {
     const files = sealFiles(source.files ?? []);
+    for (const f of files.fields) sealed.push((f.value as AttachmentValue).key);
     const { item, note } = mapItem(source, files);
     const placed = itemToCbor({ ...item, folderId: new Uint8Array(ID_LENGTH) }, false);
     if (itemContentLength(placed) > ITEM_CAP) {
       for (const f of files.fields) (f.value as AttachmentValue).key.fill(0);
+      wipeSource(source);
       skipped++;
       continue;
     }

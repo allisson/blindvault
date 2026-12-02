@@ -100,6 +100,27 @@ describe('import file (overview §15, D123, D130, D146)', () => {
     for (const key of keys) expect(key.every((b) => b === 0)).toBe(true);
   });
 
+  it('wipes the bytes of the file once read, whatever the outcome (D332)', async () => {
+    const ok = bytes(BITWARDEN);
+    expect(await readImport('bitwarden', ok)).toMatchObject({ kind: 'ok' });
+    expect(ok.every((b) => b === 0)).toBe(true);
+    const zip = realZip();
+    expect(await readImport('bitwarden', zip)).toMatchObject({ kind: 'ok' });
+    expect(zip.every((b) => b === 0)).toBe(true);
+    const wrong = bytes('not a csv of any source');
+    expect(await readImport('bitwarden', wrong)).toMatchObject({ kind: 'rejected' });
+    expect(wrong.every((b) => b === 0)).toBe(true);
+  });
+
+  it('maps a title ending in U+0085, which once escaped as an encoding error (D332)', async () => {
+    const json = JSON.stringify({
+      encrypted: false,
+      items: [{ id: '1', type: 1, name: 'Bank\u0085', login: { password: 'p' } }],
+    });
+    const read = await readImport('bitwarden', bytes(json));
+    expect(read).toMatchObject({ kind: 'ok', mapped: { items: [{ item: { title: 'Bank' } }] } });
+  });
+
   it('rejects a file above 100 MB before parsing, and a file of another format or encoding', async () => {
     const big = new Uint8Array(MAX_IMPORT_SIZE + 1);
     for (const source of Object.keys(IMPORT_SOURCES) as ImportSource[]) {
@@ -131,9 +152,9 @@ describe('import file (overview §15, D123, D130, D146)', () => {
   });
 
   it('rejects an encrypted Bitwarden or Proton Pass export with its own reason (D146)', async () => {
-    const encrypted = bytes(JSON.stringify({ encrypted: true, items: [] }));
+    const encrypted = () => bytes(JSON.stringify({ encrypted: true, items: [] }));
     for (const source of ['bitwarden', 'protonpass'] as const) {
-      expect(await readImport(source, encrypted)).toEqual({
+      expect(await readImport(source, encrypted())).toEqual({
         kind: 'rejected',
         reason: 'encrypted-export',
       });

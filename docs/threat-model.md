@@ -120,8 +120,8 @@ encrypted backups and synchronized records (§3).
 
 | Threat | Status | Mitigation | Specified in |
 | --- | --- | --- | --- |
-| Exhausts memory with an oversized file or a zip bomb | Protected | Any file above 100 MB rejected before parsing; a zip archive beyond 100 MB uncompressed or 10,000 entries rejected (D130) | overview §15 |
-| Sends a malformed file | Protected | Shape validated per format; rejected with a readable message, nothing written (D123) | overview §15 |
+| Exhausts memory with an oversized file or a zip bomb | Protected | Any file above 100 MB rejected before parsing; a zip archive beyond 100 MB uncompressed or 10,000 entries rejected, and so are the copies of its entries that citing items take beyond 100 MB (D130, D332) | overview §15 |
+| Sends a malformed file | Protected | Shape validated per format; rejected with a readable message, nothing written, and any unforeseen failure of a parser or of the mapping read as a file of another format, its keys wiped (D123, D332) | overview §15 |
 | Gets plaintext persisted | Protected | File read only in memory; items encrypted like any write; a test asserts that no source plaintext reaches IndexedDB or `localStorage` (CRYPTO-INV-001) | overview §15, §18 |
 | Gets a hidden field shown unmasked | Protected | A field the source marks hidden becomes a `secret` field (D242) | overview §15 |
 | Reads the plaintext export left on disk | Limited | Outside the vault: warning before the file is chosen, reminder to delete it after the import (D123) | overview §15 |

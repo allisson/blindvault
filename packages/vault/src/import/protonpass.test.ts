@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { ImportRejectedError } from '../errors';
 import { MAX_ZIP_ENTRIES } from './zip';
-import { parseProtonPassJson, parseProtonPassZip } from './protonpass';
+import { MAX_SECTION_DEPTH, parseProtonPassJson, parseProtonPassZip } from './protonpass';
 import type { SourcePasskeyKey } from './source';
 
 // The entries `readZip` gives, so a test sees the bytes the parser wipes.
@@ -34,6 +34,27 @@ const one = (data: Record<string, unknown>, extra: Record<string, unknown> = {})
   const [parsed] = parseProtonPassJson(file([{ itemId: 'i', data, ...extra }], '')).items;
   return parsed;
 };
+
+describe('Proton Pass sections (D332)', () => {
+  const nest = (depth: number): unknown[] =>
+    depth === 1
+      ? [{ fieldName: 'Leaf', type: 'text', data: { content: 'x' } }]
+      : [{ sectionName: 'S', sectionFields: nest(depth - 1) }];
+
+  it('reads sections nested up to 32 deep, and refuses one deeper as not-this-format', () => {
+    const at = (depth: number) =>
+      file([
+        {
+          itemId: 'i',
+          data: { type: 'note', metadata: { name: 'n' }, content: {}, extraFields: nest(depth) },
+        },
+      ]);
+    expect(parseProtonPassJson(at(MAX_SECTION_DEPTH)).items[0]?.fields).toEqual([
+      { key: 'Leaf', value: 'x' },
+    ]);
+    refused(at(MAX_SECTION_DEPTH + 1), 'not-this-format');
+  });
+});
 
 function refused(json: string, reason: string) {
   expect(() => parseProtonPassJson(json)).toThrow(ImportRejectedError);
@@ -630,6 +651,23 @@ describe('Proton Pass attachments (D321, D327)', () => {
     ).items;
     expect(a?.files?.map((f) => f.name)).toEqual(['here.1f.txt']);
     expect(a?.attachments).toEqual(['gone.1f.pdf']);
+  });
+
+  it('refuses as too-large a file listed by so many items that their copies pass 100 MB (D332)', () => {
+    const big = new Uint8Array(10 * 1024 * 1024);
+    const items = Array.from({ length: 11 }, (_, i) => note(String(i), ['big.1f.bin']));
+    const bytes = zipSync({
+      'Proton Pass/data.json': strToU8(file(items)),
+      'Proton Pass/files/big.1f.bin': big,
+    });
+    refusedZip(bytes, 'too-large');
+    expect(wiped()).toBe(true);
+    // Ten copies fit.
+    const ten = zipSync({
+      'Proton Pass/data.json': strToU8(file(items.slice(1))),
+      'Proton Pass/files/big.1f.bin': big,
+    });
+    expect(parseProtonPassZip(ten).items).toHaveLength(10);
   });
 
   it('gives a file two items list to each as its own copy', () => {

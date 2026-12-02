@@ -4,7 +4,7 @@ import {
   VaultLockedError,
   type VaultSession,
 } from '@blindvault/vault';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { type VaultController } from '../app/controller';
 import { checkRoom } from '../app/attachments';
@@ -25,8 +25,8 @@ import { percent } from './StorageState';
 import { FileDrop, Wizard, WizardActions } from './Wizard';
 
 // Import (overview §15, D123, D125): source → file → preview → one commit into a new landing
-// folder. Nothing is written before the confirmation, and a lock unmounts this screen, dropping
-// what was read. One step at a time (D253). On a page of its own that opens at the first step, the
+// folder. Nothing is written before the confirmation, and a lock unmounts this screen, wiping the
+// keys of what was read, as leaving the page does (D332). One step at a time (D253). On a page of its own that opens at the first step, the
 // source a chip per format (D317).
 
 type Step =
@@ -64,15 +64,40 @@ export function ImportItems({
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File>();
   const name = IMPORT_SOURCES[source].name;
+  // The step as the unmount sees it, and whether a read ending later still has a screen.
+  const current = useRef(step);
+  useEffect(() => {
+    current.current = step;
+  }, [step]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (current.current.kind === 'preview') wipeImport(current.current.mapped);
+    };
+  }, []);
 
   const cancel = () => {
     if (step.kind === 'preview') wipeImport(step.mapped);
     onClose();
   };
-  const read = async (bytes: Uint8Array, fileName: string) => {
+  const read = async (file: File) => {
     setBusy(true);
-    const result = await controller.readImport(source, bytes);
-    setBusy(false);
+    let result: Awaited<ReturnType<VaultController['readImport']>>;
+    try {
+      result = await controller.readImport(source, new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      // The file could not be read (removed, no permission): the wizard still answers (D332).
+      result = { kind: 'rejected', reason: 'not-this-format' };
+    } finally {
+      setBusy(false);
+    }
+    if (!mounted.current) {
+      if (result.kind === 'ok') wipeImport(result.mapped);
+      return;
+    }
+    const fileName = file.name;
     if (result.kind === 'ok') {
       const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(Date.now());
       setError(undefined);
@@ -169,11 +194,7 @@ export function ImportItems({
                   busy={busy}
                   data-testid="file-continue"
                   onClick={() => {
-                    if (!file) return;
-                    setBusy(true);
-                    void file
-                      .arrayBuffer()
-                      .then((buffer) => read(new Uint8Array(buffer), file.name));
+                    if (file) void read(file);
                   }}
                 >
                   {m.wizard.continue}
@@ -291,7 +312,10 @@ export function ImportItems({
                           },
                           (e: unknown) => {
                             setBusy(false);
-                            if (e instanceof VaultLockedError) return;
+                            if (e instanceof VaultLockedError) {
+                              wipeImport(step.mapped);
+                              return;
+                            }
                             if (e instanceof NoRoom) {
                               setError(format(m.storage.nearlyFull, { percent: e.percent }));
                               return;
