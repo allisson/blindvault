@@ -62,7 +62,8 @@ function literal(text: string): string {
 
 /**
  * A button named `en` in the run's language, inside the element whose test id is `within` if given:
- * its whole text, a text of its own, its label, or the element that labels it (a start card's title).
+ * its whole text, a text of its own, its label, its tooltip (an icon button), or the element that
+ * labels it (a start card's title).
  */
 export function button(en: string, within?: string): string {
   const tests = variants(en).flatMap((text) => {
@@ -71,6 +72,7 @@ export function button(en: string, within?: string): string {
       `normalize-space(.)=${l}`,
       `.//*[normalize-space(text())=${l}]`,
       `@aria-label=${l}`,
+      `@title=${l}`,
       `@aria-labelledby=//*[normalize-space(.)=${l}]/@id`,
     ];
   });

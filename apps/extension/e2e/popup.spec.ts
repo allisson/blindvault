@@ -120,7 +120,9 @@ test('searches the Login items and copies a password, which the session host cle
   await expect(page.getByText('No login found.')).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search logins' }).fill('harbor');
 
-  await items.getByRole('button', { name: 'Copy password', exact: true }).click();
+  await items
+    .getByRole('button', { name: 'Copy password: Harbor Credit Union', exact: true })
+    .click();
   await expect(page.getByTestId('toast')).toContainText(
     /clear the clipboard in 10 s; clearing is not guaranteed/,
   );
@@ -159,4 +161,35 @@ test('a second tab of the app leaves the answers to the session host (§3.1)', a
   const page = await popup(context, extensionId);
   await expect(page.getByRole('searchbox', { name: 'Search logins' })).toBeVisible();
   await expect(host.getByTestId('lock-state')).toHaveText('Unlocked');
+});
+
+test('lines up the copy icons of a list in a column per field (D331)', async ({
+  context,
+  extensionId,
+}) => {
+  const host = await sessionHost(context, extensionId);
+  await newLogin(host);
+  await toList(host);
+  await host.getByRole('button', { name: 'New item', exact: true }).click();
+  await host.getByRole('button', { name: 'Login', exact: true }).click();
+  await host.getByTestId('item-title').fill('ACME');
+  await host.getByTestId('input-Password').fill(SECRET);
+  await host.getByTestId('add-field').click();
+  await host.getByTestId('add-field-totp').click();
+  await host.getByTestId('custom-label').fill('2FA');
+  await host.getByTestId('input-2FA').fill('otpauth://totp/ACME:ana?secret=JBSWY3DPEHPK3PXP');
+  await host.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(host.getByRole('heading', { name: 'ACME' })).toBeVisible();
+
+  const page = await popup(context, extensionId);
+  const items = page.getByTestId('popup-items');
+  const x = async (name: string) =>
+    (await items.getByRole('button', { name, exact: true }).boundingBox())?.x;
+  // ACME has no user name: its password stays under the other item's password.
+  await expect(items.getByRole('button', { name: 'Copy code: ACME', exact: true })).toBeVisible();
+  await expect(items.getByRole('button', { name: 'Copy user name: ACME' })).toHaveCount(0);
+  expect(await x('Copy password: ACME')).toBe(await x('Copy password: Harbor Credit Union'));
+  expect(await x('Copy user name: Harbor Credit Union')).toBeLessThan(
+    (await x('Copy password: Harbor Credit Union')) ?? 0,
+  );
 });
