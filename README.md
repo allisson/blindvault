@@ -1,8 +1,18 @@
-# BlindVault
+<p align="center">
+  <img src="apps/web/public/icon.svg" alt="" width="96" height="96">
+</p>
 
-A local-first, end-to-end encrypted personal vault that runs in the browser. There is no account
-and no server that stores your data: the vault lives on your devices and in the encrypted backups
-you make, and your devices sync with each other directly.
+<h1 align="center">BlindVault</h1>
+
+<p align="center">
+  A safe box for your secrets that lives on your own devices, and only you hold the key.
+</p>
+
+BlindVault is a local-first, end-to-end encrypted personal vault: passwords, 2-step codes, passkeys,
+cards, notes, documents and files. There is no account and no server that stores your data. The
+vault lives on your devices and in the encrypted backups you make, and your devices sync with each
+other directly. It runs in the browser as an installable app, as a browser extension and as an
+Android app.
 
 **Official build: https://blindvault.allisson.dev**. To serve it yourself, see
 [docs/self-hosting.md](docs/self-hosting.md).
@@ -14,45 +24,104 @@ you make, and your devices sync with each other directly.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-desktop-dark.png">
-  <img alt="The vault on a desktop: folders, the items of the Work folder, and a login with its password masked and its current TOTP code" src="docs/screenshots/vault-desktop-light.png">
+  <img alt="The vault on a desktop: folders, the items of the Work folder, and a login with its password masked and its current 2-step code" src="docs/screenshots/vault-desktop-light.png">
 </picture>
+
+## How it works
+
+**No cloud holds your vault.** Most password managers keep your vault on a company's server.
+BlindVault has no server for your data and no account. The network carries only the app's own files
+and, when devices connect, the STUN servers you choose, or none in "Same network only" mode.
+
+**Encrypted before it is saved.** Everything you type is encrypted on your device before it is
+stored or synced. The device only ever keeps the encrypted version, and nothing readable is written
+to disk.
+
+**Keys inside keys.** An item is never encrypted straight with your password. It sits at the end of
+a chain, and each key wraps the next:
+
+```
+local password, unlock passkey or Recovery Phrase
+  → Master Key   one per vault, the same on every device, never stored unwrapped
+  → Vault Key    wraps every record key
+  → record key   a new random key on every write
+  → your item    sealed with XChaCha20-Poly1305
+```
+
+Your local password first goes through Argon2id, calibrated on each device to about one second and
+at least 64 MiB of memory, so guessing passwords is slow.
+
+**Devices meet face to face.** To add a device, both screens show the same six-digit number. You
+check that they match, and only then does any key cross over.
+
+**Every device keeps the whole vault.** Paired devices talk straight to each other over WebRTC and
+exchange changes. Each one holds a complete encrypted copy.
+
+**Lose every device, still get it back.** You write down 24 words when you create the vault. That
+Recovery Phrase opens your `.bvault` backup on a brand-new device.
 
 ## Features
 
 **Your data stays yours**
 
-- No account, no data server, no telemetry. Network use is limited to the app's own files and,
-  for device connections, STUN servers you choose, or none in "Same network only" mode.
+- No account, no data server, no telemetry or analytics.
 - Installs as a PWA and works offline.
-- Every record is encrypted before it is stored or synced (libsodium, XChaCha20-Poly1305). The
-  local password goes through Argon2id calibrated to about one second.
 - Unlock with the local password or an unlock passkey (WebAuthn PRF). Auto-lock, and a lock when
   the app stays hidden.
 
 **Sync without a server**
 
-- Devices pair over WebRTC, through a QR code or copied text, and each side confirms the same
-  six-digit number before any key is sent (Noise protocol).
-- Paired devices sync peer to peer. Each one holds a complete encrypted copy of the vault.
+- Pair devices through a QR code or copied text, confirmed by the same six-digit number on both
+  (Noise protocol).
+- Paired devices sync peer to peer.
 - Retire a lost device, and see when each device last synced.
 
-**In the browser and on Android**
+**Three ways in**
 
-- A browser extension for Chrome 127+ and Firefox 149+ fills logins from its popup or a keyboard
-  shortcut.
-- An Android app, for Android 14 and later, offers your logins and passkeys to other apps and
-  browsers through Credential Manager and autofill, and unlocks with biometrics.
-- Store passkeys in items and sign in with them through the browser extension or the Android app.
-  The web app shows and syncs them, but cannot sign in with them.
-- The extension and the app are devices of the vault like any other: pair them, and they sync with
-  the rest.
+- **The web app**, installed from the browser.
+- **A browser extension** for Chrome 127+ and Firefox 149+ that fills logins from its popup or a
+  keyboard shortcut.
+- **An Android app**, for Android 14 and later, that offers your logins and passkeys to other apps
+  and browsers through Credential Manager and autofill, and unlocks with biometrics.
+- The extension and the Android app are devices of the vault like any other: pair them, and they
+  sync with the rest.
 - Get the extension packages and the Android app from
-  [GitHub Releases](https://github.com/allisson/blindvault/releases/latest);
-  [docs/android.md](docs/android.md) explains how to install the APK.
+  [GitHub Releases](https://github.com/allisson/blindvault/releases/latest).
 - The extension is not yet in the Chrome Web Store or on Firefox Add-ons. Until it is, Chrome loads
   it from the release's zip (`chrome://extensions` › Developer mode › Load unpacked, without
   automatic updates), and Firefox only as a temporary add-on, removed when Firefox restarts, so for
   trying it out only.
+
+**Passkeys, both ways**
+
+- Unlock the vault with a passkey instead of typing your password.
+- Keep your website passkeys in the vault, and sign in with them through the extension or the
+  Android app. The web app shows and syncs them, but cannot sign in with them.
+
+**Your 2-step codes too**
+
+- Add a site's setup key to its login, and the vault shows the current six-digit code, ready to
+  copy, like an authenticator app.
+- The codes sync to every device, go into your backups, and come along when you import.
+
+**A vault, not only a password manager**
+
+- Seven templates: Login, Secure note, Payment card, Identity, Developer credential, Crypto wallet
+  and Document.
+- Ten field types, including 2-step codes, seed phrases, dates and long text. Add any field to any
+  item.
+- Attach files of up to 10 MiB to any item. Each file is encrypted on its own, reaches every paired
+  device and goes into your backups.
+- Nested folders, tags, search, item history and a trash kept for 30 days.
+- Password generator: random characters or BIP39 words, with the entropy shown in bits.
+- Secrets stay masked until you reveal them. A copied secret is cleared from the clipboard after
+  30 seconds, when the browser allows it.
+
+**Bring your old vault along**
+
+- Import from Bitwarden, 1Password, LastPass, Dashlane, Proton Pass, KeePassXC, Apple Passwords
+  and Chrome. Logins, cards, notes and 2-step codes land in a folder of their own, after a preview;
+  attachments and passkeys too, where the export carries them.
 
 **Recovery you control**
 
@@ -62,33 +131,28 @@ you make, and your devices sync with each other directly.
   a reminder after 30 days. Restore one on a new device, or merge one into a vault.
 - If a key may be compromised, re-found the vault: the same items under entirely new keys.
 
-**A vault, not only a password manager**
-
-- Seven templates: Login, Secure note, Payment card, Identity, Developer credential, Crypto wallet
-  and Document.
-- Ten field types, including TOTP with live codes, seed phrases, dates and long text. Add any field
-  to any item.
-- Attach files of up to 10 MiB to any item. Each file is encrypted on its own, reaches every paired
-  device and goes into your backups.
-- Nested folders, tags, search, item history and a trash kept for 30 days.
-- Password generator: random characters or BIP39 words, with the entropy shown in bits.
-- Secrets stay masked until you reveal them. A copied secret is cleared from the clipboard after
-  30 seconds, when the browser allows it.
-- Import from Bitwarden, 1Password, LastPass, Dashlane, Proton Pass, KeePassXC, Apple Passwords
-  and Chrome.
-
 **Made for every screen**
 
 - Mobile, tablet and desktop layouts, chosen by window width.
 - Light and dark themes, six accent colors, English and Brazilian Portuguese.
 - WCAG 2.2 AA, checked with axe-core on every screen in both themes.
 
-**Verifiable**
+### Install the Android app
 
-- Reproducible builds: rebuild from source and compare with the published hashes
-  ([docs/build.md](docs/build.md)).
-- Updates are applied only after you confirm them.
-- Few dependencies, pinned exactly, with no install scripts.
+Install the signed APK by hand from a release, or through [Obtainium](https://obtainium.imranr.dev),
+which also brings you updates: the app never checks for them itself.
+
+1. In Obtainium, choose Add App and enter `https://github.com/allisson/blindvault`.
+2. Turn on "Include prereleases": until v1.0, every release is a release candidate.
+3. In "Filter APKs by regular expression", enter
+   `^blindvault-android-[0-9.]+(-rc\.[0-9]+)?\.apk$`. A release also holds an unsigned APK, which is
+   for verification only and does not install.
+4. Install. The first install of a release may show Play Protect's "App scan recommended" screen:
+   scanning sends the APK to Google, which holds no vault data.
+
+To check what you installed, compare the hash in Settings › About with the "Asset manifest SHA-256"
+in the release notes. [docs/build.md](docs/build.md#android) explains how to rebuild the APK and
+compare it with the published one.
 
 ## Screenshots
 
@@ -97,10 +161,19 @@ you make, and your devices sync with each other directly.
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/pairing-dark.png">
-        <img alt="Pairing a second device: both devices show the same six-digit number to compare" src="docs/screenshots/pairing-light.png">
+        <img alt="Pairing a new device: it shows the six-digit number to compare with the other device" src="docs/screenshots/pairing-light.png">
       </picture>
       <p align="center">Pairing: both devices compare the same number</p>
     </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/devices-dark.png">
+        <img alt="Devices: this device and the paired one, with when each last synced" src="docs/screenshots/devices-light.png">
+      </picture>
+      <p align="center">Devices: every paired device and its last sync</p>
+    </td>
+  </tr>
+  <tr>
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/generator-dark.png">
@@ -108,19 +181,52 @@ you make, and your devices sync with each other directly.
       </picture>
       <p align="center">The password generator</p>
     </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/import-dark.png">
+        <img alt="Importing a Bitwarden export: the preview of the three items that come in" src="docs/screenshots/import-light.png">
+      </picture>
+      <p align="center">Import: a preview before anything is written</p>
+    </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-dark.png">
+        <img alt="Settings: the index of its pages, each with its current value" src="docs/screenshots/settings-light.png">
+      </picture>
+      <p align="center">Settings</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/backup-dark.png">
+        <img alt="Backup: exporting an encrypted .bvault file" src="docs/screenshots/backup-light.png">
+      </picture>
+      <p align="center">Backup: an encrypted <code>.bvault</code> file</p>
+    </td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="40%" align="center">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/vault-tablet-dark.png">
+        <img alt="The tablet layout: a login with its 2-step code" src="docs/screenshots/vault-tablet-light.png">
+      </picture>
+      <p align="center">Tablet</p>
+    </td>
+    <td width="30%" align="center">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/list-mobile-dark.png">
-        <img alt="The mobile layout: the items of the Work folder" src="docs/screenshots/list-mobile-light.png" width="300">
+        <img alt="The mobile layout: the items of the Work folder" src="docs/screenshots/list-mobile-light.png">
       </picture>
       <p align="center">Mobile: a folder</p>
     </td>
-    <td width="50%" align="center">
+    <td width="30%" align="center">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/item-mobile-dark.png">
-        <img alt="The mobile layout: a login with its TOTP code" src="docs/screenshots/item-mobile-light.png" width="300">
+        <img alt="The mobile layout: a login with its 2-step code" src="docs/screenshots/item-mobile-light.png">
       </picture>
       <p align="center">Mobile: an item</p>
     </td>
@@ -129,6 +235,27 @@ you make, and your devices sync with each other directly.
 
 The screenshots follow your system theme. They show made-up data, and
 `pnpm --filter @blindvault/web screenshots` takes them again.
+
+## Built on proven tools
+
+BlindVault invents no cryptography. It uses well-studied building blocks from libsodium.
+
+| Building block | What it does |
+| --- | --- |
+| XChaCha20-Poly1305 | Seals each record and detects any change to it. |
+| Argon2id | Turns your local password into a key, slowly on purpose. |
+| Noise with X25519 | The handshake behind pairing, confirmed by the six-digit number. |
+| BIP39, 256 bits | Writes the random recovery secret as 24 words. |
+| Associated data (AAD) | Binds each sealed record to its vault, its ID, its key epoch and its version, so one record cannot pass for another. |
+| Padding to 256 bytes | Rounds every record's size up, so sizes reveal little. |
+
+## Verifiable
+
+- No data server, no account, no tracking, nothing readable saved to disk.
+- Reproducible builds: rebuild the web app, the extension or the Android app from source and get the
+  same hashes as the published ones ([docs/build.md](docs/build.md)).
+- Updates are applied only after you confirm them.
+- Few dependencies, pinned exactly, with no install scripts.
 
 ## Development
 
