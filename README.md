@@ -86,8 +86,7 @@ Recovery Phrase opens your `.bvault` backup on a brand-new device.
 - The extension and the Android app are devices of the vault like any other: pair them, and they
   sync with the rest.
 - Get the extension packages and the Android app from
-  [GitHub Releases](https://github.com/allisson/blindvault/releases/latest);
-  [docs/android.md](docs/android.md) explains how to install the APK.
+  [GitHub Releases](https://github.com/allisson/blindvault/releases/latest).
 - The extension is not yet in the Chrome Web Store or on Firefox Add-ons. Until it is, Chrome loads
   it from the release's zip (`chrome://extensions` › Developer mode › Load unpacked, without
   automatic updates), and Firefox only as a temporary add-on, removed when Firefox restarts, so for
@@ -137,6 +136,23 @@ Recovery Phrase opens your `.bvault` backup on a brand-new device.
 - Mobile, tablet and desktop layouts, chosen by window width.
 - Light and dark themes, six accent colors, English and Brazilian Portuguese.
 - WCAG 2.2 AA, checked with axe-core on every screen in both themes.
+
+### Install the Android app
+
+Install the signed APK by hand from a release, or through [Obtainium](https://obtainium.imranr.dev),
+which also brings you updates: the app never checks for them itself.
+
+1. In Obtainium, choose Add App and enter `https://github.com/allisson/blindvault`.
+2. Turn on "Include prereleases": until v1.0, every release is a release candidate.
+3. In "Filter APKs by regular expression", enter
+   `^blindvault-android-[0-9.]+(-rc\.[0-9]+)?\.apk$`. A release also holds an unsigned APK, which is
+   for verification only and does not install.
+4. Install. The first install of a release may show Play Protect's "App scan recommended" screen:
+   scanning sends the APK to Google, which holds no vault data.
+
+To check what you installed, compare the hash in Settings › About with the "Asset manifest SHA-256"
+in the release notes. [docs/build.md](docs/build.md#android) explains how to rebuild the APK and
+compare it with the published one.
 
 ## Screenshots
 
