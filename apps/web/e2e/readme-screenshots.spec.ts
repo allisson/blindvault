@@ -6,7 +6,17 @@ import { fileURLToPath } from 'node:url';
 
 import { type Browser, type Page, expect, test } from '@playwright/test';
 
-import { backButton, checkSameNetwork, createVault, openSettingsPage, startScreen } from './create';
+import {
+  checkSameNetwork,
+  createVault,
+  openDevices,
+  openNotices,
+  openSettings,
+  openSettingsPage,
+  startScreen,
+  switchSettingsPage,
+  toList,
+} from './create';
 import { fillPassword } from './password';
 import { PAIRING_URL } from '../playwright.config';
 
@@ -20,6 +30,7 @@ const OUT = fileURLToPath(new URL('../../../docs/screenshots/', import.meta.url)
 const PASSWORD_A = 'quartz-lantern-velvet-harbor-9214';
 const PASSWORD_B = 'meadow-copper-signal-anchor-3071';
 const DESKTOP = { width: 1280, height: 800 };
+const TABLET = { width: 800, height: 1100 };
 const MOBILE = { width: 390, height: 844 };
 // The pairing wizard is one centered card: a smaller window keeps the shot on it.
 const CARD = { width: 640, height: 720 };
@@ -166,9 +177,37 @@ async function pair(browser: Browser, a: Page) {
   });
   await button(a, 'Finish').click();
   await b.context().close();
-  await backButton(a).click();
-  await backButton(a).click();
+  await toList(a);
 }
+
+// A made-up Bitwarden export, for the import's preview: the file is never committed.
+const EXPORT = {
+  name: 'bitwarden_export.json',
+  mimeType: 'application/json',
+  buffer: Buffer.from(
+    JSON.stringify({
+      encrypted: false,
+      folders: [{ id: 'f', name: 'Home' }],
+      items: [
+        {
+          id: '1',
+          type: 1,
+          name: 'Lantern Mail',
+          folderId: 'f',
+          login: { username: 'ana.lima', password: 'Maple-Signal-3307-Cobalt' },
+        },
+        {
+          id: '2',
+          type: 1,
+          name: 'Northwind Energy',
+          folderId: 'f',
+          login: { username: 'ana.lima.4410', password: 'Orchid-Delta-9152-Fable' },
+        },
+        { id: '3', type: 2, name: 'Router admin', notes: 'Made-up note', secureNote: { type: 0 } },
+      ],
+    }),
+  ),
+};
 
 test('README screenshots', async ({ browser }) => {
   const a = await device(browser);
@@ -177,7 +216,13 @@ test('README screenshots', async ({ browser }) => {
   for (const i of ITEMS) await item(a, i);
   // A second device: the storage warning for the only device goes away (D196).
   await pair(browser, a);
-  await a.getByTestId('backup-reminder').getByRole('button').first().click();
+  // A new vault's backup reminder is a notice (D316): dismissed, the status card shows the sync.
+  await openNotices(a);
+  await a.getByTestId('backup-reminder').getByRole('button', { name: 'Dismiss' }).click();
+  await openDevices(a);
+  await expect(a.getByTestId('device')).toHaveCount(2);
+  await shoot(a, 'devices');
+  await toList(a);
 
   await button(a, 'Work').click();
   await a
@@ -202,7 +247,7 @@ test('README screenshots', async ({ browser }) => {
   await button(a, 'Cancel').click();
   await button(a, 'Discard').click();
 
-  // The mobile layout: the list of a folder, then an item.
+  // The mobile layout: the list of a folder, then an item; the same item on a tablet.
   await a.setViewportSize(MOBILE);
   await shoot(a, 'list-mobile');
   await a
@@ -211,4 +256,22 @@ test('README screenshots', async ({ browser }) => {
     .click();
   await expect(a.getByTestId('totp-2FA')).toHaveText(/^\d{3} \d{3}$/);
   await shoot(a, 'item-mobile');
+  await a.setViewportSize(TABLET);
+  await expect(a.getByTestId('totp-2FA')).toHaveText(/^\d{3} \d{3}$/);
+  await shoot(a, 'vault-tablet');
+
+  // Settings, Backup and the import's preview, on the desktop.
+  await a.setViewportSize(DESKTOP);
+  await expect(a.locator('[data-layout]')).toHaveAttribute('data-layout', 'desktop');
+  await openSettings(a);
+  await shoot(a, 'settings');
+  await a.getByTestId('settings-backup').click();
+  await expect(a.getByTestId('backup-password')).toBeVisible();
+  await shoot(a, 'backup');
+  await switchSettingsPage(a, 'import');
+  await a.getByRole('radio', { name: 'Bitwarden' }).check();
+  await a.getByTestId('import-file').setInputFiles(EXPORT);
+  await a.getByTestId('file-continue').click();
+  await expect(a.getByTestId('import-preview')).toContainText('3 items to import');
+  await shoot(a, 'import');
 });
