@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Draws the app icons into apps/web/public (D190): a dark rounded square with a white keyhole.
+"""Draws the app icons into apps/web/public (D329): a dark rounded square with a white shield and
+check, the app's own mark (the shield-check of its header) drawn as strokes.
 
 Deterministic, standard library only. Run from the repository root after changing the drawing:
     python3 apps/web/build/icons.py
 """
 
+import math
 import struct
 import zlib
 from pathlib import Path
@@ -13,11 +15,53 @@ OUT = Path(__file__).resolve().parent.parent / 'public'
 BACKGROUND = (0x18, 0x18, 0x1B)  # zinc-900
 FOREGROUND = (0xFF, 0xFF, 0xFF)
 RADIUS = 0.22  # corner radius of the "any" icon, as a fraction of its side
-SAMPLES = 4  # per axis, for antialiasing
+SAMPLES = 4  # per axis, for the antialiased edge of the rounded square
+MASKABLE_SCALE = 0.8  # a maskable icon keeps the glyph in its 80% safe zone
 
-# The keyhole, in a unit square: a circle over a trapezoid widening downwards.
-CIRCLE = (0.5, 0.42, 0.12)
-TRAPEZOID = (0.47, 0.73, 0.05, 0.10)  # top y, bottom y, top half-width, bottom half-width
+# The glyph, in a 512 grid: the shield's outline and the check, each a stroke with round caps and
+# joins. Android's adaptive icon draws the same paths (ic_launcher_foreground.xml).
+STROKE = 30
+SHIELD = 'M256 100l124 46v104c0 82-54 136-124 160c-70-24-124-78-124-160V146z'
+CHECK = 'M200 258l40 40l74-80'
+SHIELD_POINTS = [(256, 100), (380, 146), (380, 250)]
+SHIELD_CURVES = [
+    ((380, 250), (380, 332), (326, 386), (256, 410)),
+    ((256, 410), (186, 386), (132, 332), (132, 250)),
+]
+SHIELD_CLOSE = [(132, 250), (132, 146), (256, 100)]
+CHECK_POINTS = [(200, 258), (240, 298), (314, 218)]
+CURVE_STEPS = 48
+
+
+def cubic(p0, p1, p2, p3):
+    points = []
+    for i in range(CURVE_STEPS + 1):
+        t = i / CURVE_STEPS
+        u = 1 - t
+        points.append(
+            tuple(
+                u**3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t**3 * d
+                for a, b, c, d in zip(p0, p1, p2, p3)
+            )
+        )
+    return points
+
+
+def segments():
+    """The glyph's centrelines as segments in the 512 grid."""
+    lines = [SHIELD_POINTS] + [cubic(*c) for c in SHIELD_CURVES] + [SHIELD_CLOSE, CHECK_POINTS]
+    return [(a, b) for line in lines for a, b in zip(line, line[1:])]
+
+
+def distance(px, py, segs):
+    best = math.inf
+    for (ax, ay), (bx, by) in segs:
+        dx, dy = bx - ax, by - ay
+        length = dx * dx + dy * dy
+        t = 0.0 if length == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length))
+        ex, ey = px - ax - t * dx, py - ay - t * dy
+        best = min(best, ex * ex + ey * ey)
+    return math.sqrt(best)
 
 
 def in_rounded_square(x, y):
@@ -27,40 +71,35 @@ def in_rounded_square(x, y):
     return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 
 
-def in_keyhole(x, y):
-    cx, cy, r = CIRCLE
-    if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
-        return True
-    top, bottom, top_half, bottom_half = TRAPEZOID
-    if top <= y <= bottom:
-        half = top_half + (bottom_half - top_half) * (y - top) / (bottom - top)
-        return abs(x - 0.5) <= half
-    return False
-
-
 def draw(size, maskable):
-    """RGBA rows. A maskable icon fills the square and keeps the glyph in its 80% safe zone."""
-    scale = 0.8 if maskable else 1.0
+    """RGBA rows. A maskable icon fills the square."""
+    scale = MASKABLE_SCALE if maskable else 1.0
+    unit = 512 / (size * scale)  # grid units per pixel
+    segs = segments()
     rows = []
     for py in range(size):
         row = bytearray([0])  # PNG filter: none
         for px in range(size):
-            shape = glyph = 0
-            for sy in range(SAMPLES):
-                for sx in range(SAMPLES):
-                    x = (px + (sx + 0.5) / SAMPLES) / size
-                    y = (py + (sy + 0.5) / SAMPLES) / size
-                    if maskable or in_rounded_square(x, y):
-                        shape += 1
-                        if in_keyhole(0.5 + (x - 0.5) / scale, 0.5 + (y - 0.5) / scale):
-                            glyph += 1
-            n = SAMPLES * SAMPLES
+            shape = 1.0
+            if not maskable:
+                inside = sum(
+                    in_rounded_square(
+                        (px + (sx + 0.5) / SAMPLES) / size, (py + (sy + 0.5) / SAMPLES) / size
+                    )
+                    for sy in range(SAMPLES)
+                    for sx in range(SAMPLES)
+                )
+                shape = inside / (SAMPLES * SAMPLES)
             if shape == 0:
                 row += bytes(4)
                 continue
-            t = glyph / shape
+            gx = 256 + ((px + 0.5) / size - 0.5) * 512 / scale
+            gy = 256 + ((py + 0.5) / size - 0.5) * 512 / scale
+            # Coverage of the stroke from the distance to its centreline, one pixel of ramp.
+            edge = (STROKE / 2 - distance(gx, gy, segs)) / unit + 0.5
+            t = max(0.0, min(1.0, edge))
             rgb = [round(b + (f - b) * t) for b, f in zip(BACKGROUND, FOREGROUND)]
-            row += bytes(rgb + [round(255 * shape / n)])
+            row += bytes(rgb + [round(255 * shape)])
         rows.append(bytes(row))
     return b''.join(rows)
 
@@ -84,28 +123,17 @@ def png(size, pixels):
 
 
 def svg():
-    cx, cy, r = CIRCLE
-    top, bottom, top_half, bottom_half = TRAPEZOID
     s = 512
-
-    def n(v):
-        return f'{v * s:g}'
-
-    points = ' '.join(
-        f'{n(x)},{n(y)}'
-        for x, y in [
-            (0.5 - top_half, top),
-            (0.5 + top_half, top),
-            (0.5 + bottom_half, bottom),
-            (0.5 - bottom_half, bottom),
-        ]
-    )
     fill = '#%02x%02x%02x' % BACKGROUND
+    stroke = (
+        f'fill="none" stroke="#fff" stroke-width="{STROKE}" '
+        'stroke-linecap="round" stroke-linejoin="round"'
+    )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {s} {s}">'
-        f'<rect width="{s}" height="{s}" rx="{n(RADIUS)}" fill="{fill}"/>'
-        f'<circle cx="{n(cx)}" cy="{n(cy)}" r="{n(r)}" fill="#fff"/>'
-        f'<polygon points="{points}" fill="#fff"/>'
+        f'<rect width="{s}" height="{s}" rx="{RADIUS * s:g}" fill="{fill}"/>'
+        f'<path d="{SHIELD}" {stroke}/>'
+        f'<path d="{CHECK}" {stroke}/>'
         '</svg>\n'
     )
 
