@@ -239,7 +239,7 @@ export function Popup({
               <h2 className="text-sm font-semibold">{m.popup.onPage}</h2>
               <ul data-testid="popup-matches" className="flex flex-col">
                 {matched.map((item) => (
-                  <Row key={item.itemId} item={item} url={item.url}>
+                  <Row key={item.itemId} item={item}>
                     <CopyButtons item={item} columns={columns(matched)} copyField={copyField} />
                     {item.fields.some((f) => f !== 'totp') ? (
                       <Button
@@ -312,27 +312,20 @@ export function Popup({
 }
 
 /**
- * One Login item of a list: its title, user name and the URL that matched, then its copies and fill
- * on the same line (D331).
+ * One Login item of a list: its title and user name, then its copies and fill on the same line. The
+ * user name is cut short, whole in its tooltip (D331).
  */
-function Row({
-  item,
-  url,
-  children,
-}: {
-  readonly item: Found;
-  readonly url?: string;
-  readonly children: ReactNode;
-}) {
+function Row({ item, children }: { readonly item: Found; readonly children: ReactNode }) {
   return (
     <li className="flex items-center gap-3 py-2">
       <Avatar title={item.title} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-sm font-semibold break-words">{item.title}</span>
         {item.username === undefined ? null : (
-          <span className="text-xs text-muted break-all">{item.username}</span>
+          <span className="truncate text-xs text-muted" title={item.username}>
+            {item.username}
+          </span>
         )}
-        {url === undefined ? null : <span className="text-xs text-muted break-all">{url}</span>}
       </span>
       <span className="flex shrink-0 items-center">{children}</span>
     </li>

@@ -204,8 +204,8 @@ reviewed change, never a fetch at run time.
 1. The popup opens on the user's click, which grants `activeTab` for that tab.
 2. It asks `matches` with the active tab's `tabId`. The session host reads `tabs.get(tabId).url`
    and computes the top frame's origin; on a page that cannot match (§5.1) the popup says why.
-3. The popup lists the matching items: title, user name and the URL that matched, with Fill and the
-   copy buttons, above every Login item. A search box finds any Login item, listed with the copy
+3. The popup lists the matching items: title and user name, with Fill and the copy buttons, above
+   every Login item. A search box finds any Login item, listed with the copy
    buttons only: filling stays limited to matching items (D287). The copy buttons are icons on the
    item's line, in a column per field (D331).
 4. On a click on an item, the popup sends `fill`.
