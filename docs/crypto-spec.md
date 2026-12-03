@@ -584,7 +584,7 @@ with.
 | --- | --- |
 | `layout` | field encoding, record AAD (deleted false and true), local wrap AAD per purpose |
 | `kdf` | every subkey of section 5, both keyslot key pairs |
-| `xwing` | key pairs from fixed seeds, deterministic encapsulations with their shared secrets, the decapsulation of an altered ciphertext (an unrelated secret), public keys `_enc` refuses |
+| `xwing` | the draft's vectors, unchanged, with their pinned source and SHA-256; key pairs from fixed seeds, deterministic encapsulations with their shared secrets, the decapsulation of a ciphertext altered in its ML-KEM part and in its X25519 part (an unrelated secret), public keys `_enc` refuses (modulus, X25519 part all zeros) |
 | `ids` | `deviceId`, `versionId`, Vault Key and Recovery Envelope `recordId` |
 | `bip39` | entropy ↔ 24-word mnemonic, Recovery KEK chain, accepted and rejected input |
 | `argon2id` | Device KEK at 64 MiB, ops 2; normalization (decomposed input, U+00A0, control character rejected, whitespace-only rejected); parameters outside the accepted range |

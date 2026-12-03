@@ -408,6 +408,14 @@ every project through the references in the root `tsconfig.json`.
   transport message each; it decrypts as messages arrive, so those before a remote close stay
   readable, and any decryption failure closes it with an error. `e2e/connection.spec.ts` runs the
   handshake and the channel over a real DataChannel in the three browsers.
+- **X-Wing (Release, D337).** `packages/crypto/src/xwing.ts` wraps libsodium's
+  `crypto_kem_xwing_*`: `generateXWingKeyPair` and `xwingKeyPairFromSeed` keep the 32-byte seed,
+  the secret key, as a `PrivateKey` in the keyring; `xwingEncapsulate` returns the ciphertext and
+  the 32-byte shared secret, which the caller wipes; `xwingDecapsulate` gives an unrelated secret for
+  an altered ciphertext, with no error. A seed, public key or ciphertext of another length, and a
+  public key libsodium refuses, throw `EncodingError`. `_enc_deterministic` is called only by
+  tests. `xwing.test.ts` reproduces the draft's vectors and those of the independent Python X-Wing
+  of `tests/vectors/generate.py`.
 - **Pairing messages, nonces and SAS (Phase 4, D199, D201).** `packages/crypto/src/transcripts.ts`
   draws the initiator's nonce with its commitment (`pairingNonce`), checks a revealed nonce with
   `sodium_memcmp` (`checkPairingCommitment`) and derives the six-digit SAS (`pairingSas`, a string
