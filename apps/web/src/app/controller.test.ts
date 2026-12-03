@@ -2571,6 +2571,22 @@ describe('asset update offered only between flows (D152, D191)', () => {
     expect(c.updateAllowed).toBe(true);
   });
 
+  it('is not allowed while an import holds it, and says so to its subscribers (D334)', async () => {
+    const c = await created();
+    const seen: boolean[] = [];
+    c.subscribe(() => seen.push(c.updateAllowed));
+    const first = c.holdUpdates();
+    const second = c.holdUpdates();
+    expect(c.updateAllowed).toBe(false);
+    first();
+    // Released twice, a hold counts once: the other import still holds it.
+    first();
+    expect(c.updateAllowed).toBe(false);
+    second();
+    expect(c.updateAllowed).toBe(true);
+    expect(seen).toEqual([false, false, false, true]);
+  });
+
   it('is not allowed during a re-founding, from its proof on', async () => {
     const c = await created();
     expect(await c.beginRefounding({ kind: 'password', password: PASSWORD })).toBe('ok');

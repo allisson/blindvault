@@ -196,6 +196,41 @@ test('offers a new deploy without switching to it, and switches only once confir
   await unlock(page);
 });
 
+test('an offer that opens while the user types focuses "Not now": a Space does not update (D334)', async ({
+  page,
+}) => {
+  // On a phone the sheet puts "Update and lock" first, the focusable that showModal would take.
+  await page.setViewportSize({ width: 390, height: 844 });
+  host.root = (await deploy('first')).root;
+  await openControlled(page);
+  await createVault(page, PASSWORD);
+  await page.reload();
+  const password = page.getByTestId('unlock-password');
+  await password.pressSequentially('quartz');
+
+  host.root = (await deploy('typed', { version: '0.0.4-typed' })).root;
+  await becomeVisible(page);
+  const dialog = page.getByRole('dialog', { name: 'Update available' });
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  const later = page.getByRole('button', { name: 'Not now', exact: true });
+  await expect(later).toBeFocused();
+  // The rest of the passphrase, typed on: its Space lands on "Not now", which only postpones.
+  await page.keyboard.type(' lantern');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('update-open')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Unlock the vault' })).toBeVisible();
+  expect(await servedDeploy(page)).toBeNull();
+  expect(await page.evaluate(async () => (await fetch('/version.txt')).text())).toBe(
+    `${VERSION}\n`,
+  );
+
+  // Reopened by the user, "Update and lock" waits a moment before it takes a click, then applies.
+  await page.getByTestId('update-open').click();
+  await expect(page.getByRole('button', { name: 'Update and lock', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'Update and lock', exact: true }).click();
+  await expect.poll(() => servedDeploy(page), { timeout: 30_000 }).toBe('0.0.4-typed');
+});
+
 test('does not offer a deploy whose files fail their hashes (D191)', async ({ page }) => {
   host.root = (await deploy('first')).root;
   await openControlled(page);

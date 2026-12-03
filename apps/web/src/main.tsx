@@ -52,7 +52,8 @@ if (framed(window)) {
 
 function start(root: HTMLElement): void {
   // Every piece of code the app may need after the first unlock loads now: the one Argon2id worker
-  // of this window and the strength dictionaries. The start screen waits for both (D142, D191).
+  // of this window, the strength dictionaries and the QR reader's WASM. The start screen waits for
+  // them (D142, D191, D334).
   const kdf = supported() ? startKdfWorker() : undefined;
   // The About screen names the bundle this window loaded: its manifest is read now (D192).
   void manifestHash();
@@ -64,7 +65,11 @@ function start(root: HTMLElement): void {
       return kdf.port();
     },
     preload: async () => {
-      await Promise.all([kdf?.ready(), preloadStrength()]);
+      await Promise.all([
+        kdf?.ready(),
+        preloadStrength(),
+        import('./app/qr-wasm').then((qr) => qr.preloadQr()),
+      ]);
     },
     storage: navigator.storage,
     // The Android app's alternative is the Keystore KEK: WebAuthn does not run on its origin (D271).

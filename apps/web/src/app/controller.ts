@@ -453,6 +453,7 @@ export class VaultController {
   readonly #deps: ControllerDeps;
   #status: Status = { kind: 'starting' };
   readonly #listeners = new Set<() => void>();
+  #importHolds = 0;
   #vaultId: Uint8Array | undefined;
   #db: VaultDatabase | undefined;
   #lock: HeldLock | undefined;
@@ -555,6 +556,10 @@ export class VaultController {
     this.#status = status;
     if (status.kind === 'unlocked') this.#eraseFailure = undefined;
     this.#writable.set(status.kind === 'unlocked' ? status.session.writableAt : null);
+    this.#notify();
+  }
+
+  #notify(): void {
     for (const l of this.#listeners) l();
   }
 
@@ -2072,9 +2077,25 @@ export class VaultController {
   }
 
   /**
+   * Holds the asset update offer while an import is open (D334): its file is read and mapped in
+   * memory, and an update would lock and drop it. The function returned releases it, once.
+   */
+  holdUpdates(): () => void {
+    this.#importHolds++;
+    this.#notify();
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.#importHolds--;
+      this.#notify();
+    };
+  }
+
+  /**
    * Whether an asset update may be offered now (D152, D191): with no vault, locked or unlocked, and
-   * no restore, merge, re-founding, pairing, shown Recovery Phrase or step that follows one in
-   * progress.
+   * no restore, merge, re-founding, pairing, import, shown Recovery Phrase or step that follows one
+   * in progress.
    */
   get updateAllowed(): boolean {
     const { kind } = this.#status;
@@ -2087,7 +2108,8 @@ export class VaultController {
       this.#refounding === undefined &&
       !this.#refounded &&
       this.#pairing === undefined &&
-      this.#sync === undefined
+      this.#sync === undefined &&
+      this.#importHolds === 0
     );
   }
 

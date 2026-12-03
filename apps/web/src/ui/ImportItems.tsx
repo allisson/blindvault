@@ -77,6 +77,8 @@ export function ImportItems({
       if (current.current.kind === 'preview') wipeImport(current.current.mapped);
     };
   }, []);
+  // No asset update is offered while this page holds what it read (D334).
+  useEffect(() => controller.holdUpdates(), [controller]);
 
   const cancel = () => {
     if (step.kind === 'preview') wipeImport(step.mapped);
