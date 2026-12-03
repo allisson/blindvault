@@ -55,6 +55,10 @@ const en = {
     verifyPackage:
       'Verify a release outside the app: compare this hash with the one published in the release, then unpack the store’s package, remove _metadata/ (Chrome) or META-INF/ (Firefox), and check its files against the manifest with',
     releases: 'Releases on GitHub',
+    postQuantum:
+      'Hybrid post-quantum cryptography (X25519 + ML-KEM-768) in every key exchange between devices and in the part of a backup the Recovery Phrase opens.',
+    postQuantumLimits:
+      'It does not cover the browser’s DTLS layer under that exchange, the passkeys stored for sites (their algorithms are the sites’), the signatures of the stores and of the APK, or the backups of a Recovery Phrase created before this protection, until it is regenerated.',
   },
   keystore: {
     title: 'Biometric unlock',
@@ -1581,6 +1585,10 @@ const ptBR: Messages = {
     verifyPackage:
       'Verifique uma versão fora do app: compare este hash com o publicado na versão, depois descompacte o pacote da loja, remova _metadata/ (Chrome) ou META-INF/ (Firefox) e confira os arquivos contra o manifesto com',
     releases: 'Versões no GitHub',
+    postQuantum:
+      'Criptografia pós-quântica híbrida (X25519 + ML-KEM-768) em toda troca de chaves entre aparelhos e na parte do backup que a Frase de Recuperação abre.',
+    postQuantumLimits:
+      'Não cobre a camada DTLS do navegador sob essa troca, as passkeys guardadas para sites (os algoritmos delas são dos sites), as assinaturas das lojas e do APK, nem os backups de uma Frase de Recuperação criada antes dessa proteção, até ela ser regenerada.',
   },
   keystore: {
     title: 'Desbloqueio por biometria',

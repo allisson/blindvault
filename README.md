@@ -54,6 +54,19 @@ at least 64 MiB of memory, so guessing passwords is slow.
 **Devices meet face to face.** To add a device, both screens show the same six-digit number. You
 check that they match, and only then does any key cross over.
 
+**Ready for quantum computers, in the exchanges that carry keys.** From v1.0.0-rc.12, BlindVault
+uses hybrid post-quantum cryptography (X25519 + ML-KEM-768) in every key exchange between devices
+and in the backup's recovery keyslot, the part of a `.bvault` file the Recovery Phrase opens.
+Traffic recorded today stays closed if one of X25519 and ML-KEM is broken later. It does not cover:
+
+- the browser's DTLS layer under the device handshake, which carries nothing BlindVault trusts;
+- the passkeys stored for sites: their algorithms are the sites' choice;
+- the signatures of the stores and of the APK;
+- the recovery keyslot of a Recovery Phrase created before this protection, until you regenerate
+  the phrase, which Settings recommends.
+
+No certification exists for this, and nothing is "quantum-proof".
+
 **Every device keeps the whole vault.** Paired devices talk straight to each other over WebRTC and
 exchange changes. Each one holds a complete encrypted copy.
 
@@ -244,7 +257,8 @@ BlindVault invents no cryptography. It uses well-studied building blocks from li
 | --- | --- |
 | XChaCha20-Poly1305 | Seals each record and detects any change to it. |
 | Argon2id | Turns your local password into a key, slowly on purpose. |
-| Noise with X25519 | The handshake behind pairing, confirmed by the six-digit number. |
+| Noise with X25519 and a `psk` | The handshake behind pairing and sync, confirmed by the six-digit number. |
+| X-Wing (X25519 + ML-KEM-768) | Mixed into every handshake and seals the backup's recovery keyslot, so breaking X25519 alone opens neither. |
 | BIP39, 256 bits | Writes the random recovery secret as 24 words. |
 | Associated data (AAD) | Binds each sealed record to its vault, its ID, its key epoch and its version, so one record cannot pass for another. |
 | Padding to 256 bytes | Rounds every record's size up, so sizes reveal little. |
