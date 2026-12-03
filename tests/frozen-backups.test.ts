@@ -42,6 +42,7 @@ interface Manifest {
  */
 const FROZEN: Readonly<Record<string, string>> = {
   'v1.0.0-rc.4': 'e6c30881703b8bd9732e9a1018cf6d5483a5c9cba2e60441046c3a867fa4afae',
+  'v1.0.0-rc.12': '1ebe8a5f403e534ded3a1a3b733682c0912d92e62f7ff0ab0b68ee71dfb1f375',
 };
 
 const fixtures = Object.keys(FROZEN).sort();
@@ -212,6 +213,36 @@ describe('backups exported by published builds (D310)', () => {
     },
     120_000,
   );
+});
+
+describe('a backup exported by the first published build of D337 (D337)', () => {
+  it('is a version-3 file whose recovery keyslot is X-Wing, and keeps it after a restore', async () => {
+    const name = 'v1.0.0-rc.12';
+    const file = new Uint8Array(readFileSync(new URL(`${name}.bvault`, DIR)));
+    const manifest = JSON.parse(readFileSync(new URL(`${name}.json`, DIR), 'utf8')) as Manifest;
+    const parsed = await parseBackup(file);
+    expect(parsed.version).toBe(3);
+    const [recovery, password] = parsed.header.keyslots;
+    expect(recovery.kind).toBe('xwing');
+    expect(password?.type).toBe('password');
+    const { session, db, kek } = await restored(
+      await restoreWithPhrase(new Keyring(), parsed, manifest.phrase),
+    );
+    try {
+      expect(session.recovery?.keyslot.kind).toBe('xwing');
+      expect(session.checkRecoveryPhrase(manifest.phrase)).toBe('opens');
+      const again = await session.exportBackup({ kek: kek(), method: 'password' });
+      expect(again.recoveryKeyslot).toBe('xwing');
+      await restoreWithPhrase(
+        new Keyring(),
+        await parseBackup(concat(again.parts)),
+        manifest.phrase,
+      );
+    } finally {
+      session.lock();
+      db.close();
+    }
+  }, 120_000);
 });
 
 describe('a vault from before D337, restored from a frozen backup (D337)', () => {
