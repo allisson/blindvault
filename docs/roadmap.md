@@ -595,6 +595,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] The claim of D337 in the README, the About screen and the store listings, with what it does not cover
 - [x] Release v1.0.0-rc.12 with D337, before the external review
 - [x] A notice in the extension when the vault holds passkeys and Settings › Passkeys is off, with a button that opens the switch (`extension.md` §7.1: off by default, so a site's passkey request goes to the browser with no sign of BlindVault): where it lives, whether it can be dismissed and its copy in en and pt-BR decided in a new decision first; the permission still requested only on the switch's click, and the switch still off by default. Decided in D338: in the vault's notices, with "Not now" until the next lock, and one line in the passkey's card
+- [x] Release v1.0.0-rc.13 with the notice of D338, before the external review
 
 ### Release Gate → v1.0
 
