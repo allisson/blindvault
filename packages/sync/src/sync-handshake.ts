@@ -1,16 +1,18 @@
-// The sync handshake of `sync-protocol.md` §5 (CRYPTO-INV-008, D217): Noise_KK between two
-// registered devices, each with its identity and the peer's public key from its Device record, under
-// `prologue_KK` over both reconnection payloads as transmitted and both DTLS fingerprints. Each
-// handshake message is one transport message with an empty payload; after the second, every
-// message travels inside the Noise channel. A failure sends nothing: the peer learns of it from the
-// close.
+// The sync handshake of `sync-protocol.md` §5 (CRYPTO-INV-008, D217, D337): the hybrid
+// Noise_XKpsk3 between two registered devices, each with its identity and the peer's public key from
+// its Device record, under `prologue_XK` over both reconnection payloads as transmitted and both
+// DTLS fingerprints, its psk keyed by `K_syncPsk`. I holds R's key as the pre-message; R accepts in
+// message 3 only the static key of the peer the user picked. Each handshake message is one
+// transport message; after the third, every message travels inside the Noise channel. A failure
+// sends nothing: the peer learns of it from the close.
 
 import {
   EncodingError,
   type DeviceIdentity,
-  type NoiseHandshake,
+  type HybridHandshake,
   NoiseError,
-  startNoiseKK,
+  type SymmetricKey,
+  startNoiseXK,
   syncPrologue,
 } from '@blindvault/crypto';
 
@@ -19,9 +21,9 @@ import { HandshakeError } from './handshake';
 import type { Role } from './payload';
 import { type Transport, TransportClosedError } from './transport';
 
-/** What `prologue_KK` binds of one side's reconnection payload. */
+/** What `prologue_XK` binds of one side's reconnection payload. */
 export interface SessionPayload {
-  /** The `Noise_K` message `m` exactly as transmitted, without the version byte. */
+  /** The `Noise_Kpsk0` message `m` exactly as transmitted, without the version byte. */
   readonly message: Uint8Array;
   /** The DTLS fingerprint the payload carries. */
   readonly fingerprint: Uint8Array;
@@ -32,6 +34,8 @@ export interface SyncHandshakeOptions {
   readonly identity: DeviceIdentity;
   /** The peer's public key, from the peer's Device record. */
   readonly peerPublicKey: Uint8Array;
+  /** `K_syncPsk`, from the session's Master Key subkeys (D337). */
+  readonly syncPskKey: SymmetricKey;
   /** I's payload, which I sent and R opened. */
   readonly initiator: SessionPayload;
   /** R's payload, which R sent and I opened. */
@@ -46,7 +50,7 @@ export interface SyncHandshake {
 }
 
 /**
- * Runs `Noise_KK` over `transport`, I as initiator. On any failure the transport is closed, the
+ * Runs `Noise_XKpsk3` over `transport`, I as initiator. On any failure the transport is closed, the
  * handshake state is wiped and a `HandshakeError` is thrown: `closed` when the link closed (the
  * peer may have refused), `invalid` when this side refused a message or its own inputs.
  */
@@ -54,12 +58,13 @@ export async function syncHandshake(
   transport: Transport,
   options: SyncHandshakeOptions,
 ): Promise<SyncHandshake> {
-  let handshake: NoiseHandshake | undefined;
+  let handshake: HybridHandshake | undefined;
   try {
-    const noise = startNoiseKK({
+    const noise = startNoiseXK({
       initiator: options.role === 'initiator',
       identity: options.identity,
       peerPublicKey: options.peerPublicKey,
+      syncPskKey: options.syncPskKey,
       prologue: syncPrologue(
         options.initiator.message,
         options.responder.message,
@@ -70,23 +75,23 @@ export async function syncHandshake(
     handshake = noise;
 
     const read = async () => {
-      if (noise.readMessage(await transport.receive()).length !== 0) {
-        throw new HandshakeError('invalid');
-      }
+      noise.readMessage(await transport.receive());
     };
     if (options.role === 'initiator') {
       await transport.send(noise.writeMessage());
       await read();
+      await transport.send(noise.writeMessage());
     } else {
       await read();
       await transport.send(noise.writeMessage());
+      await read();
     }
 
     const result = noise.result;
     /* v8 ignore next */
     if (!result) throw new HandshakeError('invalid');
     const channel = noiseChannel(transport, result.transport);
-    // Noise_KK authenticated both registered devices: the cap on unread bytes goes (D264).
+    // Noise_XKpsk3 authenticated both registered devices: the cap on unread bytes goes (D264).
     channel.authenticated();
     return { handshakeHash: result.handshakeHash, channel };
   } catch (error) {

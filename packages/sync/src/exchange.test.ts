@@ -1,7 +1,13 @@
 // The summaries and the transfer of divergent records (`sync-protocol.md` §7 to §9, D222), over a
-// real `Noise_KK` on the in-memory link.
+// real `Noise_XKpsk3` on the in-memory link.
 
-import { Keyring, RecordType, generateDeviceIdentity, initCrypto } from '@blindvault/crypto';
+import {
+  Keyring,
+  RecordType,
+  generateDeviceIdentity,
+  generateKey,
+  initCrypto,
+} from '@blindvault/crypto';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -130,7 +136,7 @@ describe('what each side sends (sync-protocol.md §8)', () => {
 });
 
 /**
- * Two sessions after a real `Noise_KK` over the in-memory link. `bChannel` sends under b's session,
+ * Two sessions after a real `Noise_XKpsk3` over the in-memory link. `bChannel` sends under b's session,
  * for the messages b's protocol would never send.
  */
 async function sessions(options: MemoryPairOptions = {}) {
@@ -143,9 +149,22 @@ async function sessions(options: MemoryPairOptions = {}) {
     fingerprint: new Uint8Array(32).fill(fill + 1),
   });
   const both = { initiator: payload(0x10), responder: payload(0x30) };
+  const syncPskKey = generateKey(keyring);
   const [i, r] = await Promise.all([
-    syncHandshake(link.a, { role: 'initiator', identity: a, peerPublicKey: b.publicKey, ...both }),
-    syncHandshake(link.b, { role: 'responder', identity: b, peerPublicKey: a.publicKey, ...both }),
+    syncHandshake(link.a, {
+      role: 'initiator',
+      identity: a,
+      peerPublicKey: b.publicKey,
+      syncPskKey,
+      ...both,
+    }),
+    syncHandshake(link.b, {
+      role: 'responder',
+      identity: b,
+      peerPublicKey: a.publicKey,
+      syncPskKey,
+      ...both,
+    }),
   ]);
   return { link, a: new SyncSession(i.channel), b: new SyncSession(r.channel) };
 }

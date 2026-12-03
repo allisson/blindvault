@@ -22,12 +22,23 @@ beforeAll(initCrypto);
 const bytes = (...values: number[]) => Uint8Array.from(values);
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-/** Two NoiseTransports from a real Noise_XX handshake. */
+/** Two NoiseTransports from a real Noise_XXpsk3 handshake. */
 function ciphers(): { a: NoiseTransport; b: NoiseTransport } {
   const keyring = new Keyring();
   const prologue = new Uint8Array(8);
-  const i = startNoiseXX({ initiator: true, prologue, identity: generateDeviceIdentity(keyring) });
-  const r = startNoiseXX({ initiator: false, prologue, identity: generateDeviceIdentity(keyring) });
+  const pairingSecret = new Uint8Array(32).fill(9);
+  const i = startNoiseXX({
+    initiator: true,
+    prologue,
+    identity: generateDeviceIdentity(keyring),
+    pairingSecret,
+  });
+  const r = startNoiseXX({
+    initiator: false,
+    prologue,
+    identity: generateDeviceIdentity(keyring),
+    pairingSecret,
+  });
   r.readMessage(i.writeMessage());
   i.readMessage(r.writeMessage());
   r.readMessage(i.writeMessage());

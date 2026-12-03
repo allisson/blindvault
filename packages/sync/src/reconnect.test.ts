@@ -2,13 +2,15 @@ import {
   type DeviceIdentity,
   EncodingError,
   Keyring,
+  type SymmetricKey,
   generateDeviceIdentity,
+  importTransferKey,
   initCrypto,
   loadDeviceIdentity,
 } from '@blindvault/crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import vectors from '../test-vectors/sync-v2.json' with { type: 'json' };
+import vectors from '../test-vectors/sync-v3.json' with { type: 'json' };
 import type { Candidate, CandidateKind } from './link-fields';
 import type { PayloadExpectation } from './payload';
 import {
@@ -66,8 +68,11 @@ function expectation(e: { role: string; sessionId?: string }): PayloadExpectatio
 }
 
 let devices: Record<DeviceName, DeviceIdentity>;
+let syncPskKey: SymmetricKey, otherSyncPskKey: SymmetricKey;
 beforeAll(() => {
   const keyring = new Keyring();
+  syncPskKey = importTransferKey(keyring, hex(v.syncPskKey));
+  otherSyncPskKey = importTransferKey(keyring, hex(v.otherSyncPskKey));
   const load = (name: DeviceName) => {
     const d = v.devices[name];
     return loadDeviceIdentity(keyring, hex(d.publicKey), hex(d.staticSecret));
@@ -81,6 +86,7 @@ function keys(receiver: string, peer: string): ReconnectionKeys {
     identity: devices[receiver as DeviceName],
     peerPublicKey: devices[peer as DeviceName].publicKey,
     vaultId: hex(v.vaultId),
+    syncPskKey,
   };
 }
 
@@ -110,7 +116,7 @@ if (!offerVector || !answerVector) throw new Error('missing vectors');
 const offer = reconnection(offerVector.payload);
 const answer = reconnection(answerVector.payload);
 
-describe('reconnection payload v2 (sync-protocol.md §4, D213, D214)', () => {
+describe('reconnection payload v3 (sync-protocol.md §4, D213, D214, D337)', () => {
   it('bounds m by the shortest and longest plaintext of §4.1', () => {
     expect([MIN_RECONNECTION_MESSAGE_LENGTH, MAX_RECONNECTION_MESSAGE_LENGTH]).toEqual([
       v.minMessageLength,
@@ -143,7 +149,7 @@ describe('reconnection payload v2 (sync-protocol.md §4, D213, D214)', () => {
       });
       expect(opened.reconnection).toEqual(offer);
       expect(opened.message).toEqual(sealed.message);
-      expect(sealed.bytes).toEqual(Uint8Array.from([2, ...sealed.message]));
+      expect(sealed.bytes).toEqual(Uint8Array.from([3, ...sealed.message]));
       expect(sealed.message.length).toBe(hex(offerVector.message).length);
     });
 
@@ -178,6 +184,19 @@ describe('reconnection payload v2 (sync-protocol.md §4, D213, D214)', () => {
       );
       expect(
         openReconnection(sealed.text, { ...to, vaultId: otherVault }, { role: 'initiator' })
+          .reconnection,
+      ).toEqual(offer);
+    });
+
+    it("binds K_syncPsk: a payload of the right static keys under another vault's Master Key is refused", () => {
+      const from = keys('initiator', 'responder');
+      const to = keys('responder', 'initiator');
+      const sealed = seal(offer, { ...from, syncPskKey: otherSyncPskKey });
+      expect(reason(() => openReconnection(sealed.text, to, { role: 'initiator' }))).toBe(
+        'not-from-peer',
+      );
+      expect(
+        openReconnection(sealed.text, { ...to, syncPskKey: otherSyncPskKey }, { role: 'initiator' })
           .reconnection,
       ).toEqual(offer);
     });
@@ -256,7 +275,7 @@ describe('reconnection payload v2 (sync-protocol.md §4, D213, D214)', () => {
     const [c] = v.valid;
     if (!c) throw new Error('no vector');
     const bytes = decodeReconnectionText(c.text);
-    expect(toHex(bytes)).toBe(`02${c.message}`);
+    expect(toHex(bytes)).toBe(`03${c.message}`);
     expect(encodeReconnectionText(bytes)).toBe(c.text);
     expect(
       openBytes(bytes, keys(c.receiver, c.sender), expectation(c.expect)).reconnection,

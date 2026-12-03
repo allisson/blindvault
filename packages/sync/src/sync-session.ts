@@ -1,4 +1,4 @@
-// The messages of a sync session over the Noise channel of `Noise_KK` (`sync-protocol.md` §5, §11,
+// The messages of a sync session over the Noise channel of `Noise_XKpsk3` (`sync-protocol.md` §5, §11,
 // CRYPTO-INV-009), on the session shared with pairing (`channel-session.ts`): every message after
 // the handshake is framed in the channel, decoded strictly, and `abort` ends the session on both
 // sides with its reason (§11.2). The order of sections 6 to 10 is each stage's to check: the
@@ -32,7 +32,7 @@ const SYNC: SessionProtocol<SyncMessage, SyncAbortReason, SyncError> = {
 };
 
 /**
- * The messages of one sync session, over the Noise channel of a completed `Noise_KK`. One reader at
+ * The messages of one sync session, over the Noise channel of a completed `Noise_XKpsk3`. One reader at
  * a time: each stage reads the messages it expects.
  */
 export class SyncSession extends ChannelSession<SyncMessage, SyncAbortReason, SyncError> {

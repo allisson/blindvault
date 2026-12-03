@@ -196,6 +196,7 @@ const offer: Payload = {
   formatVersions: [1],
   recordTypes: [1, 2, 3, 4, 5, 6],
   commitment: new Uint8Array(32),
+  secret: new Uint8Array(32),
 };
 
 describe('payload → remote SDP (pairing-protocol.md §4)', () => {

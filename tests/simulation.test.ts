@@ -157,7 +157,7 @@ async function devices() {
   return { clock, all: [laptop, phone, tablet] as const };
 }
 
-/** One sync between `x` and `y` through `Noise_KK`, the summaries and the transfer of §7 to §9. */
+/** One sync between `x` and `y` through `Noise_XKpsk3`, the summaries and the transfer of §7 to §9. */
 async function sync(
   x: VaultSession,
   y: VaultSession,
@@ -175,12 +175,14 @@ async function sync(
       role: 'initiator',
       identity: gx.identity,
       peerPublicKey: gx.peerPublicKey,
+      syncPskKey: gx.syncPskKey,
       ...both,
     }),
     syncHandshake(link.b, {
       role: 'responder',
       identity: gy.identity,
       peerPublicKey: gy.peerPublicKey,
+      syncPskKey: gy.syncPskKey,
       ...both,
     }),
   ]);

@@ -1,6 +1,6 @@
 // The pairing of overview §8.4 as this app runs it (pairing-protocol.md, D202, D203): A invites
 // from its unlocked vault, B joins from an installation with no vault. Each side is one flow over
-// `packages/sync`: the payloads exchanged by copy/paste, WebRTC, Noise_XX, the SAS the user
+// `packages/sync`: the payloads exchanged by copy/paste, WebRTC, Noise_XXpsk3, the SAS the user
 // compares on both devices, then the transfer. A re-admission (§9, D206, D207) runs between two
 // unlocked devices of the same vault, either one showing its text first. The controller owns the
 // flow, ends it on a lock (D93) and runs B's commit; this module holds no key of its own and logs
@@ -417,6 +417,7 @@ export class Inviting extends Flow {
         {
           sessionId: randomBytes(16),
           commitment: drawn.commitment,
+          secret: drawn.secret,
           holdsVault: true,
           formatVersions: FORMAT_VERSIONS,
           recordTypes: RECORD_TYPES,
@@ -656,6 +657,7 @@ export class Readmitting extends Flow {
         {
           sessionId: randomBytes(16),
           commitment: drawn.commitment,
+          secret: drawn.secret,
           holdsVault: true,
           formatVersions: FORMAT_VERSIONS,
           recordTypes: RECORD_TYPES,

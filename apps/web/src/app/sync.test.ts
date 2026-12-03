@@ -1,12 +1,18 @@
 // The manual sync flow (sync-protocol.md §3 to §5, §11, §12, D215 to D218): two flows, each with its
-// own identity, over an in-memory link in place of WebRTC. The payload, the delivery, `Noise_KK` and
+// own identity, over an in-memory link in place of WebRTC. The payload, the delivery, `Noise_XKpsk3` and
 // the session messages are tested in `packages/sync`; here, what the screens drive: the texts, the
 // refusals that keep the wait going, the handshake (D217), the connection and its end, by `abort`
 // once the session is open (D218), and a retired peer told so and nothing else, right after the
 // handshake (D219) or once it becomes retired during the session (D220); the summaries, the transfer
 // and the commit that follow (D222), and the live session after them (D225).
 
-import { Keyring, generateDeviceIdentity, initCrypto, sealBlob } from '@blindvault/crypto';
+import {
+  Keyring,
+  generateDeviceIdentity,
+  generateKey,
+  initCrypto,
+  sealBlob,
+} from '@blindvault/crypto';
 import {
   type ConnectionOptions,
   type LinkFields,
@@ -156,6 +162,12 @@ const EMPTY = {
   watch: () => () => undefined,
 };
 
+/** The vault's K_syncPsk, which every device of the vault derives from its Master Key. */
+let syncPskKey: ReturnType<typeof generateKey>;
+beforeAll(() => {
+  syncPskKey = generateKey(new Keyring());
+});
+
 function devices() {
   const identities = {
     i: generateDeviceIdentity(new Keyring()),
@@ -170,6 +182,7 @@ function devices() {
     peerName: peer,
     peerRetirement: () => Promise.resolve(undefined),
     mergeOwnRetirement: () => Promise.reject(new Error('unexpected retired')),
+    syncPskKey,
     ...EMPTY,
   });
   return { identities, grant };
@@ -232,16 +245,18 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
     await stage(i, 'synced');
     await stage(r, 'synced');
     expect(net.options.map((o) => o.iceServers)).toEqual([[], []]);
-    // The two Noise_KK messages come first (CRYPTO-INV-008, D217); the rest is sealed in the channel.
-    expect(sent.slice(0, 2)).toEqual([
-      ['a-to-b', 48],
-      ['b-to-a', 48],
+    // The three Noise_XKpsk3 messages come first (CRYPTO-INV-008, CRYPTO-INV-031, D217, D337); the
+    // rest is sealed in the channel.
+    expect(sent.slice(0, 3)).toEqual([
+      ['a-to-b', 1264],
+      ['b-to-a', 1168],
+      ['a-to-b', 64],
     ]);
-    expect(sent.slice(2).every(([, length]) => length > 16)).toBe(true);
+    expect(sent.slice(3).every(([, length]) => length > 16)).toBe(true);
     expect(await i.submit(answer)).toBe('unavailable');
   });
 
-  it('fails as unverified when the peer does not complete Noise_KK, sending nothing else (D217)', async () => {
+  it('fails as unverified when the peer does not complete Noise_XKpsk3, sending nothing else (D217)', async () => {
     let seen = 0;
     const sent: number[] = [];
     const { i, r, answer } = await exchanged(
@@ -259,10 +274,10 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
     expect(await i.submit(answer)).toBe('ok');
     expect(await stage(r, 'failed')).toEqual({ kind: 'failed', reason: 'unverified' });
     expect(await stage(i, 'failed')).toEqual({ kind: 'failed', reason: 'closed' });
-    expect(sent).toEqual([48]);
+    expect(sent).toEqual([1264]);
   });
 
-  it('no longer expires once Noise_KK completed (§12)', async () => {
+  it('no longer expires once Noise_XKpsk3 completed (§12)', async () => {
     vi.useFakeTimers();
     const { i, r, answer } = await exchanged();
     expect(await i.submit(answer)).toBe('ok');
@@ -285,11 +300,11 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
     f.i.end();
   });
 
-  it('shows texts that carry only the version and one Noise_K message (§4.1)', async () => {
+  it('shows texts that carry only the version and one Noise_Kpsk0 message (§4.1)', async () => {
     const { offer, answer } = await exchanged();
     for (const text of [offer, answer]) {
       const bytes = decodeReconnectionText(text);
-      expect(bytes[0]).toBe(2);
+      expect(bytes[0]).toBe(3);
       expect(bytes.length).toBeGreaterThan(133);
     }
   });
@@ -354,7 +369,7 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
     f.other.end();
   });
 
-  it('expires 10 minutes after its payload, before Noise_KK (§12)', async () => {
+  it('expires 10 minutes after its payload, before Noise_XKpsk3 (§12)', async () => {
     vi.useFakeTimers();
     const f = flows();
     f.i.begin();
@@ -411,7 +426,7 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
     },
   );
 
-  it('ends before Noise_KK with no abort, and closes at once', async () => {
+  it('ends before Noise_XKpsk3 with no abort, and closes at once', async () => {
     const sent: number[] = [];
     const { r, net } = await exchanged(
       network({
@@ -431,7 +446,7 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
     ['an abort retired-peer with no retired before it (§6, D219)', 'abort'],
     ['a second committed (§11.1, D222)', 'committed'],
   ] as const)('fails with protocol-error on %s', async (_case, kind) => {
-    // R is played here, so it can send what the flow never sends: a message after Noise_KK.
+    // R is played here, so it can send what the flow never sends: a message after Noise_XKpsk3.
     const net = network();
     const { identities } = devices();
     const i = new Syncing({
@@ -446,6 +461,7 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
         peerName: 'r',
         peerRetirement: () => Promise.resolve(undefined),
         mergeOwnRetirement: () => Promise.reject(new Error('unexpected retired')),
+        syncPskKey,
         ...EMPTY,
       },
       role: 'initiator',
@@ -453,7 +469,12 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
     });
     i.begin();
     const offerText = textOf(await stage(i, 'offer'));
-    const keys = { identity: identities.r, peerPublicKey: identities.i.publicKey, vaultId: VAULT };
+    const keys = {
+      identity: identities.r,
+      peerPublicKey: identities.i.publicKey,
+      vaultId: VAULT,
+      syncPskKey,
+    };
     const offer = openReconnection(decodeReconnectionText(offerText), keys, { role: 'initiator' });
     const link: LinkFields = {
       ...offer.reconnection,
@@ -469,6 +490,7 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
       role: 'responder',
       identity: identities.r,
       peerPublicKey: identities.i.publicKey,
+      syncPskKey,
       initiator: { message: offer.message, fingerprint: offer.reconnection.fingerprint },
       responder: { message: sealed.message, fingerprint: link.fingerprint },
     });
@@ -639,10 +661,10 @@ describe('retired peer (sync-protocol.md §6, D31, D45, D219)', () => {
     expect(await stage(i, 'failed')).toEqual({ kind: 'failed', reason: 'retired-peer' });
     expect(await stage(r, 'failed')).toEqual({ kind: 'failed', reason: 'retired' });
     expect(merged).toEqual([RETIRED]);
-    // The two handshake messages, then I's `retired` and `abort`: nothing else from I. R, which
+    // The three handshake messages, then I's `retired` and `abort`: nothing else from I. R, which
     // does not hold I retired, began its summary meanwhile.
-    expect(sent.slice(0, 2)).toEqual(['a-to-b', 'b-to-a']);
-    expect(sent.slice(2).filter((d) => d === 'a-to-b')).toHaveLength(2);
+    expect(sent.slice(0, 3)).toEqual(['a-to-b', 'b-to-a', 'a-to-b']);
+    expect(sent.slice(3).filter((d) => d === 'a-to-b')).toHaveLength(2);
   });
 
   it('aborts with protocol-error, merging nothing, on a retired the vault refuses', async () => {
@@ -668,7 +690,7 @@ describe('retired peer (sync-protocol.md §6, D31, D45, D219)', () => {
       kind: 'failed',
       reason: 'peer-verification-failed',
     });
-    expect(sent.slice(2).filter((d) => d === 'a-to-b')).toHaveLength(1);
+    expect(sent.slice(3).filter((d) => d === 'a-to-b')).toHaveLength(1);
   });
 
   it('ends both as retired-peer when each holds the other retired, merging nothing', async () => {
@@ -691,7 +713,7 @@ describe('retired peer (sync-protocol.md §6, D31, D45, D219)', () => {
     let reads = 0;
     const { i, r } = await retiring(
       () => ({
-        // The check after Noise_KK waits; the one after the merge does not.
+        // The check after Noise_XKpsk3 waits; the one after the merge does not.
         peerRetirement: () =>
           reads++ === 0
             ? new Promise<undefined>((resolve) => {
@@ -740,7 +762,7 @@ describe('retired peer (sync-protocol.md §6, D31, D45, D219)', () => {
       expect(sent.slice(before)).toEqual(['a-to-b', 'a-to-b']);
     });
 
-    it('sends one retired and one abort, and never shows connected, when it turns retired during the check after Noise_KK', async () => {
+    it('sends one retired and one abort, and never shows connected, when it turns retired during the check after Noise_XKpsk3', async () => {
       const vault = retirable();
       let release!: () => void;
       const blocked = new Promise<void>((resolve) => {
@@ -772,7 +794,7 @@ describe('retired peer (sync-protocol.md §6, D31, D45, D219)', () => {
       expect(await stage(r, 'failed')).toEqual({ kind: 'failed', reason: 'retired' });
       expect(seen.i).not.toContain('connected');
       expect(merged).toEqual([RETIRED]);
-      expect(sent.slice(2).filter((d) => d === 'a-to-b')).toHaveLength(2);
+      expect(sent.slice(3).filter((d) => d === 'a-to-b')).toHaveLength(2);
     });
 
     it('sends nothing but abort when the record turns out to fail verification', async () => {
@@ -794,7 +816,7 @@ describe('retired peer (sync-protocol.md §6, D31, D45, D219)', () => {
       expect(sent.slice(before)).toEqual(['a-to-b']);
     });
 
-    it('reads nothing before Noise_KK, which checks it anyway, nor once the flow ended', async () => {
+    it('reads nothing before Noise_XKpsk3, which checks it anyway, nor once the flow ended', async () => {
       const vault = retirable();
       const early = new Syncing({
         port: network().port,
@@ -1211,7 +1233,7 @@ describe('blob phase of the live session (sync-protocol.md §10.1, D278)', () =>
     await vi.waitFor(() => {
       expect(iv.held.get(iv.hex(a.blobId))).toEqual(a.blob);
     });
-    // After Noise_KK, before `committed`, then before the blob leaves (§6).
+    // After Noise_XKpsk3, before `committed`, then before the blob leaves (§6).
     expect(log).toEqual(['check', 'check', 'check', 'read']);
     // Counted once written, so an attachment waiting for it checks again (attachments.md §7).
     await vi.waitFor(() => {

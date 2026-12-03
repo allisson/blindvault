@@ -442,7 +442,7 @@ export interface OpenPairingOptions {
 export interface PairingGrant {
   readonly vaultId: Uint8Array;
   readonly masterKey: SymmetricKey;
-  /** This device's identity, for the `Noise_XX` handshake (pairing-protocol.md §5); wiped on lock. */
+  /** This device's identity, for the `Noise_XXpsk3` handshake (pairing-protocol.md §5); wiped on lock. */
   readonly identity: DeviceIdentity;
   /**
    * Writes, in one commit, the Device record of `publicKey` with `displayName`, and this device's
@@ -507,7 +507,7 @@ export interface ReadmissionResult extends MergeResult {
  * `JoinRejectedError`, with the abort reason to send.
  */
 export interface ReadmissionGrant {
-  /** This device's identity, for the `Noise_XX` handshake (pairing-protocol.md §5). */
+  /** This device's identity, for the `Noise_XXpsk3` handshake (pairing-protocol.md §5). */
   readonly identity: DeviceIdentity;
   /** This device's key-confirmation MAC for its own role (crypto-spec.md §13). */
   mac(role: 'initiator' | 'responder', handshakeHash: Uint8Array): Uint8Array;
@@ -559,18 +559,21 @@ export interface SyncResult extends ReadmissionResult {
 
 /**
  * A sync with one peer on this device (sync-protocol.md §3, §4, D216): what the reconnection payload
- * and `Noise_KK` take. No key leaves the session but the identity's handle.
+ * and `Noise_XKpsk3` take. No key leaves the session but the handles of the identity and of
+ * `K_syncPsk`.
  */
 export interface SyncGrant {
-  /** This device's identity, for `Noise_K` and `Noise_KK` (sync-protocol.md §4.2, §5). */
+  /** This device's identity, for `Noise_Kpsk0` and `Noise_XKpsk3` (sync-protocol.md §4.2, §5). */
   readonly identity: DeviceIdentity;
+  /** `K_syncPsk`, which keys the psk of both (D337); wiped on lock with the session. */
+  readonly syncPskKey: SymmetricKey;
   readonly vaultId: Uint8Array;
   /** The peer's static public key, from its Device record. */
   readonly peerPublicKey: Uint8Array;
   readonly peerDeviceId: Uint8Array;
   readonly peerName: string;
   /**
-   * §6 (D31, D45, D219), right after `Noise_KK`: the envelope of the peer's Device record when this
+   * §6 (D31, D45, D219), right after `Noise_XKpsk3`: the envelope of the peer's Device record when this
    * device holds it retired, read again from storage and verified, to send as `retired`; otherwise
    * `undefined`. `SyncRejectedError` (`verification-failed`) when the stored record fails.
    */
@@ -2751,6 +2754,7 @@ export class VaultSession {
     const id = peerDeviceId.slice();
     return {
       identity: this.#identity,
+      syncPskKey: this.#subkeys.syncPsk,
       vaultId: this.vaultId,
       blobs: this.blobGrant(),
       peerPublicKey: peer.device.value.publicKey.slice(),

@@ -27,7 +27,7 @@ import { Wizard, WizardActions, type WizardStep, useStep } from './Wizard';
 // chooses on each whether it shows its code first or reads the other's. Each code is shown as a QR
 // code and as text, and the other device scans or pastes it (D208); a code that does not open says
 // why and the wait goes on (D215). The flow lives in the controller, so a lock ends it whatever is
-// on screen. Once `Noise_KK` has verified the peer (D217), both exchange their records, and each shows
+// on screen. Once `Noise_XKpsk3` has verified the peer (D217), both exchange their records, and each shows
 // what its merge did, its notices and the records it rejected (D222); either side's end shows on the
 // other with its reason (D218). A retired device is told it is retired through the same screens,
 // which then send it only its retired record (D219).

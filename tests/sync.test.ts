@@ -1,4 +1,4 @@
-// Gate D (Phase 5): a sync end to end over the in-memory transport, through the real `Noise_KK`
+// Gate D (Phase 5): a sync end to end over the in-memory transport, through the real `Noise_XKpsk3`
 // handshake, the summaries, the selection of §8 and the transfer of §9, with both vaults in
 // IndexedDB (sync-protocol.md §1, §7 to §9, D6, D56, D222, D223). The app wires sync to the vault
 // the same way, with the checks of §6 and `committed` around it.
@@ -58,6 +58,26 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { joined } from './backup-file';
+
+/** The seed of every X-Wing key pair the handshakes draw, to look for on the link (CRYPTO-INV-031). */
+const xwingSeeds: Uint8Array[] = [];
+// The handshake draws its X-Wing key pair here; the test draws the seed itself, through the public
+// API, so it knows the secret key the pair holds. The pair is the one libsodium would give for it.
+vi.mock('../packages/crypto/src/xwing', async (actual) => {
+  const xwing = await actual<typeof import('../packages/crypto/src/xwing')>();
+  // Not through @blindvault/crypto, which imports this module.
+  const { randomBytes } = await import('../packages/crypto/src/sodium');
+  return {
+    ...xwing,
+    generateXWingKeyPair: (keyring: Keyring) => {
+      const seed = randomBytes(32);
+      xwingSeeds.push(seed.slice());
+      const pair = xwing.xwingKeyPairFromSeed(keyring, seed);
+      seed.fill(0);
+      return pair;
+    },
+  };
+});
 import { attachment, vaultBlobs } from './blobs';
 
 beforeAll(initCrypto);
@@ -159,7 +179,7 @@ async function peers() {
 }
 
 /**
- * One sync between `x` and `y` through `Noise_KK`, the summaries and the transfer; `sent` changes
+ * One sync between `x` and `y` through `Noise_XKpsk3`, the summaries and the transfer; `sent` changes
  * what `x` sends, as a newer app would.
  */
 async function sync(
@@ -181,12 +201,14 @@ async function sync(
       role: 'initiator',
       identity: gx.identity,
       peerPublicKey: gx.peerPublicKey,
+      syncPskKey: gx.syncPskKey,
       ...both,
     }),
     syncHandshake(link.b, {
       role: 'responder',
       identity: gy.identity,
       peerPublicKey: gy.peerPublicKey,
+      syncPskKey: gy.syncPskKey,
       ...both,
     }),
   ]);
@@ -730,12 +752,14 @@ async function liveSync(
       role: 'initiator',
       identity: gx.identity,
       peerPublicKey: gx.peerPublicKey,
+      syncPskKey: gx.syncPskKey,
       ...both,
     }),
     syncHandshake(link.b, {
       role: 'responder',
       identity: gy.identity,
       peerPublicKey: gy.peerPublicKey,
+      syncPskKey: gy.syncPskKey,
       ...both,
     }),
   ]);
@@ -1385,9 +1409,9 @@ describe('duplicate, out-of-order and repeated messages (sync-protocol.md §10, 
           },
         }),
       );
-      // The second message from X is its first after Noise_KK; a reorder needs a next message, and
-      // X sends one without waiting for Y only from there.
-      const from = fault === 'duplicate' ? 1 : 2;
+      // The third message from X is its first after Noise_XKpsk3; a reorder needs a next message,
+      // and X sends one without waiting for Y only from there.
+      const from = fault === 'duplicate' ? 1 : 3;
       const to = fault === 'reorder' ? total - 1 : total;
       expect(to - from).toBeGreaterThan(3);
       for (let at = from; at <= to; at++) {
@@ -1414,7 +1438,7 @@ describe('duplicate, out-of-order and repeated messages (sync-protocol.md §10, 
 });
 
 describe('the Master Key over a sync (overview §17, CRYPTO-INV-002, Gate D)', () => {
-  it('no message of a sync, nor any frame on the link, carries the Master Key, either way', async () => {
+  it('no message of a sync, nor any frame on the link, carries the Master Key, K_syncPsk or the X-Wing secret key, either way', async () => {
     const { x, y, words } = await peers();
     const keyring = new Keyring();
     const caller = new Keyring();
@@ -1422,7 +1446,9 @@ describe('the Master Key over a sync (overview §17, CRYPTO-INV-002, Gate D)', (
     caller.wipeAll();
     const backup = await restoreWithPhrase(keyring, await parseBackup(joined(file)), words);
     const masterKey = exportTransferKey(backup.masterKey);
+    const syncPsk = exportTransferKey(deriveMasterSubkeys(keyring, backup.masterKey).syncPsk);
     keyring.wipeAll();
+    xwingSeeds.length = 0;
 
     await x.createItem(login('From X'));
     await y.createItem(login('From Y'));
@@ -1444,6 +1470,13 @@ describe('the Master Key over a sync (overview §17, CRYPTO-INV-002, Gate D)', (
     expect(frames.length).toBeGreaterThan(messages.length);
     expect(frames.some(holds)).toBe(false);
     masterKey.fill(0);
+    // Nor K_syncPsk, nor the secret key of the X-Wing pair X drew for Noise_XKpsk3 (CRYPTO-INV-031).
+    expect(xwingSeeds).toHaveLength(1);
+    expect(frames[0]?.length).toBe(1264);
+    for (const secret of [syncPsk, ...xwingSeeds]) {
+      expect(frames.some((f) => Buffer.from(f).includes(Buffer.from(secret)))).toBe(false);
+    }
+    syncPsk.fill(0);
   });
 });
 
@@ -1577,6 +1610,7 @@ describe('a reconnection payload of another session or to another device (sync-p
   const keys = (grant: Grant): ReconnectionKeys => ({
     identity: grant.identity,
     peerPublicKey: grant.peerPublicKey,
+    syncPskKey: grant.syncPskKey,
     vaultId: grant.vaultId,
   });
 
@@ -1628,7 +1662,7 @@ describe('a reconnection payload of another session or to another device (sync-p
     message: Uint8Array;
     fingerprint: Uint8Array;
   }
-  /** `Noise_KK` with what each side bound: its own payload and the peer's it took. */
+  /** `Noise_XKpsk3` with what each side bound: its own payload and the peer's it took. */
   async function handshake(
     gi: Grant,
     gr: Grant,
@@ -1641,12 +1675,14 @@ describe('a reconnection payload of another session or to another device (sync-p
         role: 'initiator',
         identity: gi.identity,
         peerPublicKey: gi.peerPublicKey,
+        syncPskKey: gi.syncPskKey,
         ...atI,
       }),
       syncHandshake(pipe.b, {
         role: 'responder',
         identity: gr.identity,
         peerPublicKey: gr.peerPublicKey,
+        syncPskKey: gr.syncPskKey,
         ...atR,
       }),
     ]);
@@ -1687,7 +1723,7 @@ describe('a reconnection payload of another session or to another device (sync-p
     expect(await handshake(gx, gy, both, both)).toEqual(['fulfilled', 'fulfilled']);
   });
 
-  it("opens X's offer of an earlier session at Y, whose answer X refuses, and Noise_KK fails on it", async () => {
+  it("opens X's offer of an earlier session at Y, whose answer X refuses, and Noise_XKpsk3 fails on it", async () => {
     const { x, y } = await peers();
     const gx = x.openSync(y.deviceId);
     const gy = y.openSync(x.deviceId);
@@ -1695,14 +1731,14 @@ describe('a reconnection payload of another session or to another device (sync-p
     const old = seal(gx, 'initiator', earlier);
     const id = sessionId();
     const offer = seal(gx, 'initiator', id);
-    // The old offer, replayed, reaches Y first: it opens, since Noise_K gives no replay protection.
+    // The old offer, replayed, reaches Y first: it opens, since Noise_Kpsk0 gives no replay protection.
     const atY = await receive(gy, { role: 'initiator' }, [old, offer]);
     expect(atY).toEqual({ message: old.message, refused: [] });
     const answer = seal(gy, 'responder', earlier);
     // X waits for an answer to this session: Y's is for the old one.
     const atX = await receive(gx, { role: 'responder', sessionId: id }, [answer]);
     expect(atX).toEqual({ message: undefined, refused: ['malformed'] });
-    // Connected anyway, each binds a different offer: Noise_KK fails on both sides.
+    // Connected anyway, each binds a different offer: Noise_XKpsk3 fails on both sides.
     expect(
       await handshake(
         gx,
@@ -1725,7 +1761,12 @@ describe('a reconnection payload of another session or to another device (sync-p
     expect(atY).toEqual({ message: offer.message, refused: ['not-from-peer'] });
     // The Tablet opens it: it was sealed to the Tablet, not broken.
     const atTablet = await receive(
-      { identity: tabletIdentity, peerPublicKey: gx.identity.publicKey, vaultId: gx.vaultId },
+      {
+        identity: tabletIdentity,
+        peerPublicKey: gx.identity.publicKey,
+        vaultId: gx.vaultId,
+        syncPskKey: gx.syncPskKey,
+      },
       { role: 'initiator' },
       [toTablet],
     );

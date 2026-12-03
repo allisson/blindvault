@@ -1,11 +1,11 @@
-// The sync session messages (`sync-protocol.md` §5, §11, CRYPTO-INV-009, D218): after `Noise_KK`,
+// The sync session messages (`sync-protocol.md` §5, §11, CRYPTO-INV-009, D218): after `Noise_XKpsk3`,
 // every message travels framed in the Noise channel, decoded strictly, and `abort` ends the session
 // on both sides with its reason.
 
-import { Keyring, generateDeviceIdentity, initCrypto } from '@blindvault/crypto';
+import { Keyring, generateDeviceIdentity, generateKey, initCrypto } from '@blindvault/crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import vectors from '../test-vectors/sync-v2.json' with { type: 'json' };
+import vectors from '../test-vectors/sync-v3.json' with { type: 'json' };
 import { toFrames } from './frames';
 import { type Direction, type MemoryPairOptions, memoryPair } from './memory';
 import { encodeMessage } from './messages';
@@ -26,8 +26,8 @@ const payload = (fill: number) => ({
 });
 
 /**
- * Two sessions after a real `Noise_KK` over the in-memory link. `after` sees each message sent
- * once the two handshake messages went through, `raw` sends on the link under the channel.
+ * Two sessions after a real `Noise_XKpsk3` over the in-memory link. `after` sees each message
+ * sent once the three handshake messages went through, `raw` sends on the link under the channel.
  */
 async function sessions(
   after?: (direction: Direction, message: Uint8Array) => readonly Uint8Array[],
@@ -35,16 +35,29 @@ async function sessions(
   let handshake = 0;
   const options: MemoryPairOptions = {
     intercept: (direction, message) =>
-      handshake++ < 2 || !after ? [message] : after(direction, message),
+      handshake++ < 3 || !after ? [message] : after(direction, message),
   };
   const link = memoryPair(options);
   const keyring = new Keyring();
   const a = generateDeviceIdentity(keyring);
   const b = generateDeviceIdentity(keyring);
   const both = { initiator: payload(0x10), responder: payload(0x30) };
+  const syncPskKey = generateKey(keyring);
   const [i, r] = await Promise.all([
-    syncHandshake(link.a, { role: 'initiator', identity: a, peerPublicKey: b.publicKey, ...both }),
-    syncHandshake(link.b, { role: 'responder', identity: b, peerPublicKey: a.publicKey, ...both }),
+    syncHandshake(link.a, {
+      role: 'initiator',
+      identity: a,
+      peerPublicKey: b.publicKey,
+      syncPskKey,
+      ...both,
+    }),
+    syncHandshake(link.b, {
+      role: 'responder',
+      identity: b,
+      peerPublicKey: a.publicKey,
+      syncPskKey,
+      ...both,
+    }),
   ]);
   // `bChannel`: b's Noise channel, to send what b's session would refuse to.
   return {
@@ -75,7 +88,7 @@ const entry = {
 };
 
 describe('sync session (sync-protocol.md §11, CRYPTO-INV-009)', () => {
-  it('carries every message type both ways, in order, after Noise_KK', async () => {
+  it('carries every message type both ways, in order, after Noise_XKpsk3', async () => {
     const { a, b } = await sessions();
     const messages: SyncMessage[] = [
       { t: 'summary-begin', count: 1 },

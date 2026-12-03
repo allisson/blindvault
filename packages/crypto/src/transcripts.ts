@@ -1,7 +1,7 @@
 // Transcript inputs of crypto-spec.md §13: the Noise prologues, in layout encoding (D1, D10), the
 // pairing commitment and SAS of `pairing-protocol.md` §6 (D199), the re-admission key confirmation
-// of §9 (D29), and the reconnection payload's and the sync handshake's prologues of
-// `sync-protocol.md` §4.2 and §5 (D213, D217).
+// of §9 (D29), the reconnection payload's and the sync handshake's prologues of
+// `sync-protocol.md` §4.2 and §5 (D213, D217), and the psks of the hybrid handshakes (D337).
 
 import { EncodingError } from './errors';
 import { type SymmetricKey, keyBytes } from './keys';
@@ -16,6 +16,10 @@ const HANDSHAKE_HASH_LENGTH = 64;
 const SAS_HASH_LENGTH = 32;
 const SAS_MODULUS = 1_000_000n;
 export const READMISSION_MAC_LENGTH = 32;
+/** The pairing secret of the initiator's payload, which keys the pairing psk (D337). */
+export const PAIRING_SECRET_LENGTH = 32;
+const PSK_LENGTH = 32;
+const SHARED_SECRET_LENGTH = 32;
 
 function sized(value: Uint8Array, length: number, name: string): Uint8Array {
   if (value.length !== length) throw new EncodingError(`${name} is ${String(length)} bytes`);
@@ -30,9 +34,9 @@ function fingerprint(value: Uint8Array): Uint8Array {
 }
 
 /**
- * `prologue_XX = layout("bv.pairing.v2", BLAKE2b-256(payload_initiator),
+ * `prologue_XX = layout("bv.pairing.v3", BLAKE2b-256(payload_initiator),
  * BLAKE2b-256(payload_responder), dtlsFingerprint_initiator, dtlsFingerprint_responder)`: the
- * payloads are the decoded bytes exactly as exchanged, commitment included.
+ * payloads are the decoded bytes exactly as exchanged, commitment and pairing secret included.
  */
 export function pairingPrologue(
   payloadInitiator: Uint8Array,
@@ -41,7 +45,7 @@ export function pairingPrologue(
   fingerprintResponder: Uint8Array,
 ): Uint8Array {
   return layout(
-    label('bv.pairing.v2'),
+    label('bv.pairing.v3'),
     lib().crypto_generichash(PAYLOAD_HASH_LENGTH, payloadInitiator, null),
     lib().crypto_generichash(PAYLOAD_HASH_LENGTH, payloadResponder, null),
     fingerprint(fingerprintInitiator),
@@ -50,20 +54,20 @@ export function pairingPrologue(
 }
 
 /**
- * `prologue_K = layout("bv.reconnect.v2", vaultId, role)`, `role` being the session role of the
+ * `prologue_K = layout("bv.reconnect.v3", vaultId, role)`, `role` being the session role of the
  * reconnection payload's sender (`sync-protocol.md` §4.2, D213).
  */
 export function reconnectionPrologue(
   vaultId: Uint8Array,
   role: 'initiator' | 'responder',
 ): Uint8Array {
-  return layout(label('bv.reconnect.v2'), id(vaultId), label(role));
+  return layout(label('bv.reconnect.v3'), id(vaultId), label(role));
 }
 
 /**
- * `prologue_KK = layout("bv.sync.v2", BLAKE2b-256(reconnection_initiator),
+ * `prologue_XK = layout("bv.sync.v3", BLAKE2b-256(reconnection_initiator),
  * BLAKE2b-256(reconnection_responder), dtlsFingerprint_initiator, dtlsFingerprint_responder)`: the
- * reconnection payloads are the `Noise_K` messages `m` exactly as transmitted (D217).
+ * reconnection payloads are the `Noise_Kpsk0` messages `m` exactly as transmitted (D217, D337).
  */
 export function syncPrologue(
   reconnectionInitiator: Uint8Array,
@@ -72,7 +76,7 @@ export function syncPrologue(
   fingerprintResponder: Uint8Array,
 ): Uint8Array {
   return layout(
-    label('bv.sync.v2'),
+    label('bv.sync.v3'),
     lib().crypto_generichash(PAYLOAD_HASH_LENGTH, reconnectionInitiator, null),
     lib().crypto_generichash(PAYLOAD_HASH_LENGTH, reconnectionResponder, null),
     fingerprint(fingerprintInitiator),
@@ -80,19 +84,26 @@ export function syncPrologue(
   );
 }
 
-/** `BLAKE2b-256(layout("bv.pairing.commit.v2", nonce_I))` */
+/** `BLAKE2b-256(layout("bv.pairing.commit.v3", nonce_I))` */
 export function pairingCommitment(nonce: Uint8Array): Uint8Array {
   return lib().crypto_generichash(
     PAIRING_COMMITMENT_LENGTH,
-    layout(label('bv.pairing.commit.v2'), sized(nonce, PAIRING_NONCE_LENGTH, 'a pairing nonce')),
+    layout(label('bv.pairing.commit.v3'), sized(nonce, PAIRING_NONCE_LENGTH, 'a pairing nonce')),
     null,
   );
 }
 
-/** The initiator's nonce, drawn before its payload, with the commitment the payload carries. */
-export function pairingNonce(): { nonce: Uint8Array; commitment: Uint8Array } {
+/**
+ * What the initiator draws before its payload: its nonce, the commitment to it, and the pairing
+ * secret (D337), new for each payload. The payload carries the commitment and the secret.
+ */
+export function pairingNonce(): { nonce: Uint8Array; commitment: Uint8Array; secret: Uint8Array } {
   const nonce = randomBytes(PAIRING_NONCE_LENGTH);
-  return { nonce, commitment: pairingCommitment(nonce) };
+  return {
+    nonce,
+    commitment: pairingCommitment(nonce),
+    secret: randomBytes(PAIRING_SECRET_LENGTH),
+  };
 }
 
 /** Whether `nonce` opens `commitment`, compared with `sodium_memcmp`. */
@@ -102,7 +113,7 @@ export function checkPairingCommitment(commitment: Uint8Array, nonce: Uint8Array
 }
 
 /**
- * The SAS: `u64(BLAKE2b-256(layout("bv.sas.v2", h, nonce_I, nonce_R))[0..8]) mod 1,000,000`, read
+ * The SAS: `u64(BLAKE2b-256(layout("bv.sas.v3", h, nonce_I, nonce_R))[0..8]) mod 1,000,000`, read
  * big-endian, as six decimal digits with leading zeros. Grouping it for display is the UI's.
  */
 export function pairingSas(
@@ -113,7 +124,7 @@ export function pairingSas(
   const sasHash = lib().crypto_generichash(
     SAS_HASH_LENGTH,
     layout(
-      label('bv.sas.v2'),
+      label('bv.sas.v3'),
       sized(handshakeHash, HANDSHAKE_HASH_LENGTH, 'a handshake hash'),
       sized(nonceInitiator, PAIRING_NONCE_LENGTH, 'a pairing nonce'),
       sized(nonceResponder, PAIRING_NONCE_LENGTH, 'a pairing nonce'),
@@ -159,4 +170,42 @@ export function checkReadmissionMac(
   } finally {
     expected.fill(0);
   }
+}
+
+/**
+ * `psk_XX = BLAKE2b-256(key = pairingSecret, layout("bv.pairing.psk.v3", ss))`, the psk of
+ * `Noise_XXpsk3` (D337). The caller wipes it once set.
+ */
+export function pairingPsk(pairingSecret: Uint8Array, sharedSecret: Uint8Array): Uint8Array {
+  return lib().crypto_generichash(
+    PSK_LENGTH,
+    layout(
+      label('bv.pairing.psk.v3'),
+      sized(sharedSecret, SHARED_SECRET_LENGTH, 'an X-Wing shared secret'),
+    ),
+    sized(pairingSecret, PAIRING_SECRET_LENGTH, 'a pairing secret'),
+  );
+}
+
+/**
+ * `psk_XK = BLAKE2b-256(key = K_syncPsk, layout("bv.sync.psk.v3", ss))`, the psk of `Noise_XKpsk3`
+ * (D337). The caller wipes it once set.
+ */
+export function syncPsk(key: SymmetricKey, sharedSecret: Uint8Array): Uint8Array {
+  return lib().crypto_generichash(
+    PSK_LENGTH,
+    layout(
+      label('bv.sync.psk.v3'),
+      sized(sharedSecret, SHARED_SECRET_LENGTH, 'an X-Wing shared secret'),
+    ),
+    keyBytes(key),
+  );
+}
+
+/**
+ * `psk_K = BLAKE2b-256(key = K_syncPsk, layout("bv.reconnect.psk.v3"))`, the psk of `Noise_Kpsk0`
+ * (D337). The caller wipes it once set.
+ */
+export function reconnectionPsk(key: SymmetricKey): Uint8Array {
+  return lib().crypto_generichash(PSK_LENGTH, layout(label('bv.reconnect.psk.v3')), keyBytes(key));
 }

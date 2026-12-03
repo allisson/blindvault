@@ -6,7 +6,7 @@ import {
 } from '@blindvault/crypto';
 import { describe, expect, it } from 'vitest';
 
-import vectors from '../test-vectors/sync-v2.json' with { type: 'json' };
+import vectors from '../test-vectors/sync-v3.json' with { type: 'json' };
 import { BLOB_CHUNK_LENGTH, MAX_BLOB_IDS } from './blob-messages';
 import { MAX_PROTOCOL_MESSAGE_LENGTH } from './frames';
 import { MessageError } from './message-codec';

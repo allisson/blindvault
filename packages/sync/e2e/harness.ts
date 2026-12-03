@@ -5,7 +5,9 @@
 import {
   type DeviceIdentity,
   Keyring,
+  type SymmetricKey,
   generateDeviceIdentity,
+  importTransferKey,
   initCrypto,
   pairingNonce,
 } from '@blindvault/crypto';
@@ -52,16 +54,17 @@ let initiator: Initiator | undefined;
 let identity: DeviceIdentity | undefined;
 let peerPublicKey: Uint8Array | undefined;
 let syncOffer: LinkOffer | undefined;
-// What `prologue_KK` binds of each side's reconnection payload, and this side's role in the sync.
+// What `prologue_XK` binds of each side's reconnection payload, and this side's role in the sync.
 const sessionPayloads: { role?: Role; initiator?: SessionPayload; responder?: SessionPayload } = {};
 const vaultId = new Uint8Array(16).fill(0x42);
+let syncPskKey: SymmetricKey | undefined;
 let transport: Promise<Transport> | undefined;
 let channel: Transport | undefined;
 let session: PairingSession | undefined;
 let syncSession: SyncSession | undefined;
 let stage: SasStage | undefined;
 // The initiator's nonce and the commitment its payload carries (`pairing-protocol.md` §6.1).
-let drawn: { nonce: Uint8Array; commitment: Uint8Array } | undefined;
+let drawn: ReturnType<typeof pairingNonce> | undefined;
 // The texts as exchanged, for the prologue: the initiator's, then the responder's.
 const texts: { role?: Role; initiator?: string; responder?: string } = {};
 const ready = initCrypto();
@@ -115,7 +118,9 @@ function tamperFingerprint(text: string, role: 'initiator' | 'responder', sessio
 
 function syncKeys() {
   if (!identity || !peerPublicKey) throw new Error('exchange the identities first');
-  return { identity, peerPublicKey, vaultId };
+  // Both pages derive the same K_syncPsk, as two devices of one vault do from its Master Key.
+  syncPskKey ??= importTransferKey(new Keyring(), new Uint8Array(32).fill(0x43));
+  return { identity, peerPublicKey, vaultId, syncPskKey };
 }
 
 export const harness = {
@@ -137,6 +142,7 @@ export const harness = {
         ...context,
         sessionId: crypto.getRandomValues(new Uint8Array(16)),
         commitment: drawn.commitment,
+        secret: drawn.secret,
       },
       { ...options, signal: abort.signal },
     );
@@ -209,7 +215,7 @@ export const harness = {
   },
 
   /**
-   * Runs `Noise_KK` over the open connection (`sync-protocol.md` §5, D217); returns the handshake
+   * Runs `Noise_XKpsk3` over the open connection (`sync-protocol.md` §5, D217); returns the handshake
    * hash as hex, or how it failed.
    */
   async syncHandshake(): Promise<string> {
@@ -221,6 +227,7 @@ export const harness = {
         role,
         identity: keys.identity,
         peerPublicKey: keys.peerPublicKey,
+        syncPskKey: keys.syncPskKey,
         initiator,
         responder,
       });
@@ -286,7 +293,7 @@ export const harness = {
   },
 
   /**
-   * Runs the Noise_XX handshake over the open connection with a new identity; returns the
+   * Runs the Noise_XXpsk3 handshake over the open connection with a new identity; returns the
    * handshake hash and both public keys as hex.
    */
   async handshake(): Promise<{ hash: string; self: string; peer: string }> {
