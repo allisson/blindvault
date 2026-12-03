@@ -1141,6 +1141,14 @@ which swaps them in even-length patterns such as KK. Its own tests only checked 
 agree, and the Phase 0 check reached only the handshake messages and hash; the cacophony and snow
 KK transport messages fail without the fix. `src/noise-copy.test.ts` checks what the vectors do not
 reach against Node's HMAC-BLAKE2b and BLAKE2b and the spec's REKEY. No dependency is added.
+**One addition (D337):** the `psk` modifier of the Noise specification (revision 34, §9), which the
+original lacks, with the patterns `XXpsk3`, `XKpsk3` and `Kpsk0`: a `psk` token calling
+`MixKeyAndHash(psk)`, every `e` token followed by `MixKey(e.public_key)` in those patterns, and
+`setPsk`, which takes the 32-byte `psk` once, before the message holding the token, keeps its own
+copy and wipes it in `destroy`. A message holding the token without a `psk`, a second `psk`, a `psk`
+of another length or a `psk` on a pattern without the token fails the handshake. Gated by the
+cacophony `Noise_XXpsk3`, `Noise_XKpsk3` and `Noise_Kpsk0` vectors, played with the `psk` given at
+the start and, for the two `psk3` patterns, just before message 3, as the app gives it.
 
 **CBOR: `cbor2` with a strict decoder plus a re-encode check (D10).** Evaluated on 2026-10-09 by
 decoding malformed inputs:
