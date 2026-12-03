@@ -954,6 +954,7 @@ dependency may run install scripts (`onlyBuiltDependencies: []`).
 | `tailwindcss`, `@tailwindcss/vite` | `apps/web` | Styling (stack). |
 | `@types/react`, `@types/react-dom` | `apps/web` | Types for React. |
 | `fake-indexeddb` 6.2.5 | `packages/storage`, `tests`, `apps/web` | An in-memory IndexedDB for Vitest in Node, which has none; the storage tests and the vault-over-IndexedDB test run on it, and Playwright covers real browsers. No runtime dependencies, no install scripts. Test only, never bundled. Phase 1. |
+| `kyber-py` 1.2.0 (Python, MIT or Apache-2.0) | `tests/vectors/generate.py`, through `uv` inline metadata | ML-KEM-768 for the independent X-Wing of the vector generator (`crypto-spec.md` §15, D337), with X25519 from PyNaCl and SHA3-256 and SHAKE256 from `hashlib`: the X-Wing vectors are then not computed by the libsodium they test. Pure Python, no dependencies; it reproduced the pinned libsodium's X-Wing key pair, deterministic encapsulation and shared secret byte for byte when D337 was decided, through its `_keygen_internal` and `_encaps_internal`, the FIPS 203 internal functions that take fixed seeds. Released 2025-12-17. Test only, never bundled. |
 
 ### CI and release
 

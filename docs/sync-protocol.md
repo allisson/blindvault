@@ -4,10 +4,11 @@ This document specifies how records received from elsewhere join the vault. Sect
 rules, is what a backup merge applies (Phase 2, D182). Section 2, the full transfer, is what a
 pairing and a re-admission run after their handshake (`pairing-protocol.md`, Phase 4, D199).
 Sections 3 to 14 are the sync session of two registered devices (Phase 5, D12, D17, D213): the
-reconnection payload, the `Noise_KK` handshake, summaries, the transfer of divergent records and
+reconnection payload, the `Noise_XKpsk3` handshake, summaries, the transfer of divergent records and
 the live session. They reuse the transfer messages of section 2.1 and the merge rules of section 1.
 Section 10.1, the blob phase, carries attachment blobs after the records, in a sync and in an
-admission (`attachments.md`, D278, D279). This is protocol version 2.
+admission (`attachments.md`, D278, D279). This is protocol version 3, whose handshakes are the
+hybrid ones of D337.
 
 The overview prevails over this document (sections 9.2 and 10). Record identities, headers and
 verification on receipt are in `crypto-spec.md`.
@@ -186,7 +187,7 @@ merge issues no HLC (section 1.5). The user picks the peer on both devices befor
 shown or read ("Sync with {name}"), so each device knows which static key to expect (D213).
 
 **Roles.** As in pairing, **I** is the device that shows the first payload; it makes the WebRTC
-offer and initiates `Noise_KK`. **R** answers. Either device can be I.
+offer and initiates `Noise_XKpsk3`. **R** answers. Either device can be I.
 
 **Starting (D216).** The user picks the peer in Settings › Devices on both devices, then chooses on
 each whether it shows its code first (I) or reads the other's (R). No password is asked: no key
@@ -203,7 +204,7 @@ and not its own, so the user cannot pick a device `openSync` would refuse. The p
 ### 4.1 Bytes
 
 The payload as shown or pasted is `u8 version ‖ m`, encoded in base45 like the pairing payload
-(`pairing-protocol.md` §3.4), where `version` is **2** and `m` is one `Noise_K` handshake message
+(`pairing-protocol.md` §3.4), where `version` is **3** and `m` is one `Noise_Kpsk0` handshake message
 (section 4.2). Nothing else is in the clear: no `deviceId`, no address (D117, D213).
 
 The plaintext of `m` is exactly these fields, in this order, with the encodings of
@@ -221,21 +222,25 @@ The plaintext of `m` is exactly these fields, in this order, with the encodings 
 There is no `holdsVault` flag, no list of supported formats and no commitment: there is no SAS,
 and a record of an unknown format or type is rejected one by one (section 9, D68).
 
-### 4.2 `Noise_K`
+### 4.2 `Noise_Kpsk0`
 
-- Protocol name: `Noise_K_25519_ChaChaPoly_BLAKE2b` (D17), from the copied implementation of D157
-  in `packages/crypto` (D200). One message, `e, es, ss`, after the pre-messages `s` of both sides.
-- The **sender** of a payload is the `Noise_K` initiator and its **receiver** the `Noise_K`
+- Protocol name: `Noise_Kpsk0_25519_ChaChaPoly_BLAKE2b` (D17, D337), from the copied implementation
+  of D157 in `packages/crypto` (D200). One message, `psk, e, es, ss`, after the pre-messages `s` of
+  both sides.
+- `psk`: `psk_K = BLAKE2b-256(key = K_syncPsk, layout("bv.reconnect.psk.v3"))` (`crypto-spec.md`
+  §13), set at the start. Only a holder of the vault's Master Key opens or makes a payload, even
+  with both static private keys (D337).
+- The **sender** of a payload is the `Noise_Kpsk0` initiator and its **receiver** the `Noise_Kpsk0`
   responder, whatever their session roles: I's payload is sent by I to R, R's by R to I.
 - Static keys: the sender's own identity, and the receiver's public key from the receiver's Device
   record the sender holds.
-- Prologue: `prologue_K = layout("bv.reconnect.v2", vaultId, role)` (`crypto-spec.md` §13), where
+- Prologue: `prologue_K = layout("bv.reconnect.v3", vaultId, role)` (`crypto-spec.md` §13), where
   `role` is the sender's session role as the label `"initiator"` (I) or `"responder"` (R). Binding the role keeps I's
   payload from being given back to I as R's; binding `vaultId` keeps a payload to one vault.
 - The plaintext of section 4.1 is the message payload. The ephemeral key is new for each payload.
 
-`Noise_K` authenticates the sender to the receiver and hides the payload from the channel; it gives
-no replay protection, which comes from `Noise_KK` (section 12, D17).
+`Noise_Kpsk0` authenticates the sender to the receiver and hides the payload from the channel; it gives
+no replay protection, which comes from `Noise_XKpsk3` (section 12, D17).
 
 ### 4.3 Reading a payload
 
@@ -243,7 +248,7 @@ The receiver removes line breaks and tabs, decodes base45 strictly, and refuses 
 any connection and with nothing sent, when:
 
 - the text is empty or not base45 (`malformed`);
-- `version` is not 2 (`version`): the UI asks to update the app, or to update the other device's
+- `version` is not 3 (`version`): the UI asks to update the app, or to update the other device's
   when it is lower;
 - `m` is shorter than 133 bytes or longer than 762, the plaintext bounds of section 4.1 (85 to 714
   bytes) plus the ephemeral key and the tag (`malformed`), checked before any decryption, so a
@@ -269,7 +274,7 @@ defines it as an interface: send this device's payload, receive each payload del
   the user reads the peer's QR code or pastes its text. A text that is not base45, or empty, is
   refused at once (`malformed`).
 - **After v1: a mailbox** (Nostr, ntfy, §9.1 of the overview) implements the same interface. Its
-  topic and adapters are designed then; the payload, `Noise_K`, `Noise_KK` and every message of this
+  topic and adapters are designed then; the payload, `Noise_Kpsk0`, `Noise_XKpsk3` and every message of this
   document stay as they are.
 - **The pairing payload is never delivered this way.** It travels in the clear and is checked by the
   SAS; it stays a QR code or copy/paste (`pairing-protocol.md` §3.4).
@@ -283,7 +288,7 @@ section 12 ends the session. This is safe without any help from the delivery:
 - a payload that does not open, from anyone, changes nothing;
 - R's answer of another session is `malformed`, because its `sessionId` differs (section 4.3);
 - an old offer from I opens, but the session it leads to fails at DTLS, whose fingerprint is I's
-  old certificate, or at `Noise_KK`, whose prologue binds that old payload, before any message
+  old certificate, or at `Noise_XKpsk3`, whose prologue binds that old payload, before any message
   (section 5, D17). The browser may still send ICE and STUN checks to the old addresses before
   that (D266).
 
@@ -293,24 +298,38 @@ The connection is that of `pairing-protocol.md` §4: each side rebuilds the othe
 decrypted payload, the browser checks the DTLS fingerprint, and I creates one reliable, ordered
 DataChannel. DTLS is transport only.
 
-Then `Noise_KK_25519_ChaChaPoly_BLAKE2b`, with I as initiator:
+Then `Noise_XKpsk3_25519_ChaChaPoly_BLAKE2b` (D337), with I as initiator:
 
-- prologue `prologue_KK` of `crypto-spec.md` §13, where `reconnection_initiator` and
-  `reconnection_responder` are the `Noise_K` messages `m` of I's and R's payloads exactly as
+- prologue `prologue_XK` of `crypto-spec.md` §13, where `reconnection_initiator` and
+  `reconnection_responder` are the `Noise_Kpsk0` messages `m` of I's and R's payloads exactly as
   transmitted (their ciphertext, without the `version` byte);
-- static keys: each device's identity, and the peer's public key from its Device record;
-- empty handshake payloads; each handshake message is one DataChannel message.
+- static keys: each device's identity; I holds R's public key from R's Device record as the
+  pre-message, and I's own static key travels, encrypted, in message 3;
+- payloads, as `crypto-spec.md` §13: message 1 carries I's ephemeral X-Wing public key, message 2
+  R's encapsulation to it, message 3 nothing; before message 3 each side sets
+  `psk_XK = BLAKE2b-256(key = K_syncPsk, layout("bv.sync.psk.v3", ss))` and wipes the X-Wing
+  secret key and `ss`;
+- each handshake message is one DataChannel message.
+
+On reading message 3, R compares the static key it received with the `publicKey` of the Device
+record of the peer the user picked, and fails the handshake when they differ, before anything else
+is sent or read: `Noise_XKpsk3` authenticates whatever static key I sends, so this comparison is
+what binds I to its registered identity. I is bound to R's by the pre-message.
 
 A completed handshake proves that the peer holds the private key of its registered identity, bound
-to this session (CRYPTO-INV-008). A handshake that fails ends the session (`protocol-error`), with
+to this session (CRYPTO-INV-008), and that it holds the vault's Master Key, through `K_syncPsk`
+(D337). Breaking X25519 alone, even with a device's static key, no longer impersonates it, and the
+transport stays secret while ML-KEM or `K_syncPsk` holds. I's static public key is protected only
+by X25519 in message 3, so a later break of X25519 can tell which device synced; it reveals nothing
+else, since the key is the `deviceId`'s preimage and grants nothing without the Master Key. A handshake that fails ends the session (`protocol-error`), with
 nothing else sent. Until it completes, the link holds at most 2,098,388 bytes unread, as in
 `pairing-protocol.md` §4; after it there is no cap (D264). Every later message travels in the Noise channel, framed as in
 `pairing-protocol.md` §10.1 (CRYPTO-INV-009).
 
-**Implementation (D217).** `packages/crypto` runs the handshake with `startNoiseKK` and computes
-`prologue_KK` with `syncPrologue`; `packages/sync` drives it with `syncHandshake`. Each message is
-48 bytes: an ephemeral key and the tag of the empty payload. A handshake message that carries a
-payload is refused. On a failure the side that refused a message reports `invalid` and the other
+**Implementation (D217, D337).** `packages/crypto` runs the handshake with `startNoiseXK` and
+computes `prologue_XK` and `psk_XK` with `syncPrologue` and `syncPsk`; `packages/sync` drives it
+with `syncHandshake`. The messages are 1,264, 1,168 and 64 bytes; a message or payload of another
+length, or a public key the encapsulation refuses, fails the handshake. On a failure the side that refused a message reports `invalid` and the other
 sees the link close (`closed`); nothing is sent either way, so `protocol-error` is the local reason
 only. The UI shows a sync as connected only once the handshake completed, which stops the payload
 timeout of section 12, and reports a failed handshake as a peer it could not verify. Closing after
@@ -334,7 +353,7 @@ notice, and ends the session. Any other `retired` aborts (`protocol-error`), mer
 device that receives its own Device record retired in any transfer of the session also ends it,
 after its merge commits, and shows the D41 notice (D69).
 
-**Implementation (D219).** Right after `Noise_KK`, before the sync shows as connected, the vault
+**Implementation (D219).** Right after `Noise_XKpsk3`, before the sync shows as connected, the vault
 reads the peer's Device record again from storage and verifies it (`peerRetirement`): a retired one
 is sent as `retired`, then `abort` with `retired-peer`; one that fails verification sends only
 `abort` with `verification-failed`. A retirement made while the codes were exchanged is caught
@@ -348,9 +367,9 @@ devices (section 3).
 
 **Implementation (D220).** The controller asks the open sync for the same check after each of its
 commits that may retire the peer, a local retirement or a backup merge; a record merged from the
-peer comes with the transfer, which asks for it after its merge. Before `Noise_KK` the check does
+peer comes with the transfer, which asks for it after its merge. Before `Noise_XKpsk3` the check does
 nothing, since the one above follows it. Checks run one at a time: a retirement during the check
-after `Noise_KK` sends one `retired` and one `abort`, and the sync never shows as connected. This
+after `Noise_XKpsk3` sends one `retired` and one `abort`, and the sync never shows as connected. This
 device's own record retired in a transfer ends the session after its commit, with the transfer.
 
 ## 7. Summaries
@@ -617,7 +636,7 @@ is decoded; `count`, duplicate identities and the order of this section are each
 with its task; the blob messages of section 10.1 are one schema shared with the pairing codec
 (`blob-messages.ts`), and their order is `BlobPhase`'s in `blobs.ts`, which `liveSession` and the
 admissions run over a `BlobStore` the app wires to the vault. `SyncSession` carries them over the
-Noise channel of `Noise_KK`, on the session the
+Noise channel of `Noise_XKpsk3`, on the session the
 pairing uses: a refused message aborts with its reason, a received `abort` ends the session, and a
 closed link ends it as closed. After the check of section 6 the app runs the exchange of
 section 9 (D222); once it has sent `committed`, it runs the live session of section 10
@@ -643,30 +662,32 @@ with `ended`, a lock sends `locked`, and the connection closes once the `abort` 
   the session at once (D93).
 - **Single use.** A payload belongs to one session and one connection, as in pairing. A device
   that aborted or expired generates a new payload, with a new `sessionId`, DTLS certificate, ICE
-  credentials and `Noise_K` ephemeral key.
-- **Replay.** An old reconnection payload decrypts, since `Noise_K` has no replay protection, but
+  credentials and `Noise_Kpsk0` ephemeral key.
+- **Replay.** An old reconnection payload decrypts, since `Noise_Kpsk0` has no replay protection, but
   forms no session: its ICE credentials and DTLS certificate belong to a connection that has ended,
-  and `prologue_KK` binds both payloads of the live session, so a recorded `Noise_KK` handshake
-  fails against a new one. No summary or record is sent before `Noise_KK` completes.
+  and `prologue_XK` binds both payloads of the live session, so a recorded `Noise_XKpsk3` handshake
+  fails against a new one. No summary or record is sent before `Noise_XKpsk3` completes.
 
 ## 13. Versioning
 
 | Layer | Version | Unknown value |
 | --- | --- | --- |
-| Reconnection payload | `version` byte, 2 | refused before the connection; the UI asks to update the app |
-| `Noise_K` prologue | label `bv.reconnect.v2` | the payload does not decrypt (`not-from-peer`) |
-| `Noise_KK` prologue | label `bv.sync.v2` | the handshake fails |
+| Reconnection payload | `version` byte, 3 | refused before the connection; the UI asks to update the app |
+| `Noise_Kpsk0` prologue and `psk` | labels `bv.reconnect.v3`, `bv.reconnect.psk.v3` | the payload does not decrypt (`not-from-peer`) |
+| `Noise_XKpsk3` prologue and `psk` | labels `bv.sync.v3`, `bv.sync.psk.v3` | the handshake fails |
 | Messages | `v`, 2 | `abort` with `version` |
 
 A change to the payload, the messages or the send rules of section 8 takes a new payload
 `version` and new prologue labels. Version 2 added the blob phase of section 10.1 (D279), with no
 fallback: a device of version 1 is refused at the payload and told to update, whichever side is
-older. Records keep their own `recordFormatVersion`, which a protocol
+older. Version 3 replaced `Noise_KK` with the hybrid `Noise_XKpsk3` and `Noise_K` with
+`Noise_Kpsk0` (D337), with no fallback either, since one would let an attacker strip the
+post-quantum layer; the messages did not change and keep `v` 2. Records keep their own `recordFormatVersion`, which a protocol
 version never changes (D32).
 
 ## 14. Invariants and tests
 
-- CRYPTO-INV-008: no message but the handshake before `Noise_KK` completes (section 5).
+- CRYPTO-INV-008: no message but the handshake before `Noise_XKpsk3` completes (section 5).
 - CRYPTO-INV-009: every message after the handshake in the Noise channel (sections 5 and 11).
 - CRYPTO-INV-015: nothing but its retired record to a retired peer (section 6).
 - CRYPTO-INV-018 and CRYPTO-INV-022: every received record verified, and none beyond the bound
@@ -674,15 +695,25 @@ version never changes (D32).
 - CRYPTO-INV-012: an unknown payload or message version refused (sections 4.3 and 11.1).
 - A delivery that loses, duplicates, reorders, replays or injects payloads leaves the first payload
   that opens as the only one taken (section 4.4).
+- CRYPTO-INV-031: `Noise_XKpsk3` mixes an X-Wing shared secret and `K_syncPsk` through its `psk`,
+  and `Noise_Kpsk0` mixes `K_syncPsk` (sections 4.2 and 5, D337).
 
-Gate D covers this document. The payload vectors (plaintext, `Noise_K` message under fixed keys and
-ephemeral, base45) and the summary and message vectors go to `packages/sync/test-vectors/sync-v2.json`,
+The hybrid handshakes are tested over the in-memory transport with: a peer that holds both
+registered static private keys but another vault's Master Key (the payload does not open, and a
+`Noise_XKpsk3` fails at message 3); an initiator whose static key is a valid registered identity
+other than the picked peer's (R fails the handshake at message 3, sending nothing); each handshake
+payload one byte short and long; a public key the encapsulation refuses; an altered ciphertext
+(message 3 fails); a `version` 2 payload (refused as `version`); and every frame of a sync checked
+to carry neither `K_syncPsk` nor the X-Wing secret key.
+
+Gate D covers this document. The payload vectors (plaintext, `Noise_Kpsk0` message under fixed keys and
+ephemeral, base45) and the summary and message vectors go to `packages/sync/test-vectors/sync-v3.json`,
 with the blob messages at their bounds,
-and `prologue_K` and one `Noise_K` message to the `transcripts` section of
-`packages/crypto/test-vectors/crypto-v1.json`, from a second `Noise_K` in `tests/vectors/generate.py`
+and `prologue_K` and one `Noise_Kpsk0` message to the `transcripts` section of
+`packages/crypto/test-vectors/crypto-v1.json`, from a second `Noise_Kpsk0` in `tests/vectors/generate.py`
 checked against the official vectors (D214).
 Over the in-memory transport: a payload under another peer's key, of another vault, of the wrong
-role, of an old session, and a bad version; a `Noise_KK` with a key other than the Device record's;
+role, of an old session, and a bad version; a `Noise_XKpsk3` with a key other than the Device record's;
 a retired peer on each side, at the handshake and during the live session; summaries with a wrong
 `count`, a duplicate identity and an entry out of range; the send rules of section 8, including a
 forged newer non-retired Device record; messages out of order and repeated records; a lock and a

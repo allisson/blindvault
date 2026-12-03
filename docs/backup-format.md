@@ -1,11 +1,12 @@
-# BlindVault — Backup Format v2
+# BlindVault — Backup Format v3
 
 > Normative for the bytes of a `.bvault` file; `overview.md` prevails on design. Implements
-> overview §10 and D3, D16, D43, D64, D78, D95, D178, D181, D273, D278 and D279, using the
+> overview §10 and D3, D16, D43, D64, D78, D95, D178, D181, D273, D278, D279 and D337, using the
 > conventions, primitives and encodings of `crypto-spec.md` (§1, §2, §3, §6, §14). Backup format
-> version 2, which adds attachment blobs (`attachments.md`); an export writes version 2, and a
-> restore reads versions 1 and 2. Test vectors: `packages/backup/test-vectors/backup-v2.json` and,
-> for version 1, `backup-v1.json` (section 9).
+> version 3, which adds the X-Wing recovery keyslot (D337); version 2 added attachment blobs
+> (`attachments.md`). An export writes version 3, and a restore reads versions 1, 2 and 3. Test
+> vectors: `packages/backup/test-vectors/backup-v3.json` and, for the earlier versions,
+> `backup-v2.json` and `backup-v1.json` (section 9).
 
 ## 1. Overview
 
@@ -16,13 +17,15 @@ stream  = secretstream chunks of the payload, under the file key
 payload = u32 len ‖ CBOR(meta) ‖ (u32 len ‖ record envelope) × recordCount ‖ (u32 len ‖ blob) × blobCount
 ```
 
-Version 1 has no `blobCount` and no blobs; everything else is the same.
+Version 1 has no `blobCount` and no blobs. Version 3 differs from version 2 only in the recovery
+keyslot it may carry (section 3); everything else is the same.
 
 - A random 32-byte **file key** encrypts the payload with
   `crypto_secretstream_xchacha20poly1305`. Each keyslot wraps the file key (D3).
-- The **recovery keyslot** is mandatory and seals the file key to the recovery keyslot public key
-  held in the Recovery Envelope's metadata, so any unlocked device makes it without the phrase
-  (D16). The **password keyslot** is optional and wraps the file key under an Argon2id KEK of the
+- The **recovery keyslot** is mandatory and is made for the keyslot public key held in the
+  Recovery Envelope's metadata, so any unlocked device makes it without the phrase (D16): an
+  X-Wing encapsulation whose shared secret wraps the file key, or, for an envelope made before
+  D337, a `crypto_box_seal` of the file key (D337). The **password keyslot** is optional and wraps the file key under an Argon2id KEK of the
   export password (D36).
 - The header is in the clear and is authenticated as additional data of the first stream chunk
   (section 5), so it is verified only once a keyslot opens (D95).
@@ -34,7 +37,7 @@ Version 1 has no `blobCount` and no blobs; everything else is the same.
 | Field | Size | Value |
 | --- | --- | --- |
 | `magic` | 8 | `89 42 56 41 55 4c 54 0a` (`\x89BVAULT\n`) |
-| `formatVersion` | 2 | `u16`, **2**; **1** still read |
+| `formatVersion` | 2 | `u16`, **3**; **1** and **2** still read |
 | `headerLength` | 4 | `u32`, length of `CBOR(headerMap)`, 1 to 4,096 |
 | `headerMap` | `headerLength` | deterministic CBOR map, below |
 
@@ -56,16 +59,44 @@ the UI marks them unverified until the stream's first chunk authenticates the he
 
 ## 3. Keyslots
 
-**Recovery keyslot** (`t` = 1), always first:
+The recovery keyslot is always first. Its `t` follows the keyslot public key of the Recovery
+Envelope the exporting device holds (`crypto-spec.md` §11): `t` = 3 for `keyslotXWingPublicKey`,
+`t` = 1 for `keyslotPublicKey`, the key of an envelope made before D337.
+
+**X-Wing recovery keyslot** (`t` = 3, version 3 only, D337):
+
+| Key | CBOR type | Value |
+| --- | --- | --- |
+| `t` | uint | 3 |
+| `kem` | bstr, 1,120 | X-Wing ciphertext |
+| `n` | bstr, 24 | AEAD nonce |
+| `c` | bstr, 48 | wrapped file key (32 + 16) |
+
+```
+(kem, ss) = crypto_kem_xwing_enc(keyslotXWingPublicKey)
+K         = BLAKE2b-256(key = ss, layout("bv.bvault.v3.keyslot.recovery"))
+c         = seal(K, layout("bv.bvault.v3.keyslot.recovery", kem), fileKey)
+```
+
+On restore the phrase derives the X-Wing keyslot key pair from the X-Wing keyslot seed
+(`crypto-spec.md` §5), `crypto_kem_xwing_dec(kem)` gives `ss`, and `K` opens `c`; the secret key,
+`ss` and `K` are wiped right after. An altered `kem` decapsulates to an unrelated `ss`, so it fails
+as a `c` that does not open, like a wrong phrase (`wrong-secret`). `ss` is never used as a key
+itself, and `kem` is bound as additional data, so the wrap cannot be moved to another
+encapsulation.
+
+**X25519 recovery keyslot** (`t` = 1), for an envelope made before D337:
 
 | Key | CBOR type | Value |
 | --- | --- | --- |
 | `t` | uint | 1 |
 | `c` | bstr, 80 | `crypto_box_seal(fileKey, keyslotPublicKey)` (32 + 48) |
 
-`keyslotPublicKey` is read from the Recovery Envelope metadata the exporting device holds
-(`crypto-spec.md` §11). On restore the phrase derives the keyslot key pair (`crypto-spec.md` §5)
-and `crypto_box_seal_open` recovers the file key; the private key is wiped right after.
+On restore the phrase derives the X25519 keyslot key pair from the X25519 keyslot seed
+(`crypto-spec.md` §5) and `crypto_box_seal_open` recovers the file key; the private key is wiped
+right after. Its sealed box holds only an ephemeral key; the `keyslotPublicKey` it was made for is
+in no file, which keeps it out of reach of a future break of X25519 while that key stays inside the
+envelope's encrypted metadata (D337).
 
 **Password keyslot** (`t` = 2), optional, always second:
 
@@ -86,8 +117,9 @@ c   = seal(KEK, layout("bv.bvault.v1.keyslot.password"), fileKey)
 `seal` is `crypto-spec.md` §7. The export password passes the strength check of D134 and D155
 before any derivation.
 
-A keyslot map has exactly the keys of its `t`. Any other `t`, a missing or extra key, a wrong type
-or length, more than two keyslots, a password keyslot first, or two of the same `t` is rejected.
+A keyslot map has exactly the keys of its `t`. Any other `t`, `t` = 3 in a version 1 or 2 file, a
+missing or extra key, a wrong type or length, more than two keyslots, a password keyslot first, two
+recovery keyslots, or two of the same `t` is rejected.
 
 ## 4. Argon2id parameters (D78)
 
@@ -138,7 +170,7 @@ m       = CBOR(meta),   1 ≤ len(m) ≤ 256
 ei      = a record envelope exactly as stored (crypto-spec §9.2),   1 ≤ len(ei) ≤ 1,049,130
 ```
 
-followed, in version 2, by
+followed, in versions 2 and 3, by
 
 ```
 ‖ u32 len(b1) ‖ b1 ‖ … ‖ u32 len(bM) ‖ bM
@@ -149,7 +181,7 @@ bj      = a blob exactly as stored (attachments.md §2),   42 ≤ len(bj) ≤ 10
 
 | Key | CBOR type | Value |
 | --- | --- | --- |
-| `blobCount` | uint | `M`, the number of blobs after the envelopes; version 2 only |
+| `blobCount` | uint | `M`, the number of blobs after the envelopes; versions 2 and 3 only |
 | `exportedAt` | uint | export time, Unix ms |
 | `masterKey` | bstr, 32 | the Master Key (D25) |
 | `recordCount` | uint | `N`, the number of envelopes that follow |
@@ -160,7 +192,7 @@ bj      = a blob exactly as stored (attachments.md §2),   42 ≤ len(bj) ≤ 10
   identity are local and are not exported.
 - The blobs are every blob the device holds (`attachments.md` §4), each once, in any order. Two
   blobs with the same BLAKE2b-256 are rejected.
-- The payload ends exactly after `eN` (version 1) or `bM` (version 2): fewer envelopes than
+- The payload ends exactly after `eN` (version 1) or `bM` (versions 2 and 3): fewer envelopes than
   `recordCount` or blobs than `blobCount`, a length out of range, a length that runs past the
   payload, or any byte after the last one is rejected.
 - The length prefixes are inside the stream and reveal nothing outside it.
@@ -176,9 +208,9 @@ bj      = a blob exactly as stored (attachments.md §2),   42 ≤ len(bj) ≤ 10
 ## 7. Versions and unknown content
 
 - A wrong `magic` is rejected as not a BlindVault backup; `formatVersion` 0 likewise.
-- A `formatVersion` above 2 is rejected before anything else is read: the backup needs a newer app.
+- A `formatVersion` above 3 is rejected before anything else is read: the backup needs a newer app.
 - Each version is strict: an unknown key in `headerMap`, a keyslot or `meta` is rejected, and so is
-  `blobCount` in a version-1 `meta` or its absence in a version-2 one. Any extension is a new
+  `blobCount` in a version-1 `meta` or its absence in a version-2 or version-3 one. Any extension is a new
   `formatVersion`.
 - Unknown content inside records is untouched: envelopes travel as stored, so a newer app's content
   keys survive an export and a restore (D98). A record with an unknown `recordFormatVersion` or
@@ -197,10 +229,12 @@ bj      = a blob exactly as stored (attachments.md §2),   42 ≤ len(bj) ≤ 10
    failure, or with a record kept aside as corrupt at unlock, abort, write no file and name the
    record by its type and the first 8 hex digits of its `recordId` (D64). Warn that the backup may
    be incomplete while Local Config lists peers whose records were rejected (D115).
-3. Read `keyslotPublicKey`, `phraseId` and `phraseCreatedAt` from the Recovery Envelope metadata;
-   a vault without one cannot export (D179).
-4. Generate the file key; build the recovery keyslot and, with an export password, the password
-   keyslot at the export parameters of section 4.
+3. Read the keyslot public key, `phraseId` and `phraseCreatedAt` from the Recovery Envelope
+   metadata; a vault without one cannot export (D179).
+4. Generate the file key; build the recovery keyslot of that key's kind (section 3) and, with an
+   export password, the password keyslot at the export parameters of section 4. An export for an
+   envelope made before D337 says, with the export's result, that the backup's recovery keyslot is
+   not post-quantum until the phrase is regenerated (D337).
 5. Encode the header, then stream the payload, envelopes then blobs, as the parts of a `Blob`
    (section 6). Before it starts, it waits for the Item Version pass (D277); an attachment whose
    blob is not held does not stop the export, which warns, naming each such item, that the backup
@@ -215,7 +249,8 @@ rejection names its reason (in parentheses):
    (sections 2, 3, 7).
 2. Show `phraseId` and `phraseCreatedAt` as unverified; the user picks a keyslot.
 3. Password keyslot: check `mem` and `ops` against section 4, then derive the KEK and open `c`.
-   Recovery keyslot: parse the phrase (`crypto-spec.md` §5.1), derive the key pair and open `c`.
+   Recovery keyslot: parse the phrase (`crypto-spec.md` §5.1), derive the key pair of the keyslot's
+   kind and open it (section 3).
    A wrong secret and a tampered keyslot fail with the same error, which says only that the file
    did not open with that secret (`wrong-secret`).
 4. First pass (section 6): pull the stream (section 5); the first chunk authenticates the header,
@@ -243,14 +278,15 @@ rejection names its reason (in parentheses):
    AAD binds `meta.vaultId`, so step 6 already refuses one of another vault and a second one.
 8. Opened with the phrase: open the payload's Recovery Envelope `mk` with `K_envelope` and require
    it to equal `meta.masterKey` (`sodium_memcmp`); an `mk` that does not open with the phrase
-   fails the same way (`master-key-mismatch`). Then require its `keyslotPublicKey` to equal the
-   one derived from the phrase (`public-key-mismatch`) (D43). Opened with an export password: the
+   fails the same way (`master-key-mismatch`). Then require its keyslot public key to be of the
+   recovery keyslot's kind, `keyslotXWingPublicKey` for `t` = 3 and `keyslotPublicKey` for `t` = 1,
+   and to equal the one derived from the phrase (`public-key-mismatch`) (D43, D337). Opened with an export password: the
    restore ends by recommending Check Recovery Phrase (D43).
 9. Apply it as a fresh restore or a backup merge (overview §10, D13, D33, D39, D57, D89, D153); a
    backup merge follows `sync-protocol.md` §1 (D182).
 10. Wipe the file key, the KEK, the phrase-derived keys, the Vault Keys and subkeys used in step 6
     and, unless the restore committed, the Master Key.
-11. Version 2, once step 9 committed: read the blobs (second pass) one at a time. A blob whose
+11. Versions 2 and 3, once step 9 committed: read the blobs (second pass) one at a time. A blob whose
     `blobId` a committed record cites and that the device lacks is written in its own transaction;
     any other is dropped (D278, D279). A chunk that fails here, the file having changed after the
     first pass, stops the reading: the committed records stay, the blobs not yet written show as
@@ -259,7 +295,7 @@ rejection names its reason (in parentheses):
 
 Steps 3 to 8 run in `packages/backup` and return the `vaultId`, the export date, the Master Key,
 every envelope with its `recordType` and `recordId`, exactly as in the file, whether the phrase or
-an export password opened it, and, in version 2, the `blobId`s of the file and a reader of its
+an export password opened it, and, in versions 2 and 3, the `blobId`s of the file and a reader of its
 blobs in order. Nothing is written before step 9, and no blob before the records commit.
 
 ## 9. Test vectors
@@ -273,10 +309,14 @@ phrase and with the password, through IndexedDB, and compares the vault with the
 values and attachments included (D335). A release that changes this
 format or the content of a record adds its own file and keeps every earlier one (`build.md`).
 
-`tests/vectors/generate.py` writes `packages/backup/test-vectors/backup-v2.json`, and keeps
-`backup-v1.json` for version 1, with PyNaCl
-(`crypto_secretstream_xchacha20poly1305_*`, `crypto_box_seal`, Argon2id), independently of the
-TypeScript code (`crypto-spec.md` §15). `crypto_box_seal` and `init_push` draw their own randomness,
+`tests/vectors/generate.py` writes `packages/backup/test-vectors/backup-v3.json`, and keeps
+`backup-v2.json` and `backup-v1.json` for the earlier versions, with PyNaCl
+(`crypto_secretstream_xchacha20poly1305_*`, `crypto_box_seal`, Argon2id) and its own X-Wing
+(`crypto-spec.md` §15), independently of the TypeScript code. Version 3 adds: valid, opened by the
+X-Wing recovery keyslot, and a version-3 file with an X25519 recovery keyslot for an envelope made
+before D337; rejected, `t` = 3 in a version-2 file, `formatVersion` 4, two recovery keyslots, a
+`kem` one byte short, a `kem` byte changed and a `c` byte changed (both `wrong-secret`), and an
+envelope whose keyslot public key is of the other kind than the keyslot (step 8, phrase only). `crypto_box_seal` and `init_push` draw their own randomness,
 so the vectors are whole files that `packages/backup` MUST open, and files it MUST reject, each
 tagged with the restore step of section 8 that rejects it:
 
@@ -287,7 +327,7 @@ tagged with the restore step of section 8 that rejects it:
 - rejected: wrong magic; `formatVersion` 0; unknown header key; three keyslots; password
   keyslot first; parameters below and above the range; header byte changed; keyslot byte changed;
   truncated before `TAG_FINAL`; bytes after `TAG_FINAL`; `TAG_FINAL` on an earlier chunk;
-  `recordCount` too high and too low; trailing payload byte; in version 2, `formatVersion` 3,
+  `recordCount` too high and too low; trailing payload byte; in version 2, `formatVersion` 4 (3 until D337),
   `blobCount` absent, `blobCount` too high and too low, a blob length of 41 and 10,488,522, and the
   same blob twice; in version 1, `blobCount` present;
 - rejected by the restore checks of section 8, each opened with the phrase and with the export

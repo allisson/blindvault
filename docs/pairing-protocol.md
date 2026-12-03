@@ -1,8 +1,8 @@
-# BlindVault — Pairing Protocol v2
+# BlindVault — Pairing Protocol v3
 
 > Normative for the bytes and the order of pairing and re-admission; `overview.md` prevails on
 > design. Implements overview §8 and D1, D4, D22, D29, D30, D33, D34, D35, D45, D49, D50, D93,
-> D101, D117, D122, D136, D148, D150, D153, D157, D161, D199, D201, D202, D203, D206 and D296, using the conventions, primitives
+> D101, D117, D122, D136, D148, D150, D153, D157, D161, D199, D201, D202, D203, D206, D296 and D337, using the conventions, primitives
 > and encodings of `crypto-spec.md` (§1, §2, §3, §13, §14). The full transfer that follows the
 > handshake is in `sync-protocol.md` §2, and the blob phase after the commit in `sync-protocol.md`
 > §10.1 (D278, D279).
@@ -15,7 +15,8 @@ Pairing and re-admission are the two **admission flows** (D50). Both run the sam
 I shows payload_I ─────────────► R          (QR or copy/paste, section 3)
 I ◄───────────── R shows payload_R          (R echoes I's session ID)
 WebRTC/DTLS from the SDPs rebuilt from both payloads (section 4)
-Noise_XX handshake, prologue binding both payloads and both DTLS fingerprints (section 5)
+Noise_XXpsk3 handshake, prologue binding both payloads and both DTLS fingerprints,
+  X-Wing in its payloads, psk from I's pairing secret (section 5)
 R ── nonce_R ──► I,  I ── nonce_I ──► R    (I's nonce opens the commitment in payload_I)
 SAS on both devices; the user confirms on both (section 6)
 I ◄── confirmed ──► R
@@ -57,7 +58,7 @@ All integers big-endian. The payload is exactly these fields, in this order:
 
 | Field | Size | Value |
 | --- | --- | --- |
-| `version` | u8 | **2** |
+| `version` | u8 | **3** |
 | `flags` | u8 | bit 0: role, 0 = I, 1 = R. Bits 1–2: DTLS `setup`, 0 = `actpass`, 1 = `active`, 2 = `passive`. Bit 3: `holdsVault`. Bits 4–7: 0 |
 | `sessionId` | 16 | random from I; R repeats I's |
 | `fingerprint` | 32 | SHA-256 fingerprint of this device's DTLS certificate |
@@ -66,7 +67,8 @@ All integers big-endian. The payload is exactly these fields, in this order:
 | `candidates` | u8 count ‖ entries | 1 to 8 entries, each `u8 kind ‖ address ‖ u16 port` (section 3.2) |
 | `formatVersions` | u8 count ‖ u16 × count | supported `recordFormatVersion`s, 1 to 255, strictly ascending (D122) |
 | `recordTypes` | u8 count ‖ u16 × count | supported `recordType`s, 1 to 255, strictly ascending (D122) |
-| `commitment` | 32 | I only: `BLAKE2b-256(layout("bv.pairing.commit.v2", nonce_I))` (section 6) |
+| `commitment` | 32 | I only: `BLAKE2b-256(layout("bv.pairing.commit.v3", nonce_I))` (section 6) |
+| `secret` | 32 | I only: the **pairing secret**, 32 random bytes, new for each payload; it keys the `psk` (section 5, D337) |
 
 I's `setup` is `actpass`; R's is `active` or `passive`, whichever its browser chose for the answer.
 
@@ -96,15 +98,15 @@ cap, not a measured optimum; when the srflx candidate arrives on mobile data is 
 
 The receiver decodes after base45 and rejects the payload, before any connection, when:
 
-- `version` is not 2, or a reserved flag bit is set, or `setup` is 3 (a `version` 1 asks the user
-  to update the other device, a greater one to update this one);
+- `version` is not 3, or a reserved flag bit is set, or `setup` is 3 (a `version` 1 or 2 asks the
+  user to update the other device, a greater one to update this one);
 - the role is not the one expected (a device waiting for an answer accepts only R, a device
   scanning a first payload only I);
 - I's `setup` is not `actpass`, or R's is `actpass`;
 - R's `sessionId` differs from the one I sent;
 - any length or count is outside its range, a candidate `kind` is unknown, a port is 0, the ICE
   characters are outside the set, a list is not strictly ascending;
-- the commitment is missing from I's payload or present in R's;
+- the commitment or the pairing secret is missing from I's payload or present in R's;
 - bytes remain after the last field.
 
 The decoding is strict: one payload has exactly one encoding.
@@ -119,7 +121,9 @@ start or end with one. In copy/paste mode it may travel through any channel (D11
 that the channel sees the device's network addresses.
 
 The payload holds no Noise key and no vault data (§8.3). It reveals the network addresses, the
-`holdsVault` flag and the supported format range.
+`holdsVault` flag, the supported format range and, in I's, the pairing secret. A QR code read in
+person keeps the pairing secret off the network; a pasted text shows it to whatever carried it,
+which then has only X25519 and X-Wing left to break, and the UI says so with the addresses (D337).
 
 ## 4. Connection
 
@@ -141,13 +145,20 @@ cap, since the vault may wait unread while the receiver works (D264).
 
 ## 5. Handshake
 
-- Protocol name: `Noise_XX_25519_ChaChaPoly_BLAKE2b`, from the copied implementation of D157 in
-  `packages/crypto` (D200).
+- Protocol name: `Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b`, from the copied implementation of D157
+  in `packages/crypto`, with the `psk` modifier of D337 (D200).
 - Prologue: `prologue_XX` of `crypto-spec.md` §13, with `payload_initiator = payload_I` and
-  `payload_responder = payload_R`, each the decoded bytes exactly as received, commitment included.
+  `payload_responder = payload_R`, each the decoded bytes exactly as received, commitment and
+  pairing secret included.
 - Static keys: each device's X25519 identity (§8.1). B's exists in memory only until its commit.
-- The three handshake messages carry **empty payloads**; every protocol message follows the
-  handshake.
+- Payloads (`crypto-spec.md` §13, D337): message 1 carries I's ephemeral X-Wing public key, message
+  2 R's encapsulation to it, message 3 nothing. Before message 3 each side sets
+  `psk_XX = BLAKE2b-256(key = pairingSecret, layout("bv.pairing.psk.v3", ss))`, with the pairing
+  secret of `payload_I`, then wipes the X-Wing secret key and `ss`. Every protocol message follows
+  the handshake.
+- The messages are 1,264, 1,216 and 64 bytes. A message of another length, a payload of another
+  length, or a public key the encapsulation refuses fails the handshake (`protocol-error` on the
+  side that refused it); the other side sees the link close.
 - Each handshake message is one DataChannel message. The handshake hash `h` (64 bytes) is kept for
   the SAS and, in re-admission, the key-confirmation MAC.
 
@@ -162,21 +173,24 @@ its own.
 1. I draws `nonce_I` (32 random bytes) before building `payload_I`, which carries its commitment.
 2. After the handshake, R draws `nonce_R` (32 random bytes) and sends `nonce` with it.
 3. I sends `nonce` with `nonce_I` only after receiving `nonce_R`.
-4. R checks `BLAKE2b-256(layout("bv.pairing.commit.v2", nonce_I))` against the commitment in
+4. R checks `BLAKE2b-256(layout("bv.pairing.commit.v3", nonce_I))` against the commitment in
    `payload_I` with `sodium_memcmp`; a mismatch aborts (`protocol-error`).
 
 ### 6.2 Derivation
 
 ```
-sasHash = BLAKE2b-256(layout("bv.sas.v2", h, nonce_I, nonce_R))
+sasHash = BLAKE2b-256(layout("bv.sas.v3", h, nonce_I, nonce_R))
 SAS     = u64(sasHash[0..8]) mod 1,000,000
 ```
 
 `u64` reads the 8 bytes big-endian. The SAS is shown as six decimal digits with leading zeros, in
 two groups of three (`042 917`). The modulo bias is below 2⁻⁴⁴ and is ignored.
 
-The SAS binds both peers and the session: `h` covers both static keys, both ephemeral keys and the
-prologue, which covers both payloads (session ID, DTLS fingerprints, flags, commitment).
+The SAS binds both peers and the session: `h` covers both static keys, both ephemeral keys, the
+X-Wing public key and ciphertext, the `psk` and the prologue, which covers both payloads (session
+ID, DTLS fingerprints, flags, commitment, pairing secret). A man in the middle who replaced
+`payload_I` knows the pairing secret it put there, so the `psk` adds nothing against it: the SAS
+and the commitment below stop it, as before D337.
 
 ### 6.3 Brute-force analysis
 
@@ -406,14 +420,17 @@ says, the receiver aborts.
 
 | Layer | Version | Unknown value |
 | --- | --- | --- |
-| Payload | `version` byte, 2 | refused before the connection; the UI asks to update the app |
-| Prologue | label `bv.pairing.v2` | a device of another version computes another prologue, so the handshake fails |
-| SAS and commitment | labels `bv.sas.v2`, `bv.pairing.commit.v2` | changed only with the prologue label |
+| Payload | `version` byte, 3 | refused before the connection; the UI asks to update the app |
+| Prologue | label `bv.pairing.v3` | a device of another version computes another prologue, so the handshake fails |
+| SAS, commitment and `psk` | labels `bv.sas.v3`, `bv.pairing.commit.v3`, `bv.pairing.psk.v3` | changed only with the prologue label |
 | Messages | `v`, 2 | `abort` with `version` |
 
 A change to the payload, the messages or the derivations takes a new payload `version` and a new
 prologue label, so two devices of different versions never reach a SAS that looks valid. Version 2
-added the blob phase after the commit (D279), with no fallback to version 1. The re-admission MAC
+added the blob phase after the commit (D279), with no fallback to version 1. Version 3 added the
+pairing secret and the hybrid `Noise_XXpsk3` (D337), with no fallback to version 2: a fallback
+would let an attacker strip the post-quantum layer by claiming the older version. The messages of
+section 10 did not change and keep `v` 2. The re-admission MAC
 label `bv.v1.readmission` is unchanged: it binds the handshake hash, which the new prologue label
 already changes.
 
@@ -423,10 +440,19 @@ already changes.
   confirmations.
 - CRYPTO-INV-011: no Master Key or MAC before both confirmations (section 6.4).
 - CRYPTO-INV-014: no Device record before both key-confirmation MACs match (section 9 step 2).
+- CRYPTO-INV-031: the handshake mixes an X-Wing shared secret and the pairing secret into its keys
+  through its `psk` (section 5, D337).
+
+The hybrid handshake is tested over the in-memory transport with each handshake payload one byte
+short and long, a public key the encapsulation refuses, an altered ciphertext (the SAS never
+matches and message 3 fails), two sides holding different pairing secrets (message 3 fails), a
+payload without the pairing secret and with one in R's (refused before the connection), a
+`version` 2 payload (refused as `version`), and a pairing whose every frame is checked to carry
+neither the pairing secret nor the X-Wing secret key.
 
 The tests of overview §16 (pairing tests) and of Gate C cover this document. The payload and
 base45 vectors, and the message and framing vectors of section 10, are in
-`packages/sync/test-vectors/pairing-v2.json`; the commitment and SAS vectors are in the
+`packages/sync/test-vectors/pairing-v3.json`; the commitment and SAS vectors are in the
 `transcripts` section of `packages/crypto/test-vectors/crypto-v1.json` (`crypto-spec.md` §15). The
 nonces, the SAS and the confirmations are tested over the in-memory transport with a nonce that
 does not open the commitment, messages out of order (a key or MAC before both confirmations), a
