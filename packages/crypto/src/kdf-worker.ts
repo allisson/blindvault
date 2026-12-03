@@ -47,7 +47,7 @@ function isParams(value: unknown): value is KdfParams {
 }
 
 /**
- * @internal Worker side. Validates the request it was sent, derives, and wipes the password. Never
+ * Worker side, run by `kdf.worker.ts` and, in tests, by `testing.ts`. Validates the request it was sent, derives, and wipes the password. Never
  * throws: every failure is `{ ok: false }`, with no detail.
  */
 export function handleKdfRequest(request: unknown, now: () => number): KdfResponse {

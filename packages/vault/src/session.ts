@@ -2105,8 +2105,9 @@ export class VaultSession {
    * backup-format.md §8 step 11 (D278, D279), once a fresh restore or a backup merge committed:
    * reads the backup's blobs in order and writes each one a held record cites and storage lacks, in
    * its own transaction; any other is dropped. A read that fails, the file having changed after the
-   * first pass, stops the reading: what was written stays, and the rest waits for a sync. Names the
-   * Items citing a blob neither held nor in the file. `VaultLockedError` once the vault is locked.
+   * first pass, stops the reading: what was written stays, and the rest waits for a sync. A blob no
+   * record cites any more once written is collected. Names the Items citing a blob neither held nor
+   * in the file. `VaultLockedError` once the vault is locked.
    */
   async restoreBlobs(backup: BackupBlobs): Promise<BlobRestore> {
     const lacking = new Set((await this.blobGrant().lacking()).map(idKey));
@@ -2124,6 +2125,9 @@ export class VaultSession {
       if (!lacking.has(key)) continue;
       this.#unlocked();
       await this.#store.putBlob({ blobId: next.blobId.slice(), blob: next.blob });
+      // As the blob phase does (A-02): its last citation may have left with a commit made since it
+      // was read as lacking, whose collection did not see it (D335).
+      if (!this.#cited().has(key)) void this.#runCollection().catch(() => undefined);
     }
     this.#unlocked();
     const inFile = new Set(backup.blobIds.map(idKey));
@@ -2607,6 +2611,13 @@ export class VaultSession {
     return (this.#localState.lastSyncByPeer ?? []).map(([id, at]) => [id.slice(), Number(at)]);
   }
 
+  /** `retired-peer` when the Device record of `peerPublicKey` held here is retired (D45, D49). */
+  #checkPeer(peerPublicKey: Uint8Array): void {
+    this.#unlocked();
+    const peer = this.#state.devices.get(idKey(deviceId(peerPublicKey)));
+    if (peer?.device.value.retired) throw new JoinRejectedError('retired-peer');
+  }
+
   /**
    * Starts a pairing on A (pairing-protocol.md §2, §8, D202): `current` must open its Master Key
    * wrap (`UnlockRejectedError` otherwise), since a pairing hands the Master Key out for good as a
@@ -2615,13 +2626,6 @@ export class VaultSession {
    * (D45) or a record is kept aside as corrupt; a device without its own Device record needs
    * `displayName` (D141), `RangeError` otherwise. `current.kek` is left to the caller.
    */
-  /** `retired-peer` when the Device record of `peerPublicKey` held here is retired (D45, D49). */
-  #checkPeer(peerPublicKey: Uint8Array): void {
-    this.#unlocked();
-    const peer = this.#state.devices.get(idKey(deviceId(peerPublicKey)));
-    if (peer?.device.value.retired) throw new JoinRejectedError('retired-peer');
-  }
-
   openPairing(current: OpenPairingOptions): PairingGrant {
     this.#unlocked();
     const [corrupt] = this.#state.corrupt;

@@ -14,6 +14,24 @@ const a2 = vectors.argon2id;
 const PARAMS = { opslimit: a2.opslimit, memlimit: a2.memlimit };
 
 describe('Argon2id worker handler', () => {
+  it('is not part of the package API: tests reach it through the testing subpath (CO-05, D335)', async () => {
+    const api: Record<string, unknown> = await import('./index');
+    expect('handleKdfRequest' in api).toBe(false);
+    const { inProcessKdfPort } = await import('./testing');
+    const port = inProcessKdfPort(slowClock());
+    const answer = new Promise<unknown>((resolve) => {
+      port.onmessage = ({ data }) => {
+        resolve(data);
+      };
+    });
+    // A salt of 1 byte: refused, with no detail.
+    port.postMessage(
+      { op: 'derive', password: new Uint8Array(1), salt: new Uint8Array(1), params: PARAMS },
+      [],
+    );
+    expect(await answer).toEqual({ ok: false });
+  });
+
   it('derives the vector Device KEK and wipes the password', () => {
     const password = fromHex(a2.passwordNormalizedUtf8);
     const response = handleKdfRequest(

@@ -141,6 +141,30 @@ describe('blob phase of an admission (sync-protocol.md §10.1, pairing-protocol.
     expect(sent('a-to-b').filter((m) => m.t === 'blob-missing')).toHaveLength(16_385);
   }, 30_000);
 
+  it('queues more IDs than a call takes as arguments, with no RangeError (CO-03, D335)', async () => {
+    // V8 refuses a spread of about 150,000 arguments.
+    const lacking = Array.from({ length: 300_000 }, (_, i) => {
+      const id = new Uint8Array(32);
+      new DataView(id.buffer).setUint32(0, i);
+      return id;
+    });
+    let sent = 0;
+    const link = {
+      send: () => {
+        sent++;
+        return Promise.resolve();
+      },
+      receive: () => new Promise<never>(() => undefined),
+      refuse: (reason: 'protocol-error') => Promise.reject(new Error(reason)),
+      error: null,
+    };
+    const store: BlobStore = { ...memoryBlobStore(), lacking: () => Promise.resolve(lacking) };
+    const phase = new BlobPhase(link, asking(store));
+    await phase.ask();
+    expect(sent).toBe(Math.ceil(300_000 / 16_384));
+    expect(phase.answered).toBe(false);
+  }, 30_000);
+
   it('keeps the order of its IDs on the wire when two asks overlap past 16,384 IDs (S-01)', async () => {
     const { a, b } = pairing();
     const store = memoryBlobStore();
@@ -412,6 +436,17 @@ describe('blob phase of a live sync (sync-protocol.md §10, §10.1)', () => {
     expect(wants).toHaveLength(2);
     expect(storeB.held.has(toHex(blobId(other)))).toBe(false);
     await a.abort('ended');
+  });
+
+  it('ends the session as protocol-error when an ask fails outside the store (CO-03, D335)', async () => {
+    const failing = vi.spyOn(BlobPhase.prototype, 'ask').mockRejectedValue(new RangeError('stack'));
+    try {
+      const { liveA, liveB } = await live(memoryBlobStore(), memoryBlobStore());
+      expect(await failure(liveA.done)).toBe('protocol-error');
+      expect(await failure(liveB.done)).toBe('protocol-error');
+    } finally {
+      failing.mockRestore();
+    }
   });
 
   it('sends a unit and a transfer one after the other, never interleaved', async () => {

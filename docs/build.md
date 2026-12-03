@@ -97,8 +97,9 @@ write `docs/releases/v<version>.md`, merge, then tag the merge commit and push t
 
 **Frozen backups** (D310). v1.0.0, and after it every release that changes the `.bvault` format or
 the content of a record, adds a backup exported by its published app to `tests/fixtures/backups`,
-as `tests/fixtures/backups/README.md` says, and keeps every earlier one: a file there is never
-edited, replaced or regenerated, and `tests/frozen-backups.test.ts` must restore all of them.
+as `tests/fixtures/backups/README.md` says, and keeps every earlier one: a `.bvault` there is never
+edited, replaced or regenerated, its manifest only gains fields (D335), and
+`tests/frozen-backups.test.ts`, which pins each file's SHA-256, must restore all of them.
 
 ## Extension
 
