@@ -140,6 +140,9 @@ function start(root: HTMLElement): void {
       copied: (seconds) => {
         clipboard.copied(seconds);
       },
+      cleared: () => {
+        clipboard.clearNow();
+      },
       now: Date.now,
       tabs: extensionTabs(),
       passkeys,

@@ -20,6 +20,7 @@ export interface ExtensionApi {
     readonly WINDOW_ID_NONE: number;
     readonly onFocusChanged: Listened<[windowId: number]>;
     getLastFocused(): Promise<{ readonly focused: boolean }>;
+    get(windowId: number): Promise<{ readonly type?: string }>;
   };
   readonly idle: { readonly onStateChanged: Listened<[state: string]> };
   readonly runtime: { sendMessage(message: unknown): Promise<unknown> };
@@ -58,12 +59,26 @@ export function extensionLockSignals(
     const a = api();
     if (watching || !a) return;
     watching = true;
+    // Each change, so a window's type read late does not undo a later change.
+    let change = 0;
     a.windows.onFocusChanged.addListener((windowId) => {
-      set(windowId === a.windows.WINDOW_ID_NONE);
+      const seen = ++change;
+      if (windowId === a.windows.WINDOW_ID_NONE) {
+        set(true);
+        return;
+      }
+      // Only a browser window counts: a site opens the passkey window, which takes the focus, and
+      // must not reset the hidden-app lock (EX-02, D333).
+      a.windows.get(windowId).then(
+        (w) => {
+          if (seen === change && w.type === 'normal') set(false);
+        },
+        () => undefined,
+      );
     });
     a.windows.getLastFocused().then(
       (w) => {
-        set(!w.focused);
+        if (change === 0) set(!w.focused);
       },
       () => undefined,
     );

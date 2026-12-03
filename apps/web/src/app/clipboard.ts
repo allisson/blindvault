@@ -61,6 +61,16 @@ export class ClipboardGuard {
     }, seconds * 1000);
   }
 
+  /**
+   * Another page wrote the clipboard once the vault had locked, after the lock's clear: clear it
+   * now, or on the next focus (extension.md §6.3, D333).
+   */
+  clearNow(): void {
+    this.#cancel();
+    this.#copied = true;
+    this.#clearWhenFocused();
+  }
+
   /** The vault locked: clear what was copied now, or on the next focus. */
   lock(): void {
     this.#cancel();

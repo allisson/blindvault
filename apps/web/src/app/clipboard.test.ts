@@ -131,6 +131,17 @@ describe('clipboard clear (D54, D127, D151)', () => {
     expect(writes).toEqual(['']);
   });
 
+  it('clears at once what another page wrote after a lock (EX-05, D333)', async () => {
+    const { writes, g } = guard();
+    g.copied(10);
+    g.lock();
+    expect(writes).toEqual(['']);
+    g.clearNow();
+    expect(writes).toEqual(['', '']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(writes).toEqual(['', '']);
+  });
+
   it('refuses a timeout out of range for another page’s copy', () => {
     const { g } = guard();
     expect(() => {

@@ -311,8 +311,39 @@ describe('the MAIN-world script (extension.md §7.2, §7.7)', () => {
   });
 });
 
-function isolated() {
-  const { win, posted } = fakeWindow({});
+interface Frame {
+  /** Whether the frame is below the top one, and the top one's origin (`undefined`: unreadable). */
+  readonly top?: { readonly origin: string | undefined };
+  readonly origin?: string;
+  /** `document.featurePolicy`, which Firefox lacks: the features it allows. */
+  readonly policy?: readonly string[];
+}
+
+function isolated(frame: Frame = {}) {
+  const { win: base, posted } = fakeWindow({});
+  const origin = frame.origin ?? 'https://site.example';
+  const top = frame.top;
+  const win = Object.assign(base, {
+    document: {
+      ...(frame.policy
+        ? { featurePolicy: { allowsFeature: (f: string) => frame.policy?.includes(f) ?? false } }
+        : {}),
+    },
+    location: { origin },
+  });
+  Object.assign(win, {
+    top:
+      top === undefined
+        ? win
+        : {
+            location: {
+              get origin() {
+                if (top.origin === undefined) throw new DOMException('Blocked', 'SecurityError');
+                return top.origin;
+              },
+            },
+          },
+  });
   const listeners: ((message: unknown, sender: object) => boolean)[] = [];
   const runtime = {
     id: 'abc',
@@ -430,6 +461,50 @@ describe('the isolated content script (extension.md §7.7)', () => {
     });
     deliver(ANSWER, WORKER);
     expect(toMain()).toEqual([]);
+  });
+
+  it.each<[string, Frame]>([
+    ['a frame the top did not delegate create to', { top: { origin: undefined }, policy: [] }],
+    [
+      'a frame of another origin, in a browser without featurePolicy',
+      { top: { origin: undefined } },
+    ],
+    [
+      'a frame of another origin than the top, without featurePolicy',
+      { top: { origin: 'https://news.example' } },
+    ],
+  ])('hands the call to the browser at once from %s (EX-01, D333)', async (_name, frame) => {
+    const { win, runtime, toMain } = isolated(frame);
+    win.postMessage({ ...FROM_MAIN, type: 'passkey-create' });
+    await vi.waitFor(() => {
+      expect(toMain()).toEqual([
+        {
+          channel: 'blindvault-passkey',
+          to: 'main',
+          request: REQUEST,
+          result: { kind: 'browser' },
+        },
+      ]);
+    });
+    expect(runtime.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Frame]>([
+    ['the top frame', {}],
+    [
+      'a frame the top delegated get to',
+      { top: { origin: undefined }, policy: ['publickey-credentials-get'] },
+    ],
+    [
+      'a frame of the top’s origin, without featurePolicy',
+      { top: { origin: 'https://site.example' } },
+    ],
+  ])('carries the request from %s (EX-01, D333)', async (_name, frame) => {
+    const { win, runtime } = isolated(frame);
+    win.postMessage(FROM_MAIN);
+    await vi.waitFor(() => {
+      expect(runtime.sendMessage).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('ignores another window’s message and a malformed request', async () => {
