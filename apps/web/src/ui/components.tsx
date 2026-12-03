@@ -13,6 +13,7 @@ import {
 } from 'react';
 
 import { manifestHash } from '../app/build-info';
+import { armAfterDelay } from '../app/input-delay';
 import { sharedOrigin } from '../app/origin';
 import { type StorageWarning, safariTab } from '../app/storage-state';
 import { useMessages } from '../i18n/context';
@@ -115,7 +116,8 @@ export function CopyCheck({ shown }: { readonly shown: boolean }) {
 
 /**
  * The native modal dialog (D231, D233): the focus stays inside, Escape calls `onCancel` and the rest
- * of the page is inert. Shown while mounted. On a phone it is a bottom sheet (D250).
+ * of the page is inert. Shown while mounted. On a phone it is a bottom sheet (D250). It focuses its
+ * `[data-initial-focus]` element, if any, in place of the first focusable one (D334).
  */
 export function Modal({
   onCancel,
@@ -126,7 +128,10 @@ export function Modal({
   const sheet = useLayout() === 'mobile';
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      dialog.querySelector<HTMLElement>('[data-initial-focus]')?.focus();
+    }
     return () => {
       dialog?.close();
     };
@@ -155,7 +160,10 @@ export function Modal({
 /**
  * A destructive or security confirmation in a `Modal`; its text is the caller's, unchanged from the
  * inline confirmation it replaces. On a phone its buttons are full width with the action first. A
- * `title` heads it and names it (D316); without one, the action names it.
+ * `title` heads it and names it (D316); without one, the action names it. `unprompted`, for one that
+ * opens without the user's action, focuses the cancel and keeps the action disabled a moment after
+ * it shows and after each focus of the window, so a key or click meant for the page does not
+ * confirm it (D334, P-02).
  */
 export function ConfirmDialog({
   confirm,
@@ -165,6 +173,7 @@ export function ConfirmDialog({
   busy = false,
   tone = 'danger',
   title,
+  unprompted = false,
   children,
   ...props
 }: Omit<ComponentProps<'dialog'>, 'onCancel' | 'title'> & {
@@ -175,9 +184,28 @@ export function ConfirmDialog({
   readonly busy?: boolean;
   readonly tone?: 'danger' | 'primary';
   readonly title?: string;
+  readonly unprompted?: boolean;
 }) {
   const sheet = useLayout() === 'mobile';
   const id = useId();
+  const [armed, setArmed] = useState(!unprompted);
+  useEffect(() => (unprompted ? armAfterDelay(window, setArmed) : undefined), [unprompted]);
+  const confirmButton = (className?: string) => (
+    <Button variant={tone} busy={busy} disabled={!armed} className={className} onClick={onConfirm}>
+      {confirm}
+    </Button>
+  );
+  const cancelButton = (className?: string) => (
+    <Button
+      variant="secondary"
+      disabled={busy}
+      className={className}
+      data-initial-focus={unprompted || undefined}
+      onClick={onCancel}
+    >
+      {cancel}
+    </Button>
+  );
   return (
     <Modal
       aria-label={title === undefined ? confirm : undefined}
@@ -197,21 +225,13 @@ export function ConfirmDialog({
         {children}
         {sheet ? (
           <div className="flex flex-col gap-2">
-            <Button variant={tone} busy={busy} className="min-h-11" onClick={onConfirm}>
-              {confirm}
-            </Button>
-            <Button variant="secondary" disabled={busy} className="min-h-11" onClick={onCancel}>
-              {cancel}
-            </Button>
+            {confirmButton('min-h-11')}
+            {cancelButton('min-h-11')}
           </div>
         ) : (
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" disabled={busy} onClick={onCancel}>
-              {cancel}
-            </Button>
-            <Button variant={tone} busy={busy} onClick={onConfirm}>
-              {confirm}
-            </Button>
+            {cancelButton()}
+            {confirmButton()}
           </div>
         )}
       </div>
@@ -831,6 +851,7 @@ export function UpdateDialog() {
       aria-labelledby={id}
       data-testid="update-dialog"
       tone="primary"
+      unprompted
       confirm={m.update.apply}
       cancel={m.update.later}
       onConfirm={() => {

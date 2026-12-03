@@ -19,6 +19,14 @@ export interface ReaderModule {
 }
 
 /**
+ * Fetches and compiles the WASM module now, for the readers of the same `module` to reuse: the app
+ * does it before the first unlock, since no code loads after it (D142, D334).
+ */
+export async function loadQrModule(module: ReaderModule): Promise<void> {
+  await prepareZXingModule({ overrides: { ...module }, fireImmediately: true });
+}
+
+/**
  * A reader of the first valid QR code in a frame, or `undefined`.
  */
 export function createQrReader(

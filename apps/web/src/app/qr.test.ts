@@ -2,16 +2,19 @@ import { describe, expect, it } from 'vitest';
 import wasmData from 'zxing-wasm/reader/zxing_reader.wasm?inline';
 
 import { QUIET_ZONE, qrMatrix, qrPath } from './qr';
-import { type Pixels, createQrReader } from './qr-reader';
+import { type Pixels, createQrReader, loadQrModule } from './qr-reader';
 
 // A pairing payload's text is base45 (RFC 9285), the QR alphanumeric alphabet (D4, D208).
 const PAYLOAD = 'NCFOXN%TS3DH3ZSUZK+.V0ETD%65NL-AH-R6IOOK.IR9B+9D-4D19B2:KZ3P*BQUVB:KZ$N0EG';
 
-/** The reader with the WASM module itself, as a test has no server to fetch it from. */
-function reader() {
+/** The WASM module itself, as a test has no server to fetch it from. */
+function wasmBinary(): ArrayBuffer {
   const base64 = wasmData.slice(wasmData.indexOf(',') + 1);
-  const wasm = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  return createQrReader({ wasmBinary: wasm.buffer });
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
+}
+
+function reader() {
+  return createQrReader({ wasmBinary: wasmBinary() });
 }
 
 /** The matrix drawn as RGBA pixels, `scale` per module, with the quiet zone. */
@@ -58,6 +61,13 @@ describe('QR code of a payload text (D208)', () => {
     expect(path.match(/M/g)).toHaveLength(dark);
     // The top-left finder pattern starts at the quiet zone.
     expect(path.startsWith(`M${String(QUIET_ZONE)} ${String(QUIET_ZONE)}h1v1h-1z`)).toBe(true);
+  });
+
+  it('compiles the WASM when loaded, before any read: a bad module fails then (D142, D334)', async () => {
+    await expect(loadQrModule({ wasmBinary: new Uint8Array(64).buffer })).rejects.toThrow();
+    const module = { wasmBinary: wasmBinary() };
+    await loadQrModule(module);
+    expect(await createQrReader(module)(pixels(qrMatrix(PAYLOAD)))).toBe(PAYLOAD);
   });
 
   it('reads back the same text from the drawn code', async () => {

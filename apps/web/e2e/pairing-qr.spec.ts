@@ -92,6 +92,11 @@ test('pairs by QR codes both ways: B scans A, A scans B, then B holds the vault 
   const offer = await a.getByTestId('pairing-text').inputValue();
   await join(b);
 
+  // The reader's WASM loaded with the app, before any unlock: none is fetched from here on (D142,
+  // D334).
+  const loaded = requests.length;
+  expect(requests.some((url) => url.startsWith(`${PAIRING_URL}/assets/zxing_reader-`))).toBe(true);
+
   // B scans A's code: the text read goes in the field, and B shows its answer.
   await showQr(a, b);
   await b.getByTestId('scan-start').click();
@@ -127,7 +132,7 @@ test('pairs by QR codes both ways: B scans A, A scans B, then B holds the vault 
   });
 
   // The reader's WASM came from this origin, and nothing went anywhere else (D91, D208).
-  expect(requests.some((url) => url.startsWith(`${PAIRING_URL}/assets/zxing_reader-`))).toBe(true);
+  expect(requests.slice(loaded).filter((url) => url.includes('zxing_reader'))).toEqual([]);
   expect(
     requests.filter((url) => !url.startsWith(PAIRING_URL) && !url.startsWith('blob:')),
   ).toEqual([]);
