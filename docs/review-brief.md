@@ -27,10 +27,10 @@ behind a biometric, and answers Credential Manager and autofill requests.
 | Part | Specification | Code at `3510f97` (lines, excluding tests) |
 | --- | --- | --- |
 | Primitives, layout encoding, key hierarchy, Argon2id, AEAD, AAD, record format, Vault Key, Recovery Envelope, Local Config wraps, transcripts and MACs, CBOR | `crypto-spec.md` §1–§15 | `packages/crypto/src` (5,366, of which `noise/` 1,178) |
-| Noise state machine (copied, D157, D200) | `architecture.md`, "Noise copy as built" | `packages/crypto/src/noise/`, `src/noise.ts` |
-| Pairing: payload, `Noise_XX`, commitment and SAS, re-admission | `pairing-protocol.md` | `packages/sync/src` (4,020 for the whole package) |
-| Sync: reconnection payload (`Noise_K`), `Noise_KK`, summaries, transfer, merge, retired peers, replay | `sync-protocol.md` | `packages/sync/src`, `packages/vault/src/session.ts`, `merge.ts`, `hlc.ts` |
-| Backup: header, keyslots, Argon2id parameters, `secretstream`, restore | `backup-format.md` | `packages/backup/src` (890), `packages/crypto/src/backup-stream.ts`, `keyslot.ts` |
+| Noise state machine (copied, D157, D200), with the `psk` modifier (D337) | `architecture.md`, "Noise copy as built", `crypto-spec.md` §13 | `packages/crypto/src/noise/`, `src/noise.ts` |
+| Pairing: payload and pairing secret, `Noise_XXpsk3` with X-Wing, commitment and SAS, re-admission | `pairing-protocol.md` | `packages/sync/src` (4,020 for the whole package) |
+| Sync: reconnection payload (`Noise_Kpsk0`), `Noise_XKpsk3` with X-Wing and the initiator's static-key check, summaries, transfer, merge, retired peers, replay | `sync-protocol.md` | `packages/sync/src`, `packages/vault/src/session.ts`, `merge.ts`, `hlc.ts` |
+| Backup: header, keyslots (the X-Wing recovery keyslot of format version 3, D337), Argon2id parameters, `secretstream`, restore | `backup-format.md` | `packages/backup/src` (890), `packages/crypto/src/backup-stream.ts`, `keyslot.ts` |
 | Verification on receipt and merge rules | `crypto-spec.md` §9.5, `sync-protocol.md` §1 | `packages/vault/src` (6,354 without the import parsers and the Public Suffix List data) |
 | Storage boundary: only encrypted records, blobs and Local Config reach IndexedDB (D82) | overview §6, §7, `attachments.md` §4 | `packages/storage/src` (703) |
 | Local Config (cleartext and encrypted parts) | `record-content.md` §9, `crypto-spec.md` §12 | `packages/vault/src/local-config.ts`, `packages/crypto/src/local-config.ts` |
@@ -49,7 +49,7 @@ in hand, the first load).
 ## Read first
 
 1. `threat-model.md`: assets, trust assumptions, attackers A1–A10 and the status of each threat.
-2. `security-invariants.md`: CRYPTO-INV-001 to 029, each with the test that checks it.
+2. `security-invariants.md`: CRYPTO-INV-001 to 032, each with the test that checks it.
 3. `crypto-spec.md`, then `pairing-protocol.md`, `sync-protocol.md` and `backup-format.md`.
 4. `attachments.md`, `extension.md` and `android.md`, each with its threat-model section.
 5. `overview.md` §3 (threat model), §5–§10, and the decision log (§21) for any `Dn` cited.
@@ -59,10 +59,13 @@ in hand, the first load).
 
 - **Test vectors from an independent generator.** `tests/vectors/generate.py` computes the crypto,
   record-content, backup and pairing vectors with Python's `hashlib` and PyNaCl, never the
-  TypeScript code (`crypto-spec.md` §15); the TypeScript tests must reproduce them.
+  TypeScript code (`crypto-spec.md` §15); the TypeScript tests must reproduce them. Its X-Wing
+  runs on `kyber-py` with PyNaCl and `hashlib`, checked first against the X-Wing specification's
+  own vectors (D337).
 - **Noise vectors.** `tests/vectors/noise.py` extracts the official cacophony and snow vectors for
-  `Noise_XX`, `Noise_KK` and `Noise_K` in `25519_ChaChaPoly_BLAKE2b`, at pinned commits checked by
-  SHA-256; `packages/crypto` reproduces every handshake and transport message in `pnpm test`, and
+  `Noise_XX`, `Noise_KK` and `Noise_K`, and the cacophony vectors for `Noise_XXpsk3`,
+  `Noise_XKpsk3` and `Noise_Kpsk0` (snow has none), in `25519_ChaChaPoly_BLAKE2b`, at pinned commits
+  checked by SHA-256; `packages/crypto` reproduces every handshake and transport message in `pnpm test`, and
   `noise-copy.test.ts` checks what they do not reach.
 - **Invariants.** Every CRYPTO-INV row cites a passing test (`security-invariants.md`).
 - **Negative tests** for tampered ciphertext, wrong AAD, wrong key epoch, replay and malformed input,
@@ -83,16 +86,17 @@ These are the constructions the project designed itself or changed from a source
 for attention, not because a weakness is known.
 
 1. **The Noise port and its one logic fix** (`architecture.md`, D200): `split` assigns the
-   CipherStates by role, where the original swapped them in even-length patterns such as KK. Every
-   other change is mechanical (libsodium bindings, wiping, asserts) and listed in each file's
-   header.
+   CipherStates by role, where the original swapped them in even-length patterns such as KK. The
+   `psk` modifier was added afterwards (D337): the `e`-token `MixKey`, the `psk` token, and a `psk`
+   set after the handshake starts, before the message that mixes it. Every other change is
+   mechanical (libsodium bindings, wiping, asserts) and listed in each file's header.
 2. **The SAS with a commitment** (`pairing-protocol.md` §6, D199): six digits from the handshake
    hash and both nonces, the initiator's nonce committed in its payload, claimed one guess in 10⁶
    per pairing even when copy/paste lets a man in the middle replace both payloads.
 3. **The prologues** binding both pairing payloads and both DTLS fingerprints (`pairing-protocol.md`
-   §5), and the `Noise_K` reconnection payload bound into the `Noise_KK` prologue
-   (`sync-protocol.md` §4–§5). `Noise_K` itself has no replay protection; `Noise_KK` provides it
-   (D17).
+   §5), and the `Noise_Kpsk0` reconnection payload bound into the `Noise_XKpsk3` prologue
+   (`sync-protocol.md` §4–§5). `Noise_Kpsk0` itself has no replay protection; `Noise_XKpsk3`
+   provides it (D17).
 4. **The layout encoding** (`crypto-spec.md` §3) and its claim of one encoding per value list, used
    for AAD, MAC inputs, hash inputs and prologues.
 5. **The AAD** (`crypto-spec.md` §8) binding `recordFormatVersion`, `recordType`, `vaultId`,
@@ -135,6 +139,15 @@ for attention, not because a weakness is known.
     kept in the shell under a random token (CRYPTO-INV-029).
 17. **The bridge** (`android.md` §9, D290): `addWebMessageListener` for the app's origin and main
     frame only, closed message types per window, and the secrets that pass through the shell.
+18. **The hybrid post-quantum construction** (`crypto-spec.md` §2, §13, `backup-format.md` §3,
+    D337), the most recent change before the review: an ephemeral X-Wing exchange carried in the
+    first two handshake payloads, its shared secret keyed by a symmetric secret (the pairing secret
+    of the first payload, or the Master Key's sync PSK subkey) into the `psk` of `Noise_XXpsk3` and
+    `Noise_XKpsk3`; `Noise_XKpsk3` in place of `Noise_KK`, where the responder binds the
+    initiator's transmitted static key to the picked Device record by comparison; the X-Wing
+    recovery keyslot, and the X25519 one kept for envelopes made before D337. Whether the
+    combination holds if any one of X25519, ML-KEM and the symmetric secret holds, and whether
+    the public claim of D337 says exactly what the construction gives.
 
 ## Running it
 

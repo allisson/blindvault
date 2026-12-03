@@ -388,6 +388,14 @@ The connection data two registered devices exchange to start a sync session.
 _pt-BR_: código de sincronização
 _Avoid_: sync QR, sync invitation
 
+**Pairing secret**:
+The random 32 bytes in the first pairing payload that, with the X-Wing secret, key the pairing handshake's `psk` (D337).
+_Avoid_: pairing key, pairing password
+
+**Sync PSK**:
+The Master Key subkey that keys the `psk` of every sync and reconnection handshake, so only devices holding the vault can sync (D337).
+_Avoid_: sync key, shared key
+
 **Sync session**:
 One authenticated connection over which two devices holding the same vault exchange records, live until either side closes it or locks the vault.
 _pt-BR_: sincronização

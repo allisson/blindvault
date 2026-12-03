@@ -17,8 +17,12 @@ encrypted backups and synchronized records (§3).
 - The first load of the app is trusted on first use (TOFU, D5); later updates of the app's assets
   are confirmed by the user, and a changed service worker is detected but cannot be prevented (D63,
   D142).
-- libsodium, the copied Noise state machine (D157) and the CBOR decoder (D10) are correct; the
-  copied Noise code is gated by the official vectors.
+- libsodium, its X-Wing included, the copied Noise state machine (D157) and the CBOR decoder (D10)
+  are correct; the copied Noise code, its `psk` modifier included, is gated by the official vectors,
+  and X-Wing by its specification's vectors and an independent implementation (D337).
+- Recorded traffic stays secret while X25519 holds, or ML-KEM-768 holds, or the symmetric secret of
+  its handshake stays secret: the pairing secret read from a QR code, or the Master Key in sync
+  (D337).
 - Whoever holds the Master Key or the Vault Key holds the vault. v1 has no revocation (§20) and
   never rotates the Master Key (D11).
 
@@ -52,10 +56,11 @@ encrypted backups and synchronized records (§3).
 | Threat | Status | Mitigation | Specified in |
 | --- | --- | --- | --- |
 | Reads or alters traffic | Protected | Noise over DTLS; records stay encrypted end to end | overview §8.2, §9 |
+| Records traffic to decrypt it later, with a quantum computer or a break of X25519 or of ML-KEM | Protected | Every handshake mixes X25519, an X-Wing exchange and a symmetric secret through its `psk`: the pairing secret in pairing, a Master Key subkey in sync and reconnection; the DTLS layer below is the browser's and protects nothing of its own (D337) | `crypto-spec.md` §13 |
 | Learns IP addresses | Limited | STUN sees the public IP; the user chooses the providers or uses LAN-only mode (D136, D209) | overview §9.2 |
-| Learns addresses from an old reconnection offer delivered again | Limited | The session fails at DTLS or `Noise_KK`, though the browser may first send ICE and STUN checks to the old addresses (D266) | `sync-protocol.md` §4.4 |
-| Reads a reconnection payload sent through a third-party channel | Protected | Payload encrypted to the peer with `Noise_K` (D17, D117) | `sync-protocol.md` |
-| Reads a pairing payload sent through a third-party channel | Limited | Shows network addresses only; the UI says so (D117) | overview §8.3 |
+| Learns addresses from an old reconnection offer delivered again | Limited | The session fails at DTLS or `Noise_XKpsk3`, though the browser may first send ICE and STUN checks to the old addresses (D266) | `sync-protocol.md` §4.4 |
+| Reads a reconnection payload sent through a third-party channel | Protected | Payload encrypted to the peer with `Noise_Kpsk0` (D17, D117) | `sync-protocol.md` |
+| Reads a pairing payload sent through a third-party channel | Limited | Shows network addresses and the pairing secret, which takes away only the symmetric layer of the `psk`: the handshake still rests on X25519 and X-Wing; the UI says so (D117, D337) | overview §8.3 |
 
 ### A3. Malicious peer or pairing man-in-the-middle
 
@@ -64,7 +69,8 @@ encrypted backups and synchronized records (§3).
 | MITM during pairing | Protected | SAS from the handshake hash, confirmed on both devices (D148); prologue binds both payloads and DTLS fingerprints | `crypto-spec.md` §13, `pairing-protocol.md` |
 | Searches offline for matching SAS values, replacing copy/paste payloads | Protected | The initiator's commitment and nonces revealed after the handshake: one guess in 10⁶ per pairing (D199) | `pairing-protocol.md` §6 |
 | Receives the Master Key before confirmation | Protected | No key before SAS confirmation on both devices (CRYPTO-INV-011) | `pairing-protocol.md` |
-| Replays an old authentication | Protected | `Noise_KK` bound to the session (CRYPTO-INV-008, 009) | `sync-protocol.md` |
+| Impersonates a registered device after recovering its static private key, by a break of X25519 | Protected | The sync and reconnection `psk`s come from a Master Key subkey, so the static key alone neither opens a reconnection payload nor completes `Noise_XKpsk3` (D337) | `sync-protocol.md` §4.2, §5 |
+| Replays an old authentication | Protected | `Noise_XKpsk3` bound to the session (CRYPTO-INV-008, 009) | `sync-protocol.md` |
 | Sends corrupted, oversized or foreign records | Protected | Verification on receipt before merge (D57, D64, D66, D129, D144, D260) | `crypto-spec.md` §9.5 |
 | Sends records from the future to win LWW | Protected | 24-hour future-clock bound (D76), applied to a purged tombstone at its purge date (D262) | `sync-protocol.md` |
 | Resurrects deleted data from a stale device | Protected | Persistent tombstones (D27) | `sync-protocol.md` |
@@ -80,6 +86,7 @@ encrypted backups and synchronized records (§3).
 | Truncates or alters it | Protected | Authenticated header; `secretstream` final tag required (D95) | `backup-format.md` |
 | Exhausts memory with tampered parameters | Protected | Accepted range checked before Argon2id (D78) | `backup-format.md` |
 | Substitutes a blob in the file | Protected | The file is authenticated whole before the commit; a blob is written only when it matches a `blobId` a committed record cites, any other dropped; a file changed after the first pass stops the blobs, which wait for sync (D279, CRYPTO-INV-025) | `backup-format.md` §8 step 11 |
+| Opens the recovery keyslot by breaking its asymmetric primitive | Protected | An X-Wing keyslot falls only if X25519 and ML-KEM both do; the X25519 keyslot of an envelope made before D337 needs its public key too, which no file holds, and Settings recommends regenerating the phrase (D337) | `backup-format.md` §3 |
 | Reads metadata | Accepted | `phraseId`, phrase date, format version, keyslot presence, file size (§3) | overview §10 |
 | Holds an old Recovery Phrase | Accepted | An exposed phrase is a Master Key compromise; regeneration is for a lost phrase (§5.4) | overview §14 |
 

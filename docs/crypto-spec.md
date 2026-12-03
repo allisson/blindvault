@@ -30,8 +30,9 @@ From `libsodium-wrappers-sumo` (§5.1), and nothing else for vault data:
 | Password KDF | `crypto_pwhash`, `crypto_pwhash_ALG_ARGON2ID13` | salt 16, output 32 (section 6) |
 | Subkeys | `crypto_kdf_derive_from_key` | key 32, context 8, subkey 32 |
 | Hash, MAC | `crypto_generichash` (BLAKE2b) | output 16 or 32; key 32 when keyed |
-| Keyslot key pair | `crypto_box_seed_keypair` | seed 32 |
-| Keyslot | `crypto_box_seal` / `_open` | `.bvault` only, see `backup-format.md` |
+| KEM | `crypto_kem_xwing_keypair`, `_seed_keypair`, `_enc`, `_dec` | X-Wing (D337): public key 1,216, secret key 32 (the seed), ciphertext 1,120, shared secret 32, seed 32; `_enc_deterministic` only in tests |
+| Keyslot key pair | `crypto_kem_xwing_seed_keypair`; `crypto_box_seed_keypair` only for an envelope made before D337 | seed 32 |
+| Keyslot | X-Wing encapsulation and AEAD; `crypto_box_seal` / `_open` only for an envelope made before D337 | `.bvault` only, see `backup-format.md` |
 | Padding | `sodium_pad` / `sodium_unpad` | block size 256 (D92) |
 | Large data | `crypto_secretstream_xchacha20poly1305_*` | `.bvault` only, see `backup-format.md` |
 | RNG | `randombytes_buf` | |
@@ -39,6 +40,19 @@ From `libsodium-wrappers-sumo` (§5.1), and nothing else for vault data:
 
 Item features use WebCrypto HMAC (TOTP only, D127), which never protects vault data. Noise uses
 its own suite (section 13).
+
+**X-Wing (D337)** is the hybrid KEM of `draft-connolly-cfrg-xwing-kem`: ML-KEM-768 and X25519,
+joined by SHA3-256 with the X25519 ciphertext and public key and the label `\.//^\`. libsodium
+1.0.22, the one in `libsodium-wrappers-sumo` 0.8.4, implements it; its secret key is the 32-byte
+seed, expanded with SHAKE256 at each use. It is never used without the rest of the hybrid
+constructions below: no secret rests on ML-KEM alone. Measured on the pinned build (D337):
+
+- `_enc` refuses a public key whose ML-KEM part fails the modulus check of FIPS 203 or whose X25519
+  part is all zeros, and every call refuses a key or ciphertext of another length. A public key or
+  ciphertext of the wrong length is still refused here before the call.
+- `_dec` of an altered ciphertext returns an unrelated shared secret (implicit rejection). A failure
+  therefore shows later, as a handshake or AEAD that does not authenticate, never as a distinct
+  error that would reveal which part failed.
 
 `crypto_kdf_derive_from_key(n, id, ctx, key)` is, by libsodium's definition,
 `BLAKE2b(message = "", key = key, outlen = n, salt = u64le(id) ‖ 0^8, personal = ctx ‖ 0^8)`.
@@ -113,9 +127,11 @@ a derivation takes a new context, not a new ID.
 | `bvmaster` | Master Key | 2 | `K_versionId` | keys `versionId` (section 4) |
 | `bvmaster` | Master Key | 3 | `K_readmission` | re-admission key-confirmation MAC (section 13) |
 | `bvmaster` | Master Key | 4 | `K_localConfig` | encrypted part of Local Config (section 12) |
+| `bvmaster` | Master Key | 5 | `K_syncPsk` | keys the `psk` of `Noise_XKpsk3` and `Noise_Kpsk0` (section 13, D337) |
 | `bvrphras` | phrase entropy | 1 | Recovery KEK | parent of the next two rows (§5.4) |
 | `bvrckek_` | Recovery KEK | 1 | `K_envelope` | wraps the Master Key in the Recovery Envelope |
-| `bvrckek_` | Recovery KEK | 2 | keyslot seed | `crypto_box_seed_keypair` → recovery keyslot key pair (D16) |
+| `bvrckek_` | Recovery KEK | 2 | X25519 keyslot seed | `crypto_box_seed_keypair` → recovery keyslot key pair of an envelope made before D337 (D16) |
+| `bvrckek_` | Recovery KEK | 3 | X-Wing keyslot seed | `crypto_kem_xwing_seed_keypair` → recovery keyslot key pair (D337) |
 | `bvprfkek` | PRF output | 1 | PRF KEK | wraps the Master Key locally (section 12) |
 | `bvkskek_` | Keystore secret | 1 | Keystore KEK | wraps the Master Key locally on Android (section 12, D290) |
 
@@ -335,8 +351,9 @@ fails (`expectedStep`).
 8. **Plaintext:** empty plaintext is valid only with `del = true` (a purged tombstone). Otherwise
    `sodium_unpad` MUST succeed, the result MUST be at most 1,048,576 bytes (the record cap, which
    a ciphertext within step 5 can exceed by up to 255 bytes) and MUST decode as a strict CBOR map.
-   Recovery Envelope metadata MUST hold `keyslotPublicKey` (bstr 32), `phraseId` (bstr 16) and
-   `phraseCreatedAt` (uint), since D44 compares them.
+   Recovery Envelope metadata MUST hold exactly one of `keyslotXWingPublicKey` (bstr 1,216) and
+   `keyslotPublicKey` (bstr 32), with `phraseId` (bstr 16) and `phraseCreatedAt` (uint), since
+   D44 compares them; both keys, or neither, fail here (D337).
 9. **Item cap:** for an Item or Item Version, the item content without its `trashOperationId` is at
    most 1,048,510 bytes. Only a 16-byte `trashOperationId` is left out of the count: any other
    counts, since the cap's overhead allows for no other. An Item Version whose `item` is not a map
@@ -362,12 +379,19 @@ e        = epoch of the Vault Key that seals wk
 mk       = seal(K_envelope, AAD_record, MasterKey)
 wk       = seal(VaultKey[e], AAD_record, recordKey)
 ct       = seal(recordKey, AAD_record, sodium_pad(CBOR(metadata), 256))
-metadata = { "keyslotPublicKey": bstr 32, "phraseCreatedAt": uint (Unix ms), "phraseId": bstr 16, …unknown keys kept (D98) }
+metadata = { "keyslotXWingPublicKey": bstr 1216, "phraseCreatedAt": uint (Unix ms), "phraseId": bstr 16, …unknown keys kept (D98) }
 ```
+
+**Keyslot public key (D337).** An envelope written by this version, at creation, regeneration or
+re-founding, holds `keyslotXWingPublicKey`, the public key of `crypto_kem_xwing_seed_keypair` of
+the X-Wing keyslot seed (section 5). An envelope written before D337 holds `keyslotPublicKey`, the
+public key of `crypto_box_seed_keypair` of the X25519 keyslot seed, in place of it; it is never
+rewritten to add the other key, since it is immutable per `phraseId` (D44), and it changes only at
+a regeneration. The **keyslot public key** of an envelope is whichever of the two it holds.
 
 Check Recovery Phrase (D24, D180) opens `mk` with `K_envelope` from the typed phrase, compares
 `K_vaultKeyWrap` derived from the Master Key it opens with the session's, in constant time, and
-compares `keyslotPublicKey` with the one derived from the phrase. The result is `opens`,
+compares the keyslot public key with the one the phrase derives from the seed of the same kind. The result is `opens`,
 `wrong-phrase` (`mk` does not open), `master-key-mismatch` or `public-key-mismatch`, the Master
 Key checked first; every key derived for the check is wiped before it returns.
 
@@ -403,22 +427,63 @@ parts, as CBOR maps, are in `record-content.md` §9.
 
 ## 13. Transcripts and MACs (§8, §9.1, D1, D17, D29)
 
-**Noise.** `Noise_XX_25519_ChaChaPoly_BLAKE2b` for admission, `Noise_KK_25519_ChaChaPoly_BLAKE2b`
-for sync, `Noise_K_25519_ChaChaPoly_BLAKE2b` for the reconnection payload (D17), from the copied
-implementation gated by the official vectors (D157), which lives in `packages/crypto/src/noise/`
-with one fix to `split` (D200). The handshake hash is 64 bytes. `packages/crypto` computes the
-prologues (`transcripts.ts`) and runs the handshakes (`noise.ts`); `packages/sync` drives them over
-the transport.
+**Noise.** `Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b` for admission,
+`Noise_XKpsk3_25519_ChaChaPoly_BLAKE2b` for sync, `Noise_Kpsk0_25519_ChaChaPoly_BLAKE2b` for the
+reconnection payload (D17, D337), from the copied implementation gated by the official vectors
+(D157), which lives in `packages/crypto/src/noise/` with one fix to `split` (D200) and the `psk`
+modifier of the Noise specification (revision 34, §9) added (D337):
+
+- with a `psk` in the pattern, every `e` token calls `MixKey(e.public_key)` after its `MixHash`,
+  both on writing and on reading;
+- the `psk` token calls `MixKeyAndHash(psk)`, with a 32-byte `psk`;
+- the `psk` may be given after the handshake starts, since `Noise_XXpsk3` and `Noise_XKpsk3` derive
+  it from their second message: it is set on the handshake state before the message holding the
+  `psk` token is written or read, and a write or read of that message without it, or a second
+  `psk`, fails the handshake. The `psk` is wiped with the handshake state.
+
+The handshake hash is 64 bytes. `packages/crypto` computes the prologues and the `psk`s
+(`transcripts.ts`) and runs the handshakes and the X-Wing exchange (`noise.ts`); `packages/sync`
+drives them over the transport.
 
 **Prologues**, in fixed role order (initiator first):
 
 ```
-prologue_XX = layout("bv.pairing.v2", BLAKE2b-256(payload_initiator), BLAKE2b-256(payload_responder),
+prologue_XX = layout("bv.pairing.v3", BLAKE2b-256(payload_initiator), BLAKE2b-256(payload_responder),
                      dtlsFingerprint_initiator, dtlsFingerprint_responder)
-prologue_KK = layout("bv.sync.v2",    BLAKE2b-256(reconnection_initiator), BLAKE2b-256(reconnection_responder),
+prologue_XK = layout("bv.sync.v3",    BLAKE2b-256(reconnection_initiator), BLAKE2b-256(reconnection_responder),
                      dtlsFingerprint_initiator, dtlsFingerprint_responder)
-prologue_K  = layout("bv.reconnect.v2", vaultId, role)
+prologue_K  = layout("bv.reconnect.v3", vaultId, role)
 ```
+
+**Hybrid exchange (D337).** In `Noise_XXpsk3` and `Noise_XKpsk3` the handshake payloads are fixed:
+
+| Message | Sender | Payload |
+| --- | --- | --- |
+| 1 | initiator | `xwPublicKey`, 1,216 bytes: the public key of a new `crypto_kem_xwing_keypair` |
+| 2 | responder | `xwCiphertext`, 1,120 bytes, from `(xwCiphertext, ss) = crypto_kem_xwing_enc(xwPublicKey)` |
+| 3 | initiator | empty |
+
+The initiator gets `ss = crypto_kem_xwing_dec(xwCiphertext, xwSecretKey)` on reading message 2.
+Each side then derives the `psk` and sets it before message 3, and wipes the X-Wing secret key and
+`ss`:
+
+```
+psk_XX = BLAKE2b-256(key = pairingSecret, layout("bv.pairing.psk.v3", ss))
+psk_XK = BLAKE2b-256(key = K_syncPsk,     layout("bv.sync.psk.v3", ss))
+psk_K  = BLAKE2b-256(key = K_syncPsk,     layout("bv.reconnect.psk.v3"))
+```
+
+- `pairingSecret` is the 32-byte secret of the initiator's pairing payload (`pairing-protocol.md`
+  §3.1); `K_syncPsk` is the subkey of section 5. `Noise_Kpsk0` has one message and no X-Wing
+  exchange: its `psk` is set at the start.
+- Message lengths are fixed: `Noise_XXpsk3` 1,264, 1,216 and 64 bytes; `Noise_XKpsk3` 1,264, 1,168
+  and 64 bytes. A message of another length fails the handshake before it is read, and so does a
+  payload of another length once decrypted, or a public key that `_enc` refuses.
+- Every payload and the `psk` enter the handshake hash, so the SAS and the re-admission MAC bind
+  the X-Wing exchange. Reading the transport takes the X25519 secrets, `ss` and the symmetric key of
+  the `psk`.
+- The `Noise_XXpsk3` message 1 payload is encrypted under a key derived only from public values
+  (the `e` rule above): it hides nothing, and `xwPublicKey` is public anyway.
 
 Inputs, pinned so both sides hash the same bytes:
 
@@ -426,11 +491,11 @@ Inputs, pinned so both sides hash the same bytes:
   assign the role (in pairing, device A, which shows the first QR).
 - **Pairing payload:** the binary payload exactly as exchanged, after base45 decoding, including
   the commitment the initiator's payload carries in every pairing (D199).
-- **Reconnection payload:** the `Noise_K` message exactly as transmitted (its ciphertext), not its
+- **Reconnection payload:** the `Noise_Kpsk0` message exactly as transmitted (its ciphertext), not its
   plaintext, nor the payload's `version` byte.
 - **`prologue_K` role:** the label `"initiator"` or `"responder"`, the session role of the
-  payload's sender in `Noise_KK`, as in the re-admission MAC (`sync-protocol.md` §4.2, D213). The sender of a payload is
-  always the `Noise_K` initiator.
+  payload's sender in `Noise_XKpsk3`, as in the re-admission MAC (`sync-protocol.md` §4.2, D213). The sender of a payload is
+  always the `Noise_Kpsk0` initiator.
 - **DTLS fingerprint:** the 32-byte SHA-256 certificate fingerprint carried in each payload (§8.3).
   Each side also checks that the remote certificate of the live connection matches the
   fingerprint in the peer's payload; the SDP rebuilt from the payload enforces this.
@@ -471,27 +536,40 @@ the reconnection payload in `sync-protocol.md`, using the layout encoding.
 
 The same generator writes the `record-content.md` vectors to
 `packages/vault/test-vectors/content-v1.json` (`record-content.md` §10), and the
-`pairing-protocol.md` vectors to `packages/sync/test-vectors/pairing-v2.json`: base45 (the RFC
+`pairing-protocol.md` vectors to `packages/sync/test-vectors/pairing-v3.json`: base45 (the RFC
 9285 examples and rejected texts), valid payloads with their bytes and text, and one invalid payload
 per rule of §3.3, tagged with the reason it is refused (`version`, `malformed`, `wrong-role`,
 `wrong-session`); every message type of §10.2, the transfer's of `sync-protocol.md` §2.1
 included (D202), with its bytes, and invalid messages tagged `version` or `protocol-error`; framings given by frame lengths, valid (up to the
 largest message) and invalid (D201). `packages/sync` MUST reproduce and reject them the same way.
 
-`tests/vectors/noise.py` extracts the official Noise vectors (D157, D200): the cacophony and snow
-vectors of `Noise_XX`, `Noise_KK` and `Noise_K` in `25519_ChaChaPoly_BLAKE2b`, downloaded at
-pinned commits, checked against their SHA-256 and written unchanged, with their source and license,
-to `packages/crypto/test-vectors/noise-v1.json` (`uv run tests/vectors/noise.py`). `packages/crypto`
-MUST reproduce every handshake and transport message of each, and the handshake hash wherever the
-vector gives one (cacophony); snow gives none, and binds it through the handshake payload
-ciphertexts, whose associated data it is.
+`tests/vectors/noise.py` extracts the official Noise vectors (D157, D200, D337): the cacophony and
+snow vectors of `Noise_XX`, `Noise_KK` and `Noise_K`, and the cacophony vectors of `Noise_XXpsk3`,
+`Noise_XKpsk3` and `Noise_Kpsk0`, in `25519_ChaChaPoly_BLAKE2b`, downloaded at pinned commits,
+checked against their SHA-256 and written unchanged, with their source and license, to
+`packages/crypto/test-vectors/noise-v1.json` (`uv run tests/vectors/noise.py`). Snow holds no `psk`
+vector in this suite. The patterns without `psk` stay as a regression of the copied code, though the
+app no longer runs `Noise_KK`. `packages/crypto` MUST reproduce every handshake and transport
+message of each, and the handshake hash wherever the vector gives one (cacophony); snow gives none,
+and binds it through the handshake payload ciphertexts, whose associated data it is.
 
-`tests/vectors/generate.py` computes every vector with Python's `hashlib` (BLAKE2b, `crypto_kdf`)
-and PyNaCl (AEAD, Argon2id, `crypto_box_seed_keypair`, padding), independently of the TypeScript
-code, and writes `packages/crypto/test-vectors/crypto-v1.json`. Inputs are fixed bytes, nonces
-included, so the output is deterministic. It also holds a second `Noise_K` (HMAC-BLAKE2b from
-`hashlib`, X25519 and ChaChaPoly from PyNaCl), which must reproduce the official `Noise_K` vectors
-before it writes the reconnection payload vectors (`sync-protocol.md` §14, D214). Run:
+`tests/vectors/generate.py` computes every vector with Python's `hashlib` (BLAKE2b, `crypto_kdf`,
+SHA3-256, SHAKE256), PyNaCl (AEAD, Argon2id, X25519, `crypto_box_seed_keypair`, padding) and
+`kyber-py` (ML-KEM-768), independently of the TypeScript code, and writes
+`packages/crypto/test-vectors/crypto-v1.json`. Inputs are fixed bytes, nonces included, so the
+output is deterministic. It holds:
+
+- a second Noise (HMAC-BLAKE2b from `hashlib`, X25519 and ChaChaPoly from PyNaCl), with the `psk`
+  modifier, which must reproduce the official `Noise_K`, `Noise_Kpsk0`, `Noise_XXpsk3` and
+  `Noise_XKpsk3` vectors before it writes the reconnection payload vectors (`sync-protocol.md` §14,
+  D214) and the hybrid handshake vectors;
+- a second X-Wing over `kyber-py`, PyNaCl and `hashlib`, which must reproduce the test vectors
+  published with `draft-connolly-cfrg-xwing-kem`, fetched at a pinned revision and checked against
+  their SHA-256 like the Noise vectors, before it writes any X-Wing vector. Its key generation from
+  a seed, deterministic encapsulation and combiner reproduced the pinned libsodium byte for byte
+  when D337 was decided.
+
+Run:
 
 ```sh
 uv run tests/vectors/generate.py
@@ -505,14 +583,15 @@ with.
 | Section | Covers |
 | --- | --- |
 | `layout` | field encoding, record AAD (deleted false and true), local wrap AAD per purpose |
-| `kdf` | every subkey of section 5, keyslot key pair |
+| `kdf` | every subkey of section 5, both keyslot key pairs |
+| `xwing` | key pairs from fixed seeds, deterministic encapsulations with their shared secrets, the decapsulation of an altered ciphertext (an unrelated secret), public keys `_enc` refuses |
 | `ids` | `deviceId`, `versionId`, Vault Key and Recovery Envelope `recordId` |
 | `bip39` | entropy ↔ 24-word mnemonic, Recovery KEK chain, accepted and rejected input |
 | `argon2id` | Device KEK at 64 MiB, ops 2; normalization (decomposed input, U+00A0, control character rejected, whitespace-only rejected); parameters outside the accepted range |
 | `pad` | `sodium_pad` at lengths 0, 1, 255, 256, 257 |
 | `records` | full v1 envelopes (Item, purged tombstone, Vault Key, Recovery Envelope, Item Version, Item with unknown float and negative-integer content, Item sharing the Vault Key `recordId`), each with a fresh record key; caps; `mustNotOpen` (wrong AAD field, flipped tag and ciphertext, `mk`/`wk` confusion) |
 | `local` | Master Key wraps, Local Config wrap of a valid `record-content.md` §9 encrypted part, `mustNotOpen` (other `localConfigId`, `vaultId`, purpose) |
-| `transcripts` | XX and KK prologues, re-admission MACs, pairing commitment, SAS (one with leading zeros) |
+| `transcripts` | XX and XK prologues, the three `psk`s, re-admission MACs, pairing commitment, SAS (one with leading zeros); a whole `Noise_XXpsk3` and `Noise_XKpsk3` handshake under fixed keys, ephemerals and X-Wing seeds, with its messages, handshake hash and first transport messages; messages that fail: each payload one byte short and long, a message 2 under another `psk`, a message 3 without a `psk` |
 | `negative` | envelopes that MUST be rejected, each violating one rule and tagged with the section 9.5 step that rejects it; size cases given by length |
 
 ## 16. TOTP and the password generator (D127, D128, D138)
