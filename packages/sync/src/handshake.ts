@@ -1,12 +1,13 @@
-// The pairing handshake of `pairing-protocol.md` §5: Noise_XX over the transport, with the prologue
-// of `crypto-spec.md` §13 binding both payloads and both DTLS fingerprints. Each handshake message
-// is one transport message with an empty payload; after the third, every message travels inside
-// the Noise channel. Trust comes only from the SAS confirmed on both devices (§6), never from a
-// finished handshake.
+// The pairing handshake of `pairing-protocol.md` §5: the hybrid Noise_XXpsk3 over the transport
+// (D337), with the prologue of `crypto-spec.md` §13 binding both payloads and both DTLS fingerprints,
+// and its psk keyed by the pairing secret of the initiator's payload. Each handshake message is one
+// transport message; its payload, the X-Wing exchange, is `packages/crypto`'s. After the third,
+// every message travels inside the Noise channel. Trust comes only from the SAS confirmed on both
+// devices (§6), never from a finished handshake.
 
 import {
   type DeviceIdentity,
-  type NoiseHandshake,
+  type HybridHandshake,
   NoiseError,
   deviceId,
   pairingPrologue,
@@ -64,7 +65,7 @@ export async function pairingHandshake(
   transport: Transport,
   options: PairingHandshakeOptions,
 ): Promise<PairingHandshake> {
-  let handshake: NoiseHandshake | undefined;
+  let handshake: HybridHandshake | undefined;
   try {
     const initiator = decodePayload(options.payloadInitiator, { role: 'initiator' });
     const responder = decodePayload(options.payloadResponder, {
@@ -77,17 +78,19 @@ export async function pairingHandshake(
       initiator.fingerprint,
       responder.fingerprint,
     );
+    // decodePayload refuses an initiator payload without its pairing secret (§3.3).
+    /* v8 ignore next */
+    if (!initiator.secret) throw new HandshakeError('invalid');
     const noise = startNoiseXX({
       initiator: options.role === 'initiator',
       prologue,
       identity: options.identity,
+      pairingSecret: initiator.secret,
     });
     handshake = noise;
 
     const read = async () => {
-      if (noise.readMessage(await transport.receive()).length !== 0) {
-        throw new HandshakeError('invalid');
-      }
+      noise.readMessage(await transport.receive());
     };
     if (options.role === 'initiator') {
       await transport.send(noise.writeMessage());

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import vectors from '../test-vectors/pairing-v2.json' with { type: 'json' };
+import vectors from '../test-vectors/pairing-v3.json' with { type: 'json' };
 import {
   type Candidate,
   type CandidateKind,
@@ -27,6 +27,7 @@ interface VectorPayload {
   formatVersions: number[];
   recordTypes: number[];
   commitment: string | null;
+  secret: string | null;
 }
 
 function payload(v: VectorPayload): Payload {
@@ -46,6 +47,7 @@ function payload(v: VectorPayload): Payload {
     formatVersions: v.formatVersions,
     recordTypes: v.recordTypes,
     commitment: v.commitment === null ? null : hex(v.commitment),
+    secret: v.secret === null ? null : hex(v.secret),
   };
 }
 
@@ -70,7 +72,7 @@ if (!offerVector || !answerVector) throw new Error('missing vectors');
 const offer = payload(offerVector.payload);
 const answer = payload(answerVector.payload);
 
-describe('pairing payload v2 (pairing-protocol.md §3)', () => {
+describe('pairing payload v3 (pairing-protocol.md §3, D337)', () => {
   describe('vectors', () => {
     it.each(vectors.payloads.valid)('encodes and decodes: $case', (v) => {
       const p = payload(v.payload);
@@ -93,6 +95,9 @@ describe('pairing payload v2 (pairing-protocol.md §3)', () => {
         { ...offer, commitment: null },
         { ...answer, commitment: new Uint8Array(32) },
         { ...offer, commitment: new Uint8Array(31) },
+        { ...offer, secret: null },
+        { ...answer, secret: new Uint8Array(32) },
+        { ...offer, secret: new Uint8Array(33) },
         { ...offer, sessionId: new Uint8Array(15) },
         { ...offer, fingerprint: new Uint8Array(33) },
         { ...offer, ufrag: 'abc' },
@@ -147,14 +152,17 @@ describe('pairing payload v2 (pairing-protocol.md §3)', () => {
       expect(reason(() => decodePayloadText('', { role: 'initiator' }))).toBe('malformed');
     });
 
-    it('rejects a payload of another version as version, before anything else', () => {
-      const bytes = encodePayload(offer);
-      bytes[0] = 1;
-      bytes[1] = 0xff;
-      expect(
-        reason(() => decodePayload(bytes, { role: 'responder', sessionId: offer.sessionId })),
-      ).toBe('version');
-    });
+    it.each([1, 2, 4])(
+      'rejects a payload of version %i as version, before anything else: no fallback (D337)',
+      (version) => {
+        const bytes = encodePayload(offer);
+        bytes[0] = version;
+        bytes[1] = 0xff;
+        expect(
+          reason(() => decodePayload(bytes, { role: 'responder', sessionId: offer.sessionId })),
+        ).toBe('version');
+      },
+    );
   });
 
   it('returns copies, so the caller cannot change the decoded payload through the input', () => {

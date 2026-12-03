@@ -101,6 +101,7 @@ function network() {
         formatVersions: [...context.formatVersions],
         recordTypes: [...context.recordTypes],
         commitment: context.commitment.slice(),
+        secret: context.secret.slice(),
       };
       return Promise.resolve({
         payload,
@@ -133,6 +134,7 @@ function network() {
           formatVersions: [...context.formatVersions],
           recordTypes: [...context.recordTypes],
           commitment: null,
+          secret: null,
         },
         transport: opened.then(() => pair.b),
         close: () => {
@@ -474,6 +476,7 @@ describe('pairing through the controller (§8.4, D202, D203)', () => {
         role: 'responder',
         setup: 'active',
         commitment: null,
+        secret: null,
         holdsVault: false,
         ...changes,
       });
@@ -482,9 +485,12 @@ describe('pairing through the controller (§8.4, D202, D203)', () => {
     expect(a.pairingAnswer(answer({ sessionId: new Uint8Array(16) }))).toBe('wrong-session');
     expect(a.pairingAnswer(answer({ holdsVault: true }))).toBe('peer-holds-vault');
     expect(a.pairingAnswer(answer({ recordTypes: [1, 2, 3, 4, 5] }))).toBe('outdated-peer');
-    const newer = decodeBase45(answer({}));
-    newer[0] = 3;
-    expect(a.pairingAnswer(encodeBase45(newer))).toBe('version');
+    // A newer payload, and one of version 2, from before D337: no fallback to it.
+    for (const version of [4, 2]) {
+      const other = decodeBase45(answer({}));
+      other[0] = version;
+      expect(a.pairingAnswer(encodeBase45(other))).toBe('version');
+    }
     expect(a.pairing?.kind).toBe('offer');
 
     expect(await b.beginJoin(PASSWORD_B, { sameNetwork: true, name: 'B' })).toBe('ok');
@@ -1076,6 +1082,7 @@ describe('re-admission through the controller (§9, D206, D207)', () => {
       role: 'responder',
       setup: 'active',
       commitment: null,
+      secret: null,
       holdsVault: false,
     });
     expect(a.pairingAnswer(answer)).toBe('peer-no-vault');
@@ -1258,7 +1265,7 @@ describe('sync through the controller (§9.1, sync-protocol.md §3 to §5, D216)
     expect(b.startSync(idA, 'initiator', { sameNetwork: true })).toBe('retired');
   });
 
-  it('ends a sync right after Noise_KK when the peer was retired meanwhile (§6, D31)', async () => {
+  it('ends a sync right after Noise_XKpsk3 when the peer was retired meanwhile (§6, D31)', async () => {
     const { a, b, idA, idB } = await paired();
     expect(a.startSync(idB, 'initiator', { sameNetwork: true })).toBe('ok');
     expect(b.startSync(idA, 'responder', { sameNetwork: true })).toBe('ok');

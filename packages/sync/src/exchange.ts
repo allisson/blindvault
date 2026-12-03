@@ -1,5 +1,5 @@
 // The summaries and the transfer of divergent records of a sync session (`sync-protocol.md` §7 to
-// §9, D222), run once `Noise_KK` completed and the peer is known not to be retired (§6). Both sides
+// §9, D222), run once `Noise_XKpsk3` completed and the peer is known not to be retired (§6). Both sides
 // send their summary at the same time, select what the peer lacks or holds older (§8), send it as
 // one transfer while receiving the peer's, and merge what they received. This package never sees
 // the vault: the records and the merge are callbacks the app wires to the vault session, and a

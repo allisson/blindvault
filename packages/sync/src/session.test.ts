@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import vectors from '../test-vectors/pairing-v2.json' with { type: 'json' };
+import vectors from '../test-vectors/pairing-v3.json' with { type: 'json' };
 import { toFrames } from './frames';
 import { memoryPair } from './memory';
 import { encodeMessage } from './messages';

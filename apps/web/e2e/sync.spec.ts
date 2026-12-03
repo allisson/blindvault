@@ -23,7 +23,7 @@ import { fillPassword } from './password';
 // The manual sync flow between two paired installations, each in its own browser context, through
 // the screens alone (§9.1, sync-protocol.md §3 to §5, D216): the user picks the other device on
 // both, one shows its code first, the codes are copied and pasted, the same network only (no STUN
-// server), and both connect, then prove their registered identities with Noise_KK (D217); closing
+// server), and both connect, then prove their registered identities with Noise_XKpsk3 (D217); closing
 // on one ends the other with `abort` (D218); between them, each gets the records the other lacks
 // (D222), and concurrent edits converge in that one sync, the loser in the history of both (D223),
 // cut to the same 20 versions, the device whose edit the cut dropped telling its user (D6, D70);

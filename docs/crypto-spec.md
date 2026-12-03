@@ -591,7 +591,7 @@ with.
 | `pad` | `sodium_pad` at lengths 0, 1, 255, 256, 257 |
 | `records` | full v1 envelopes (Item, purged tombstone, Vault Key, Recovery Envelope, Item Version, Item with unknown float and negative-integer content, Item sharing the Vault Key `recordId`), each with a fresh record key; caps; `mustNotOpen` (wrong AAD field, flipped tag and ciphertext, `mk`/`wk` confusion) |
 | `local` | Master Key wraps, Local Config wrap of a valid `record-content.md` §9 encrypted part, `mustNotOpen` (other `localConfigId`, `vaultId`, purpose) |
-| `transcripts` | XX and XK prologues, the three `psk`s, re-admission MACs, pairing commitment, SAS (one with leading zeros); a whole `Noise_XXpsk3` and `Noise_XKpsk3` handshake under fixed keys, ephemerals and X-Wing seeds, with its messages, handshake hash and first transport messages; messages that fail: each payload one byte short and long, a message 2 under another `psk`, a message 3 without a `psk` |
+| `transcripts` | XX and XK prologues, the three `psk`s, re-admission MACs, pairing commitment, SAS (one with leading zeros); a whole `Noise_XXpsk3` and `Noise_XKpsk3` handshake under fixed keys, ephemerals and X-Wing seeds, with its messages, handshake hash and first transport messages; messages that fail: each payload one byte short and long, a message 3 with a one-byte payload, a message 3 under another `psk` (the `psk` enters only before message 3), a message 3 without a `psk` |
 | `negative` | envelopes that MUST be rejected, each violating one rule and tagged with the section 9.5 step that rejects it; size cases given by length |
 
 ## 16. TOTP and the password generator (D127, D128, D138)

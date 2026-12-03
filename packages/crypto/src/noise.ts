@@ -1,14 +1,25 @@
 // The Noise handshakes of overview §8.2 and crypto-spec.md §13, over the state machine copied from
-// noise-protocol (./noise, D157, D200), with the psk modifier added (D337). This file holds the device's static key, the size limits,
-// the wiping and the errors; the handshake logic is the copy's. `packages/sync` runs the messages
-// over the transport.
+// noise-protocol (./noise, D157, D200), with the psk modifier added (D337). This file holds the
+// device's static key, the size limits, the X-Wing exchange of the hybrid handshakes, the wiping and
+// the errors; the handshake logic is the copy's. `packages/sync` runs the messages over the
+// transport.
 
 import { CryptoError, DecryptionError, EncodingError, KeyWipedError } from './errors';
 import type { DeviceIdentity } from './identity';
-import { privateKeyBytes } from './keys';
+import { Keyring, type PrivateKey, type SymmetricKey, privateKeyBytes } from './keys';
 import { type HandshakeState, type KeyPair, type Split } from './noise/handshake-state';
 import { type Noise, bindNoise } from './noise/index';
 import { lib } from './sodium';
+import { pairingPsk, reconnectionPsk, syncPsk } from './transcripts';
+import {
+  XWING_CIPHERTEXT_LENGTH,
+  XWING_PUBLIC_KEY_LENGTH,
+  type XWingEncapsulation,
+  type XWingKeyPair,
+  generateXWingKeyPair,
+  xwingDecapsulate,
+  xwingEncapsulate,
+} from './xwing';
 
 /** The longest Noise message, handshake or transport, tag included. */
 export const NOISE_MAX_MESSAGE_LENGTH = 65_535;
@@ -257,23 +268,256 @@ export function startNoise(
   return handshake;
 }
 
+/** @internal The X-Wing side of a hybrid handshake; the vectors fix it with their seeds. */
+export interface HybridKem {
+  keyPair(keyring: Keyring): XWingKeyPair;
+  encapsulate(publicKey: Uint8Array): XWingEncapsulation;
+}
+
+/** @internal What the vectors fix in a hybrid handshake: the ephemeral keys and the X-Wing side. */
+export interface HybridTesting {
+  readonly noise?: Noise;
+  readonly kem?: HybridKem;
+}
+
+const RANDOM_KEM: HybridKem = { keyPair: generateXWingKeyPair, encapsulate: xwingEncapsulate };
+
+type HybridPattern = 'XXpsk3' | 'XKpsk3';
+
+/** The three messages of each hybrid handshake, and their payloads (crypto-spec.md §13). */
+const HYBRID_MESSAGE_LENGTHS: Record<HybridPattern, readonly [number, number, number]> = {
+  XXpsk3: [1264, 1216, 64],
+  XKpsk3: [1264, 1168, 64],
+};
+const HYBRID_PAYLOAD_LENGTHS = [XWING_PUBLIC_KEY_LENGTH, XWING_CIPHERTEXT_LENGTH, 0] as const;
+
 /**
- * `Noise_XX_25519_ChaChaPoly_BLAKE2b` with the device identity as the static key. The handshake
- * copies the private key into its own state and wipes the copy when it finishes or fails.
+ * `Noise_XXpsk3` or `Noise_XKpsk3` with the X-Wing exchange of crypto-spec.md §13 in its payloads
+ * (D337): message 1 carries the initiator's ephemeral X-Wing public key, message 2 the responder's
+ * encapsulation to it, message 3 nothing. Each side derives the psk from the shared secret and sets
+ * it before message 3, then wipes the X-Wing secret key and the shared secret. A message or payload
+ * of another length, a public key the encapsulation refuses, a message out of turn, or a remote
+ * static key other than the expected one fails the handshake: the state is wiped and `NoiseError`
+ * thrown, then and on every later call.
  */
-export function startNoiseXX(options: {
-  initiator: boolean;
-  prologue: Uint8Array;
-  identity: DeviceIdentity;
-}): NoiseHandshake {
-  return startNoise({
-    pattern: 'XX',
+export class HybridHandshake {
+  readonly #noise: NoiseHandshake;
+  readonly #lengths: readonly [number, number, number];
+  readonly #initiator: boolean;
+  readonly #derivePsk: (sharedSecret: Uint8Array) => Uint8Array;
+  readonly #kem: HybridKem;
+  readonly #expectedRemote: Uint8Array | null;
+  readonly #keyring = new Keyring();
+  #secretKey: PrivateKey | null = null;
+  #peerPublicKey: Uint8Array | null = null;
+  #index = 0;
+  #result: NoiseResult | null = null;
+  #failed = false;
+
+  /** @internal Use `startNoiseXX` or `startNoiseXK`. */
+  constructor(options: {
+    noise: NoiseHandshake;
+    pattern: HybridPattern;
+    initiator: boolean;
+    derivePsk: (sharedSecret: Uint8Array) => Uint8Array;
+    kem: HybridKem;
+    expectedRemote: Uint8Array | null;
+  }) {
+    this.#noise = options.noise;
+    this.#lengths = HYBRID_MESSAGE_LENGTHS[options.pattern];
+    this.#initiator = options.initiator;
+    this.#derivePsk = options.derivePsk;
+    this.#kem = options.kem;
+    this.#expectedRemote = options.expectedRemote;
+  }
+
+  /** Set once the third message is written or read, and the remote static key checked. */
+  get result(): NoiseResult | null {
+    return this.#result;
+  }
+
+  /** The next handshake message; its payload is fixed by its place in the handshake. */
+  writeMessage(): Uint8Array {
+    this.#turn(true);
+    try {
+      let payload: Uint8Array = EMPTY;
+      if (this.#index === 0) {
+        const pair = this.#kem.keyPair(this.#keyring);
+        this.#secretKey = pair.secretKey;
+        payload = pair.publicKey;
+      } else if (this.#index === 1) {
+        const { ciphertext, sharedSecret } = this.#kem.encapsulate(required(this.#peerPublicKey));
+        this.#setPsk(sharedSecret);
+        payload = ciphertext;
+      }
+      const message = this.#noise.writeMessage(payload);
+      this.#advance();
+      return message;
+    } catch {
+      this.#fail();
+      throw new NoiseError();
+    }
+  }
+
+  /** Reads the peer's next handshake message. */
+  readMessage(message: Uint8Array): void {
+    this.#turn(false);
+    try {
+      if (message.length !== this.#lengths[this.#index]) throw new NoiseError();
+      const payload = this.#noise.readMessage(message);
+      if (payload.length !== HYBRID_PAYLOAD_LENGTHS[this.#index]) throw new NoiseError();
+      if (this.#index === 0) {
+        this.#peerPublicKey = payload;
+      } else if (this.#index === 1) {
+        const sharedSecret = xwingDecapsulate(payload, required(this.#secretKey));
+        this.#keyring.wipeAll();
+        this.#setPsk(sharedSecret);
+      }
+      this.#advance();
+    } catch {
+      this.#fail();
+      throw new NoiseError();
+    }
+  }
+
+  /** Wipes the handshake state, the X-Wing secret key, and the transport keys if not finished. */
+  destroy(): void {
+    this.#noise.destroy();
+    this.#keyring.wipeAll();
+  }
+
+  /** Initiator writes messages 1 and 3, responder message 2; anything else fails. */
+  #turn(writing: boolean): void {
+    const initiatorTurn = this.#index % 2 === 0;
+    if (
+      this.#failed ||
+      this.#result ||
+      this.#index > 2 ||
+      writing !== (initiatorTurn === this.#initiator)
+    ) {
+      this.#fail();
+      throw new NoiseError();
+    }
+  }
+
+  #setPsk(sharedSecret: Uint8Array): void {
+    try {
+      const psk = this.#derivePsk(sharedSecret);
+      try {
+        this.#noise.setPsk(psk);
+      } finally {
+        lib().memzero(psk);
+      }
+    } finally {
+      lib().memzero(sharedSecret);
+    }
+  }
+
+  #advance(): void {
+    this.#index += 1;
+    if (this.#index < 3) return;
+    const result = this.#noise.result;
+    /* v8 ignore next */
+    if (!result) throw new NoiseError();
+    if (this.#expectedRemote && !lib().memcmp(result.remoteStaticKey, this.#expectedRemote)) {
+      result.transport.wipe();
+      throw new NoiseError();
+    }
+    this.#keyring.wipeAll();
+    this.#result = result;
+  }
+
+  #fail(): void {
+    this.#failed = true;
+    this.destroy();
+  }
+}
+
+function required<T>(value: T | null): T {
+  if (value === null) throw new NoiseError();
+  return value;
+}
+
+function staticKeyOf(identity: DeviceIdentity): KeyPair {
+  return { publicKey: identity.publicKey, secretKey: privateKeyBytes(identity.privateKey) };
+}
+
+function peerKey(publicKey: Uint8Array): Uint8Array {
+  if (publicKey.length !== STATIC_KEY_LENGTH) throw new EncodingError('an X25519 key is 32 bytes');
+  return publicKey;
+}
+
+/**
+ * The pairing handshake (`pairing-protocol.md` §5, D337): `Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b`
+ * with the device identity as the static key and the X-Wing exchange in its payloads, its psk keyed
+ * by the pairing secret of the initiator's payload. The handshake copies the private key into its
+ * own state and wipes the copy when it finishes or fails.
+ */
+export function startNoiseXX(
+  options: {
+    initiator: boolean;
+    prologue: Uint8Array;
+    identity: DeviceIdentity;
+    /** The 32-byte pairing secret of the initiator's payload. */
+    pairingSecret: Uint8Array;
+  },
+  testing: HybridTesting = {},
+): HybridHandshake {
+  const secret = options.pairingSecret.slice();
+  if (secret.length !== 32) throw new EncodingError('a pairing secret is 32 bytes');
+  return new HybridHandshake({
+    noise: startNoise(
+      {
+        pattern: 'XXpsk3',
+        initiator: options.initiator,
+        prologue: options.prologue,
+        staticKey: staticKeyOf(options.identity),
+      },
+      testing.noise,
+    ),
+    pattern: 'XXpsk3',
     initiator: options.initiator,
-    prologue: options.prologue,
-    staticKey: {
-      publicKey: options.identity.publicKey,
-      secretKey: privateKeyBytes(options.identity.privateKey),
-    },
+    derivePsk: (sharedSecret) => pairingPsk(secret, sharedSecret),
+    kem: testing.kem ?? RANDOM_KEM,
+    expectedRemote: null,
+  });
+}
+
+/**
+ * The sync handshake (`sync-protocol.md` §5, CRYPTO-INV-008, D217, D337):
+ * `Noise_XKpsk3_25519_ChaChaPoly_BLAKE2b` between two registered devices, with the X-Wing exchange
+ * in its payloads and its psk keyed by `K_syncPsk`. `peerPublicKey` is the picked peer's, from its
+ * Device record: the initiator's pre-message, and for the responder the only static key it accepts
+ * in message 3. A peer that does not hold the private key of that public key, or the vault's Master
+ * Key, fails the handshake.
+ */
+export function startNoiseXK(
+  options: {
+    initiator: boolean;
+    prologue: Uint8Array;
+    identity: DeviceIdentity;
+    peerPublicKey: Uint8Array;
+    syncPskKey: SymmetricKey;
+  },
+  testing: HybridTesting = {},
+): HybridHandshake {
+  const peerPublicKey = peerKey(options.peerPublicKey).slice();
+  return new HybridHandshake({
+    noise: startNoise(
+      {
+        pattern: 'XKpsk3',
+        initiator: options.initiator,
+        prologue: options.prologue,
+        staticKey: staticKeyOf(options.identity),
+        ...(options.initiator ? { remoteStaticKey: peerPublicKey } : {}),
+      },
+      testing.noise,
+    ),
+    pattern: 'XKpsk3',
+    initiator: options.initiator,
+    derivePsk: (sharedSecret) => syncPsk(options.syncPskKey, sharedSecret),
+    kem: testing.kem ?? RANDOM_KEM,
+    expectedRemote: options.initiator ? null : peerPublicKey,
   });
 }
 
@@ -282,21 +526,15 @@ interface NoiseKOptions {
   /** The peer's public key, from the peer's Device record. */
   peerPublicKey: Uint8Array;
   prologue: Uint8Array;
+  /** `K_syncPsk`, which keys the psk (D337). */
+  syncPskKey: SymmetricKey;
 }
 
 /**
- * `Noise_KK_25519_ChaChaPoly_BLAKE2b` between two registered devices (`sync-protocol.md` §5, D217):
- * the device identity as the static key, and the peer's public key from its Device record. A peer
- * that does not hold the private key of that public key fails the handshake (CRYPTO-INV-008).
- */
-export function startNoiseKK(options: NoiseKOptions & { initiator: boolean }): NoiseHandshake {
-  return startWithPeer('KK', options, options.initiator);
-}
-
-/**
- * The single message of `Noise_K_25519_ChaChaPoly_BLAKE2b` from `identity` to `peerPublicKey`,
- * carrying `payload` (the reconnection payload, `sync-protocol.md` §4.2, D214). The ephemeral key is
- * new for each message. The transport keys the pattern splits into have no use and are wiped at once.
+ * The single message of `Noise_Kpsk0_25519_ChaChaPoly_BLAKE2b` from `identity` to `peerPublicKey`,
+ * carrying `payload` (the reconnection payload, `sync-protocol.md` §4.2, D214, D337). The ephemeral
+ * key is new for each message. The transport keys the pattern splits into have no use and are wiped
+ * at once.
  */
 export function sealNoiseK(
   options: NoiseKOptions & { payload: Uint8Array },
@@ -309,8 +547,9 @@ export function sealNoiseK(
 }
 
 /**
- * Reads a `Noise_K` message sent by `peerPublicKey` to `identity` and returns its payload. Throws
- * `NoiseError` for a message from another key, to another key, under another prologue or altered.
+ * Reads a `Noise_Kpsk0` message sent by `peerPublicKey` to `identity` and returns its payload.
+ * Throws `NoiseError` for a message from another key, to another key, under another prologue or
+ * another `K_syncPsk`, or altered.
  */
 export function openNoiseK(options: NoiseKOptions & { message: Uint8Array }): Uint8Array {
   const handshake = startNoiseK(options, false);
@@ -320,35 +559,27 @@ export function openNoiseK(options: NoiseKOptions & { message: Uint8Array }): Ui
 }
 
 function startNoiseK(options: NoiseKOptions, initiator: boolean, noise?: Noise): NoiseHandshake {
-  return startWithPeer('K', options, initiator, noise);
-}
-
-function startWithPeer(
-  pattern: 'K' | 'KK',
-  options: NoiseKOptions,
-  initiator: boolean,
-  noise?: Noise,
-): NoiseHandshake {
-  if (options.peerPublicKey.length !== STATIC_KEY_LENGTH) {
-    throw new EncodingError('an X25519 key is 32 bytes');
-  }
-  return startNoise(
-    {
-      pattern,
-      initiator,
-      prologue: options.prologue,
-      staticKey: {
-        publicKey: options.identity.publicKey,
-        secretKey: privateKeyBytes(options.identity.privateKey),
+  const remoteStaticKey = peerKey(options.peerPublicKey);
+  const psk = reconnectionPsk(options.syncPskKey);
+  try {
+    return startNoise(
+      {
+        pattern: 'Kpsk0',
+        initiator,
+        prologue: options.prologue,
+        staticKey: staticKeyOf(options.identity),
+        remoteStaticKey,
+        psk,
       },
-      remoteStaticKey: options.peerPublicKey,
-    },
-    noise,
-  );
+      noise,
+    );
+  } finally {
+    lib().memzero(psk);
+  }
 }
 
 function finishNoiseK(handshake: NoiseHandshake): void {
-  // K has one message: the result is always set once it is written or read.
+  // Kpsk0 has one message: the result is always set once it is written or read.
   /* v8 ignore next */
   if (!handshake.result) throw new NoiseError();
   handshake.result.transport.wipe();

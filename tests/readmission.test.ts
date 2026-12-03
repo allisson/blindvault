@@ -1,5 +1,5 @@
 // Gate C (Phase 4): a re-admission end to end over the in-memory transport, through the real
-// Noise_XX handshake, the SAS confirmation, the key-confirmation MACs, the Device records of step 4
+// Noise_XXpsk3 handshake, the SAS confirmation, the key-confirmation MACs, the Device records of step 4
 // and the merge in both directions, with both vaults in IndexedDB (pairing-protocol.md §9,
 // sync-protocol.md §2.3, D22, D29, D35, D49, D206). The app will wire sync to the vault the same way.
 
@@ -195,6 +195,7 @@ async function readmission(i: Device, r: Device, run: Run = {}) {
     setup: 'actpass',
     fingerprint: new Uint8Array(32).fill(0x10),
     commitment: drawn.commitment,
+    secret: drawn.secret,
   });
   const payloadResponder = encodePayload({
     ...base,
@@ -202,6 +203,7 @@ async function readmission(i: Device, r: Device, run: Run = {}) {
     setup: 'active',
     fingerprint: new Uint8Array(32).fill(0x30),
     commitment: null,
+    secret: null,
   });
   const link = memoryPair();
   const shared = { payloadInitiator, payloadResponder };
@@ -263,7 +265,7 @@ async function readmission(i: Device, r: Device, run: Run = {}) {
   return { outI, outR };
 }
 
-/** One sync after the re-admission, through `Noise_KK`, the summaries and the transfer (Gate D). */
+/** One sync after the re-admission, through `Noise_XKpsk3`, the summaries and the transfer (Gate D). */
 async function sync(x: VaultSession, y: VaultSession): Promise<[SyncResult, SyncResult]> {
   const gx = x.openSync(y.deviceId);
   const gy = y.openSync(x.deviceId);
@@ -278,12 +280,14 @@ async function sync(x: VaultSession, y: VaultSession): Promise<[SyncResult, Sync
       role: 'initiator',
       identity: gx.identity,
       peerPublicKey: gx.peerPublicKey,
+      syncPskKey: gx.syncPskKey,
       ...both,
     }),
     syncHandshake(link.b, {
       role: 'responder',
       identity: gy.identity,
       peerPublicKey: gy.peerPublicKey,
+      syncPskKey: gy.syncPskKey,
       ...both,
     }),
   ]);

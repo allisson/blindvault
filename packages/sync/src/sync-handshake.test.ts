@@ -1,14 +1,15 @@
-// The sync handshake of `sync-protocol.md` §5 (CRYPTO-INV-008, D217): Noise_KK between two
-// registered devices over the in-memory transport, each holding the other's public key from its
-// Device record, under `prologue_KK` over both reconnection payloads and both DTLS fingerprints.
+// The sync handshake of `sync-protocol.md` §5 (CRYPTO-INV-008, D217, D337): the hybrid
+// Noise_XKpsk3 between two registered devices over the in-memory transport, each holding the other's
+// public key from its Device record, under `prologue_XK` over both reconnection payloads and both
+// DTLS fingerprints, its psk keyed by `K_syncPsk`.
 
 import {
   type DeviceIdentity,
   Keyring,
+  type SymmetricKey,
   generateDeviceIdentity,
+  generateKey,
   initCrypto,
-  startNoiseKK,
-  syncPrologue,
 } from '@blindvault/crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -20,7 +21,7 @@ import { MAX_UNREAD_BYTES, TransportClosedError } from './transport';
 
 beforeAll(initCrypto);
 
-/** Stands for a reconnection payload: its `Noise_K` message `m` and the fingerprint it carries. */
+/** Stands for a reconnection payload: its `Noise_Kpsk0` message `m` and its fingerprint. */
 function sent(fill: number): SessionPayload {
   return {
     message: new Uint8Array(140).fill(fill),
@@ -41,6 +42,8 @@ async function run(
     responderHolds?: Uint8Array;
     initiatorSees?: Sees;
     responderSees?: Sees;
+    /** Each side's `K_syncPsk`, when not the same one. */
+    syncPskKeys?: [SymmetricKey, SymmetricKey];
     beforeStart?: (link: ReturnType<typeof memoryPair>) => void;
   } = {},
 ) {
@@ -49,6 +52,8 @@ async function run(
     generateDeviceIdentity(keyring),
     generateDeviceIdentity(keyring),
   ];
+  const vaultKey = generateKey(keyring);
+  const [ki, kr] = options.syncPskKeys ?? [vaultKey, vaultKey];
   const link = memoryPair(options);
   options.beforeStart?.(link);
   const [ii, ir] = options.initiatorSees ?? [payloadInitiator, payloadResponder];
@@ -58,6 +63,7 @@ async function run(
       role: 'initiator',
       identity: a,
       peerPublicKey: options.initiatorHolds ?? b.publicKey,
+      syncPskKey: ki,
       initiator: ii,
       responder: ir,
     }),
@@ -65,11 +71,12 @@ async function run(
       role: 'responder',
       identity: b,
       peerPublicKey: options.responderHolds ?? a.publicKey,
+      syncPskKey: kr,
       initiator: ri,
       responder: rr,
     }),
   ]);
-  return { initiator, responder, a, b, keyring, link };
+  return { initiator, responder, a, b, keyring, link, syncPskKey: ki };
 }
 
 function value(result: PromiseSettledResult<SyncHandshake>): SyncHandshake {
@@ -93,7 +100,7 @@ function tamperMessage(index: number): NonNullable<MemoryPairOptions['intercept'
   };
 }
 
-describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
+describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217, D337)', () => {
   it('authenticates both registered devices, agrees on h and opens the Noise channel', async () => {
     const { initiator, responder } = await run();
     const i = value(initiator);
@@ -119,7 +126,7 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
     expect(await r.channel.receive()).toEqual(Uint8Array.of(9));
   });
 
-  it('sends two empty handshake messages of 48 bytes, then only channel messages', async () => {
+  it('sends handshake messages of 1,264, 1,168 and 64 bytes, then only channel messages', async () => {
     const lengths: [string, number][] = [];
     const { initiator, responder } = await run({
       intercept: (direction, message) => {
@@ -130,8 +137,9 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
     await value(initiator).channel.send(new Uint8Array(4));
     await value(responder).channel.receive();
     expect(lengths).toEqual([
-      ['a-to-b', 48],
-      ['b-to-a', 48],
+      ['a-to-b', 1264],
+      ['b-to-a', 1168],
+      ['a-to-b', 64],
       ['a-to-b', 20],
     ]);
   });
@@ -160,15 +168,32 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
       keyring.wipeAll();
       expect(failure(responder)).toBe('invalid');
       expect(failure(initiator)).toBe('closed');
-      expect(sentLengths).toEqual([48]);
+      expect(sentLengths).toEqual([1264]);
     });
 
-    it('when the initiator is not the device whose key the responder holds', async () => {
+    // Noise_XKpsk3 authenticates whatever static key I sends: R's comparison with the picked peer's
+    // Device record binds I to its registered identity, at message 3 (§5).
+    it('when the initiator is not the device whose key the responder holds, at message 3', async () => {
+      const sentLengths: number[] = [];
       const { initiator, responder } = await run({
         responderHolds: generateDeviceIdentity(new Keyring()).publicKey,
+        intercept: (_d, m) => {
+          sentLengths.push(m.length);
+          return [m];
+        },
       });
       expect(failure(responder)).toBe('invalid');
-      expect(failure(initiator)).toBe('closed');
+      expect(await value(initiator).channel.closed).toBe('remote');
+      expect(sentLengths).toEqual([1264, 1168, 64]);
+    });
+
+    it("at message 3 when the peer holds both registered private keys but another vault's Master Key", async () => {
+      const keyring = new Keyring();
+      const { initiator, responder } = await run({
+        syncPskKeys: [generateKey(keyring), generateKey(keyring)],
+      });
+      expect(failure(responder)).toBe('invalid');
+      expect(await value(initiator).channel.closed).toBe('remote');
     });
 
     it('when a third device holds both registered public keys, but neither private key', async () => {
@@ -178,14 +203,14 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
         DeviceIdentity,
         DeviceIdentity,
       ];
-      // C plays I to B, presenting itself with A's public key.
+      // C plays I to B, which accepts only A's static key: B refuses message 3.
       const asI = await run({
         identities: [c, b],
         initiatorHolds: b.publicKey,
         responderHolds: a.publicKey,
       });
       expect(failure(asI.responder)).toBe('invalid');
-      expect(failure(asI.initiator)).toBe('closed');
+      expect(await value(asI.initiator).channel.closed).toBe('remote');
       // C plays R to A, presenting itself with B's public key.
       const asR = await run({
         identities: [a, c],
@@ -222,58 +247,41 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
       expect(failure(initiator)).toBe('closed');
     });
 
-    it('on a byte changed in message 2: the initiator refuses it, and the responder channel closes', async () => {
+    it('on a byte changed in message 2: the initiator refuses it, the responder sees the close', async () => {
       const { initiator, responder } = await run({ intercept: tamperMessage(1) });
       expect(failure(initiator)).toBe('invalid');
-      expect(await value(responder).channel.closed).toBe('remote');
+      expect(failure(responder)).toBe('closed');
     });
 
-    it('on a handshake message truncated, or with a payload', async () => {
-      for (const change of [
-        (m: Uint8Array) => m.subarray(0, m.length - 1),
-        (m: Uint8Array) => Uint8Array.from([...m, 0]),
-      ]) {
-        let seen = 0;
-        const { responder } = await run({
-          intercept: (_d, m) => (seen++ === 0 ? [change(m)] : [m]),
-        });
-        expect(failure(responder)).toBe('invalid');
-      }
+    it('on a byte changed in message 3: the responder refuses it, the initiator channel closes', async () => {
+      const { initiator, responder } = await run({ intercept: tamperMessage(2) });
+      expect(failure(responder)).toBe('invalid');
+      expect(await value(initiator).channel.closed).toBe('remote');
     });
 
-    it('on a handshake message that decrypts but carries a payload', async () => {
-      const keyring = new Keyring();
-      const [a, b] = [generateDeviceIdentity(keyring), generateDeviceIdentity(keyring)];
-      const link = memoryPair();
-      const peer = startNoiseKK({
-        initiator: true,
-        identity: a,
-        peerPublicKey: b.publicKey,
-        prologue: syncPrologue(
-          payloadInitiator.message,
-          payloadResponder.message,
-          payloadInitiator.fingerprint,
-          payloadResponder.fingerprint,
-        ),
-      });
-      const responder = syncHandshake(link.b, {
-        role: 'responder',
-        identity: b,
-        peerPublicKey: a.publicKey,
-        initiator: payloadInitiator,
-        responder: payloadResponder,
-      }).catch((e: unknown) => e);
-      await link.a.send(peer.writeMessage(Uint8Array.of(1)));
-      expect(await responder).toMatchObject({ reason: 'invalid' });
-      expect(await link.a.closed).toBe('remote');
-      peer.destroy();
-    });
+    it.each([0, 1, 2])(
+      'on message %i one byte short or one byte long, refused before it is read',
+      async (index) => {
+        for (const change of [
+          (m: Uint8Array) => m.subarray(0, m.length - 1),
+          (m: Uint8Array) => Uint8Array.from([...m, 0]),
+        ]) {
+          let seen = 0;
+          const { initiator, responder } = await run({
+            intercept: (_d, m) => (seen++ === index ? [change(m)] : [m]),
+          });
+          expect(failure(index === 1 ? initiator : responder)).toBe('invalid');
+        }
+      },
+    );
 
-    it('on a duplicated first message', async () => {
+    it('on a duplicated first message, read where message 3 is due', async () => {
       let seen = 0;
-      const { responder } = await run({ intercept: (_d, m) => (seen++ === 0 ? [m, m] : [m]) });
-      // The duplicate arrives as the first channel message, and fails decryption.
-      expect(await value(responder).channel.closed).toBe('error');
+      const { initiator, responder } = await run({
+        intercept: (_d, m) => (seen++ === 0 ? [m, m] : [m]),
+      });
+      expect(failure(responder)).toBe('invalid');
+      expect(await value(initiator).channel.closed).toBe('remote');
     });
 
     it('when the link breaks or the transport closes during the handshake', async () => {
@@ -293,7 +301,7 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
       expect(failure(closed.responder)).toBe('closed');
     });
 
-    // §12, D17: `prologue_KK` binds both payloads of the live session, so a recorded handshake of
+    // §12, D17: `prologue_XK` binds both payloads of the live session, so a recorded handshake of
     // the same two devices fails against a new session.
     describe('on a replay of a recorded session (§12)', () => {
       async function recorded() {
@@ -312,17 +320,18 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
         });
         value(old.initiator).channel.close();
         value(old.responder).channel.close();
-        return { identities, messages };
+        return { identities, messages, syncPskKey: old.syncPskKey };
       }
       const live = { initiator: sent(0x50), responder: sent(0x60) };
 
       it("the responder refuses I's message 1 against new payloads", async () => {
-        const { identities, messages } = await recorded();
+        const { identities, messages, syncPskKey } = await recorded();
         const link = memoryPair();
         const responder = syncHandshake(link.b, {
           role: 'responder',
           identity: identities[1],
           peerPublicKey: identities[0].publicKey,
+          syncPskKey,
           ...live,
         }).catch((e: unknown) => e);
         await link.a.send(messages[0] ?? new Uint8Array());
@@ -330,37 +339,39 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
       });
 
       it("the initiator refuses R's message 2 against new payloads", async () => {
-        const { identities, messages } = await recorded();
+        const { identities, messages, syncPskKey } = await recorded();
         const link = memoryPair();
         const initiator = syncHandshake(link.a, {
           role: 'initiator',
           identity: identities[0],
           peerPublicKey: identities[1].publicKey,
+          syncPskKey,
           ...live,
         }).catch((e: unknown) => e);
-        expect(await link.b.receive()).toHaveLength(48);
+        expect(await link.b.receive()).toHaveLength(1264);
         await link.b.send(messages[1] ?? new Uint8Array());
         expect(await initiator).toMatchObject({ reason: 'invalid' });
       });
 
-      // KK's first message is replayable under the same prologue (Noise §7.7): the responder
-      // answers, but whoever replays it lacks I's ephemeral key, so the channel carries nothing
-      // either way. The old payloads' DTLS certificates keep such a replay off a live link (§12).
-      it("the responder's channel opens nothing from a replay with the old payloads", async () => {
-        const { identities, messages } = await recorded();
+      // Message 1 is replayable under the same prologue (Noise §7.7): the responder answers, but
+      // whoever replays it lacks I's ephemeral key and the X-Wing secret key, so the recorded
+      // message 3 fails against the new message 2. The old payloads' DTLS certificates keep such a
+      // replay off a live link (§12).
+      it('the responder answers a replayed message 1 with the old payloads, and refuses the replayed message 3', async () => {
+        const { identities, messages, syncPskKey } = await recorded();
         const link = memoryPair();
         const responder = syncHandshake(link.b, {
           role: 'responder',
           identity: identities[1],
           peerPublicKey: identities[0].publicKey,
+          syncPskKey,
           initiator: payloadInitiator,
           responder: payloadResponder,
-        });
+        }).catch((e: unknown) => e);
         await link.a.send(messages[0] ?? new Uint8Array());
-        expect(await link.a.receive()).toHaveLength(48);
-        const r = await responder;
-        await link.a.send(messages[2] ?? new Uint8Array(20));
-        expect(await r.channel.closed).toBe('error');
+        expect(await link.a.receive()).toHaveLength(1168);
+        await link.a.send(messages[2] ?? new Uint8Array());
+        expect(await responder).toMatchObject({ reason: 'invalid' });
       });
     });
   });
@@ -373,6 +384,7 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
       role: 'responder',
       identity: generateDeviceIdentity(keyring),
       peerPublicKey: generateDeviceIdentity(keyring).publicKey,
+      syncPskKey: generateKey(keyring),
       initiator: payloadInitiator,
       responder: payloadResponder,
     }).catch((e: unknown) => e);
@@ -392,6 +404,7 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
         role: 'initiator',
         identity,
         peerPublicKey: generateDeviceIdentity(keyring).publicKey,
+        syncPskKey: generateKey(keyring),
         initiator: payloadInitiator,
         responder: payloadResponder,
         ...change,
@@ -417,6 +430,7 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
         role: 'initiator',
         identity: generateDeviceIdentity(keyring),
         peerPublicKey: generateDeviceIdentity(keyring).publicKey,
+        syncPskKey: generateKey(keyring),
         initiator: payloadInitiator,
         responder: payloadResponder,
       }),

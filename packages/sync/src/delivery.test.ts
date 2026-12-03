@@ -1,7 +1,9 @@
 import {
   type DeviceIdentity,
   Keyring,
+  type SymmetricKey,
   generateDeviceIdentity,
+  generateKey,
   initCrypto,
 } from '@blindvault/crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -26,8 +28,10 @@ beforeAll(initCrypto);
 const vaultId = new Uint8Array(16).fill(0xa0);
 const sessionId = new Uint8Array(16).fill(0x40);
 let initiator: DeviceIdentity, responder: DeviceIdentity, stranger: DeviceIdentity;
+let syncPskKey: SymmetricKey;
 beforeAll(() => {
   const keyring = new Keyring();
+  syncPskKey = generateKey(keyring);
   [initiator, responder, stranger] = [1, 2, 3].map(() => generateDeviceIdentity(keyring)) as [
     DeviceIdentity,
     DeviceIdentity,
@@ -62,6 +66,7 @@ const keys = (from: DeviceIdentity, to: DeviceIdentity): ReconnectionKeys => ({
   identity: from,
   peerPublicKey: to.publicKey,
   vaultId,
+  syncPskKey,
 });
 
 /** Waits on `delivery` as R for I's offer, collecting the refusals. */
@@ -128,7 +133,8 @@ describe('payload delivery (sync-protocol.md §4.4, D215)', () => {
       const junk = [
         new Uint8Array(0),
         Uint8Array.of(1, 0xff),
-        Uint8Array.of(2, 0),
+        Uint8Array.of(3, 0),
+        Uint8Array.from([2, ...sealReconnection(offer, keys(initiator, responder)).message]),
         sealReconnection(offer, keys(stranger, responder)).bytes,
         sealReconnection(offer, {
           ...keys(initiator, responder),
@@ -144,6 +150,7 @@ describe('payload delivery (sync-protocol.md §4.4, D215)', () => {
         'malformed',
         'version',
         'malformed',
+        'version',
         'not-from-peer',
         'not-from-peer',
         'not-from-peer',
@@ -179,14 +186,14 @@ describe('payload delivery (sync-protocol.md §4.4, D215)', () => {
     it('returns null when the delivery closes before a payload opens: a lost payload', async () => {
       const pair = memoryDelivery({ intercept: () => [] });
       await pair.a.send(sealReconnection(offer, keys(initiator, responder)).bytes);
-      pair.inject('a-to-b', Uint8Array.of(2, 2, 3));
+      pair.inject('a-to-b', Uint8Array.of(3, 2, 3));
       const waiting = waitForOffer(pair.b);
       setTimeout(() => {
         pair.b.close();
       }, 0);
       expect(await waiting).toEqual({ opened: null, refused: ['malformed'] });
       await expect(pair.b.send(Uint8Array.of(1))).rejects.toThrow(DeliveryClosedError);
-      pair.inject('a-to-b', Uint8Array.of(2, 2, 3));
+      pair.inject('a-to-b', Uint8Array.of(3, 2, 3));
       expect(await waitForOffer(pair.b)).toEqual({ opened: null, refused: [] });
     });
 

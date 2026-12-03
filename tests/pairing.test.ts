@@ -1,4 +1,4 @@
-// Gate C (Phase 4): a pairing end to end over the in-memory transport, through the real Noise_XX
+// Gate C (Phase 4): a pairing end to end over the in-memory transport, through the real Noise_XXpsk3
 // handshake, the SAS confirmation, the Master Key transfer and the full transfer, with both vaults
 // in IndexedDB (pairing-protocol.md §5 to §8, D33, D202). The app wires sync to the vault the same
 // way, in `apps/web/src/app/pairing.ts` and its controller.
@@ -40,9 +40,29 @@ import {
   parseLocalConfig,
 } from '@blindvault/vault';
 import { IDBFactory } from 'fake-indexeddb';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { attachment, vaultBlobs } from './blobs';
+
+/** The seed of every X-Wing key pair the handshakes draw, to look for on the link (CRYPTO-INV-031). */
+const xwingSeeds: Uint8Array[] = [];
+// The handshake draws its X-Wing key pair here; the test draws the seed itself, through the public
+// API, so it knows the secret key the pair holds. The pair is the one libsodium would give for it.
+vi.mock('../packages/crypto/src/xwing', async (actual) => {
+  const xwing = await actual<typeof import('../packages/crypto/src/xwing')>();
+  // Not through @blindvault/crypto, which imports this module.
+  const { randomBytes } = await import('../packages/crypto/src/sodium');
+  return {
+    ...xwing,
+    generateXWingKeyPair: (keyring: Keyring) => {
+      const seed = randomBytes(32);
+      xwingSeeds.push(seed.slice());
+      const pair = xwing.xwingKeyPairFromSeed(keyring, seed);
+      seed.fill(0);
+      return pair;
+    },
+  };
+});
 
 beforeAll(initCrypto);
 
@@ -149,11 +169,11 @@ interface Run {
   readonly beforeAdmit?: (a: VaultSession) => void;
 }
 
-/** A's handshake messages: the first and the third of Noise_XX. */
+/** A's handshake messages: the first and the third of Noise_XXpsk3. */
 const HANDSHAKE_FRAMES = 2;
 
 /** The payloads of one session: A shows the initiator's, B the responder's. */
-function payloads(commitment: Uint8Array) {
+function payloads(commitment: Uint8Array, secret: Uint8Array) {
   const base = {
     sessionId: new Uint8Array(16).fill(0x5a),
     ufrag: 'abcd',
@@ -170,6 +190,7 @@ function payloads(commitment: Uint8Array) {
       holdsVault: true,
       fingerprint: new Uint8Array(32).fill(0x10),
       commitment,
+      secret,
     }),
     payloadResponder: encodePayload({
       ...base,
@@ -178,6 +199,7 @@ function payloads(commitment: Uint8Array) {
       holdsVault: false,
       fingerprint: new Uint8Array(32).fill(0x30),
       commitment: null,
+      secret: null,
     }),
   };
 }
@@ -216,6 +238,8 @@ async function pairing(run: Run = {}) {
   const kekB = kek(keyringB, 2);
 
   const drawn = pairingNonce();
+  // A copy of the pairing secret, to look for on the link (CRYPTO-INV-031).
+  const pairingSecret = drawn.secret.slice();
   // Every frame of the link, both ways, and every message each side sent in its channel.
   const frames: Uint8Array[] = [];
   const messages: Uint8Array[] = [];
@@ -229,7 +253,7 @@ async function pairing(run: Run = {}) {
     return [];
   };
   const link = memoryPair({ intercept });
-  const shared = payloads(drawn.commitment);
+  const shared = payloads(drawn.commitment, drawn.secret);
   const [ha, hb] = await Promise.all([
     pairingHandshake(link.a, { ...shared, role: 'initiator', identity: grant.identity }),
     pairingHandshake(link.b, { ...shared, role: 'responder', identity: identityB }),
@@ -307,7 +331,20 @@ async function pairing(run: Run = {}) {
 
   const [outA, outB] = await Promise.allSettled([sideA, sideB]);
   if (outB.status === 'fulfilled') sessions.push(outB.value);
-  return { a, factoryB, keyringB, identityB, grant, link, outA, outB, masterKey, frames, messages };
+  return {
+    a,
+    factoryB,
+    keyringB,
+    identityB,
+    grant,
+    link,
+    outA,
+    outB,
+    masterKey,
+    pairingSecret,
+    frames,
+    messages,
+  };
 }
 
 function names(session: VaultSession): string[] {
@@ -337,7 +374,7 @@ async function mitm() {
   const identityB = generateDeviceIdentity(keyringB);
   const keyringM = new Keyring();
   const drawn = pairingNonce();
-  const shared = payloads(drawn.commitment);
+  const shared = payloads(drawn.commitment, drawn.secret);
   const toA = memoryPair();
   const toB = memoryPair();
   const [ha, hma, hmb, hb] = await Promise.all([
@@ -540,6 +577,22 @@ describe('pairing end to end (pairing-protocol.md §8, Gate C)', () => {
     expect(frames.length).toBeGreaterThan(HANDSHAKE_FRAMES + FRAMES);
     expect(frames.some((f) => holds(f, masterKey))).toBe(false);
     masterKey.fill(0);
+  });
+
+  it('no frame of the link carries the pairing secret or the X-Wing secret key (CRYPTO-INV-031, D337)', async () => {
+    xwingSeeds.length = 0;
+    const { outA, outB, masterKey, pairingSecret, frames } = await pairing();
+    masterKey.fill(0);
+    expect(reasonOf(outA)).toBe('completed');
+    expect(reasonOf(outB)).toBe('completed');
+    // A drew one X-Wing key pair, for message 1 of Noise_XXpsk3, whose public key went on the link.
+    expect(xwingSeeds).toHaveLength(1);
+    expect(frames[0]?.length).toBe(1264);
+    expect(frames.length).toBeGreaterThan(HANDSHAKE_FRAMES + FRAMES);
+    for (const secret of [pairingSecret, ...xwingSeeds]) {
+      expect(frames.some((f) => holds(f, secret))).toBe(false);
+    }
+    pairingSecret.fill(0);
   });
 
   it('pairs a new device after an attempt interrupted once A wrote its Device record (§11, D33, D211)', async () => {

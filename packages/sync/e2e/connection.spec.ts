@@ -69,7 +69,7 @@ test('two devices connect from the payloads alone and carry messages both ways',
 });
 
 // The pairing handshake over the real DataChannel (`pairing-protocol.md` §5, §10.1).
-test('the two devices run Noise_XX over the connection and talk through the Noise channel', async ({
+test('the two devices run Noise_XXpsk3 over the connection and talk through the Noise channel', async ({
   browser,
 }) => {
   const { a, b, answer } = await pair(browser);
@@ -190,8 +190,8 @@ test('aborting the session closes the connection before it opens', async ({ brow
 });
 
 // The connection of a sync (`sync-protocol.md` §4, §5, D216): the same link, its fields sealed in
-// the reconnection payload with `Noise_K`, opened only with the picked peer's key.
-test('two registered devices connect from their reconnection payloads, prove their identities with Noise_KK and carry messages', async ({
+// the reconnection payload with `Noise_Kpsk0`, opened only with the picked peer's key.
+test('two registered devices connect from their reconnection payloads, prove their identities with Noise_XKpsk3 and carry messages', async ({
   browser,
 }) => {
   const a = await device(browser);
@@ -226,7 +226,7 @@ test('two registered devices connect from their reconnection payloads, prove the
   expect(await a.page.evaluate((text) => window.harness.acceptSync(text), answer)).toBe('open');
   expect(await b.page.evaluate(() => window.harness.connected())).toBe('open');
 
-  // Noise_KK, the first and only thing sent before the channel (CRYPTO-INV-008, D217).
+  // Noise_XKpsk3, the first and only thing sent before the channel (CRYPTO-INV-008, D217).
   const [hashA, hashB] = await Promise.all([
     a.page.evaluate(() => window.harness.syncHandshake()),
     b.page.evaluate(() => window.harness.syncHandshake()),
@@ -247,7 +247,7 @@ test('two registered devices connect from their reconnection payloads, prove the
   expect(await a.page.evaluate(() => window.harness.closed())).toBe('remote');
 });
 
-test('after Noise_KK, the sync session carries a summary of 16,384 entries and ends with abort (D218)', async ({
+test('after Noise_XKpsk3, the sync session carries a summary of 16,384 entries and ends with abort (D218)', async ({
   browser,
 }) => {
   const a = await device(browser);
@@ -278,7 +278,7 @@ test('after Noise_KK, the sync session carries a summary of 16,384 entries and e
   expect(await a.page.evaluate(() => window.harness.syncEnded())).toBe('ended:remote');
 });
 
-test('a device that does not hold the private key of the picked identity fails Noise_KK (D217)', async ({
+test('a device that does not hold the private key of the picked identity fails Noise_XKpsk3 (D217)', async ({
   browser,
 }) => {
   const a = await device(browser);

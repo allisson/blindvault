@@ -305,6 +305,7 @@ describe('after a real handshake', () => {
       holdsVault: true,
       fingerprint: new Uint8Array(32).fill(0x10),
       commitment: drawn.commitment,
+      secret: drawn.secret,
     });
     const payloadResponder = encodePayload({
       ...base,
@@ -313,6 +314,7 @@ describe('after a real handshake', () => {
       holdsVault: false,
       fingerprint: new Uint8Array(32).fill(0x30),
       commitment: null,
+      secret: null,
     });
     const link = memoryPair();
     const shared = { payloadInitiator, payloadResponder };

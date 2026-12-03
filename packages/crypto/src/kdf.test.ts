@@ -24,7 +24,7 @@ describe('crypto_kdf subkeys (crypto-spec.md §5)', () => {
     expect(toHex(keyBytes(subkey))).toBe(key);
   });
 
-  it('derives the four Master Key subkeys in one call', () => {
+  it('derives the five Master Key subkeys in one call', () => {
     const keyring = new Keyring();
     const sub = deriveMasterSubkeys(keyring, adoptKey(keyring, fromHex(kdf.masterKey)));
     const expected = Object.fromEntries(
@@ -35,15 +35,16 @@ describe('crypto_kdf subkeys (crypto-spec.md §5)', () => {
       versionId: toHex(keyBytes(sub.versionId)),
       readmission: toHex(keyBytes(sub.readmission)),
       localConfig: toHex(keyBytes(sub.localConfig)),
+      syncPsk: toHex(keyBytes(sub.syncPsk)),
     }).toEqual(expected);
-    expect(keyring.size).toBe(5);
+    expect(keyring.size).toBe(6);
   });
 
   it('gives a different key for another ID or context', () => {
     const keyring = new Keyring();
     const parent = adoptKey(keyring, fromHex(kdf.masterKey));
     const a = toHex(keyBytes(deriveSubkey(keyring, parent, KdfContext.master, 1)));
-    expect(toHex(keyBytes(deriveSubkey(keyring, parent, KdfContext.master, 5)))).not.toBe(a);
+    expect(toHex(keyBytes(deriveSubkey(keyring, parent, KdfContext.master, 6)))).not.toBe(a);
     expect(toHex(keyBytes(deriveSubkey(keyring, parent, KdfContext.prf, 1)))).not.toBe(a);
   });
 });

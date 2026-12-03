@@ -33,12 +33,13 @@ OUT = ROOT / "packages/crypto/test-vectors/crypto-v1.json"
 OUT_CONTENT = ROOT / "packages/vault/test-vectors/content-v1.json"
 OUT_BACKUP = ROOT / "packages/backup/test-vectors/backup-v1.json"
 OUT_BACKUP_V2 = ROOT / "packages/backup/test-vectors/backup-v2.json"
-OUT_PAIRING = ROOT / "packages/sync/test-vectors/pairing-v2.json"
-OUT_SYNC = ROOT / "packages/sync/test-vectors/sync-v2.json"
+OUT_PAIRING = ROOT / "packages/sync/test-vectors/pairing-v3.json"
+OUT_SYNC = ROOT / "packages/sync/test-vectors/sync-v3.json"
 OUT_BLOB = ROOT / "packages/crypto/test-vectors/blob-v1.json"
 
 RECORD_FORMAT_VERSION = 1
-# The pairing and sync protocol version: payload `version` byte and message `v` (D279).
+# The pairing and sync payload `version` byte (D337), and the message `v`, unchanged since D279.
+PAYLOAD_VERSION = 3
 PROTOCOL_VERSION = 2
 RT_ITEM, RT_FOLDER, RT_ITEM_VERSION, RT_VAULT_KEY, RT_RECOVERY_ENVELOPE, RT_DEVICE = 1, 2, 3, 4, 5, 6
 PAD_BLOCK = 256
@@ -300,7 +301,7 @@ def _max_envelope_length() -> int:
 
 def sas_of(handshake_hash: bytes, nonce_i: bytes, nonce_r: bytes) -> tuple[bytes, int]:
     """pairing-protocol.md section 6.2: sasHash and the six-digit SAS."""
-    sas_hash = blake2b(layout(label("bv.sas.v2"), handshake_hash, nonce_i, nonce_r), 32)
+    sas_hash = blake2b(layout(label("bv.sas.v3"), handshake_hash, nonce_i, nonce_r), 32)
     return sas_hash, int.from_bytes(sas_hash[:8], "big") % 1_000_000
 
 
@@ -2046,7 +2047,7 @@ def encode_payload(p: dict) -> bytes:
     """Encodes without checking, so the negative vectors can break one rule at a time."""
     flags = (0 if p["role"] == "initiator" else 1) | (p["setupBits"] << 1) | (8 if p["holdsVault"] else 0)
     flags |= p.get("reservedBits", 0)
-    out = bytearray([p.get("version", PROTOCOL_VERSION), flags])
+    out = bytearray([p.get("version", PAYLOAD_VERSION), flags])
     out += p["sessionId"] + p["fingerprint"]
     for s in (p["ufrag"], p["pwd"]):
         out += u8(len(s)) + s.encode("ascii")
@@ -2055,8 +2056,9 @@ def encode_payload(p: dict) -> bytes:
         out += u8(c["kindByte"]) + c["address"] + u16(c["port"])
     for name in ("formatVersions", "recordTypes"):
         out += u8(len(p[name])) + b"".join(u16(x) for x in p[name])
-    if p["commitment"] is not None:
-        out += p["commitment"]
+    for name in ("commitment", "secret"):
+        if p[name] is not None:
+            out += p[name]
     return bytes(out) + p.get("trailing", b"")
 
 
@@ -2064,7 +2066,7 @@ def decode_payload(b: bytes, expect_role: str, expect_session: bytes | None) -> 
     """Reference decoder of section 3.3: version, then structure, then role, then session."""
     if len(b) == 0:
         raise PayloadReject("malformed", "empty")
-    if b[0] != PROTOCOL_VERSION:
+    if b[0] != PAYLOAD_VERSION:
         raise PayloadReject("version", f"version {b[0]}")
     i = 1
 
@@ -2122,6 +2124,7 @@ def decode_payload(b: bytes, expect_role: str, expect_session: bytes | None) -> 
         candidates.append({"kind": kinds[k], "address": h(address), "port": port})
     format_versions, record_types = ascending(), ascending()
     commitment = take(32) if role == "initiator" else None
+    secret = take(32) if role == "initiator" else None
     if i != len(b):
         raise PayloadReject("malformed", "trailing bytes")
     if role != expect_role:
@@ -2133,6 +2136,7 @@ def decode_payload(b: bytes, expect_role: str, expect_session: bytes | None) -> 
         "fingerprint": h(fingerprint), "ufrag": ufrag, "pwd": pwd, "candidates": candidates,
         "formatVersions": format_versions, "recordTypes": record_types,
         "commitment": h(commitment) if commitment is not None else None,
+        "secret": h(secret) if secret is not None else None,
     }
 
 
@@ -2152,14 +2156,15 @@ def pairing_vectors() -> dict:
             cand("host-ipv4", bytes([10, 0, 0, 2]), 65535),
         ],
         "formatVersions": [1], "recordTypes": [1, 2, 3, 4, 5, 6],
-        # Opaque here: the commitment's derivation is tested with the SAS (section 6).
-        "commitment": seq(0xC0, 32),
+        # Opaque here: the commitment's derivation is tested with the SAS (section 6), the secret's
+        # use with the psk (section 5).
+        "commitment": seq(0xC0, 32), "secret": seq(0xE0, 32),
     }
     answer = {
         "role": "responder", "setupBits": 2, "holdsVault": False, "sessionId": session,
         "fingerprint": seq(0xA0, 32), "ufrag": "1a2b3c4d", "pwd": "0123456789abcdef0123456789abcdef",
         "candidates": [cand("host-ipv4", bytes([192, 168, 1, 30]), 50123)],
-        "formatVersions": [1], "recordTypes": [1, 2, 3, 4, 5, 6], "commitment": None,
+        "formatVersions": [1], "recordTypes": [1, 2, 3, 4, 5, 6], "commitment": None, "secret": None,
     }
     answer_active = {**answer, "setupBits": 1, "holdsVault": True,
                      "ufrag": "A" * 255, "pwd": "/" * 255,
@@ -2199,7 +2204,8 @@ def pairing_vectors() -> dict:
     add("malformed", "empty", b"", expect_i)
     add("version", "version 0", {**offer, "version": 0}, expect_i)
     add("version", "version 1", {**offer, "version": 1}, expect_i)
-    add("version", "version 3", {**offer, "version": 3}, expect_i)
+    add("version", "version 2", {**offer, "version": 2}, expect_i)
+    add("version", "version 4", {**offer, "version": 4}, expect_i)
     add("malformed", "reserved flag bit 4", {**offer, "reservedBits": 0x10}, expect_i)
     add("malformed", "reserved flag bit 7", {**offer, "reservedBits": 0x80}, expect_i)
     add("malformed", "setup 3", {**answer, "setupBits": 3}, expect_r)
@@ -2221,6 +2227,9 @@ def pairing_vectors() -> dict:
     add("malformed", "initiator without its commitment", {**offer, "commitment": None}, expect_i)
     add("malformed", "initiator with a commitment of 31 bytes", {**offer, "commitment": seq(0xC0, 31)}, expect_i)
     add("malformed", "responder with a commitment", {**answer, "commitment": seq(0xC0, 32)}, expect_r)
+    add("malformed", "initiator without its pairing secret", {**offer, "secret": None}, expect_i)
+    add("malformed", "initiator with a pairing secret of 31 bytes", {**offer, "secret": seq(0xE0, 31)}, expect_i)
+    add("malformed", "responder with a pairing secret", {**answer, "secret": seq(0xE0, 32)}, expect_r)
     add("malformed", "a byte after the last field", {**offer, "trailing": b"\x00"}, expect_i)
     add("malformed", "truncated inside the fingerprint", encode_payload(offer)[: 2 + 16 + 20], expect_i)
     add("wrong-role", "a responder payload where an initiator is expected", answer, expect_i)
@@ -2256,7 +2265,7 @@ def pairing_vectors() -> dict:
             pass
 
     return {
-        "description": "pairing-protocol.md section 3: payload v1 and base45 (RFC 9285); "
+        "description": "pairing-protocol.md section 3: payload v3 and base45 (RFC 9285); "
                        "section 10: messages and framing",
         "base45": base45,
         "payloads": {"valid": valid, "invalid": neg},
@@ -2704,7 +2713,9 @@ def framing_vectors() -> dict:
 
 # --- sync-protocol.md section 4: the reconnection payload ------------------------------------
 
-NOISE_K = b"Noise_K_25519_ChaChaPoly_BLAKE2b"
+NOISE_KPSK0 = "Noise_Kpsk0_25519_ChaChaPoly_BLAKE2b"
+NOISE_XXPSK3 = "Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b"
+NOISE_XKPSK3 = "Noise_XKpsk3_25519_ChaChaPoly_BLAKE2b"
 RECON_MIN_PLAINTEXT = 1 + 16 + 32 + (1 + 4) + (1 + 22) + 1 + (1 + 4 + 2)
 RECON_MAX_PLAINTEXT = 1 + 16 + 32 + 256 + 256 + 1 + 8 * (1 + 16 + 2)
 RECON_MIN_M = 32 + RECON_MIN_PLAINTEXT + 16
@@ -2712,67 +2723,218 @@ RECON_MAX_M = 32 + RECON_MAX_PLAINTEXT + 16
 assert (RECON_MIN_M, RECON_MAX_M) == (133, 762)
 
 
+# --- crypto-spec.md section 13: a second Noise, with the psk modifier (D337) -------------------
+
+# Pre-messages of the initiator and of the responder, then the message patterns, in the order of
+# the Noise specification (revision 34, sections 7.4, 7.5 and 9).
+NOISE_PATTERNS = {
+    "K": (("s",), ("s",), [("e", "es", "ss")]),
+    "KK": (("s",), ("s",), [("e", "es", "ss"), ("e", "ee", "se")]),
+    "XX": ((), (), [("e",), ("e", "ee", "s", "es"), ("s", "se")]),
+    "Kpsk0": (("s",), ("s",), [("psk", "e", "es", "ss")]),
+    "XXpsk3": ((), (), [("e",), ("e", "ee", "s", "es"), ("s", "se", "psk")]),
+    "XKpsk3": ((), ("s",), [("e", "es"), ("e", "ee"), ("s", "se", "psk")]),
+}
+
+
 def _hash(data: bytes) -> bytes:
     return hashlib.blake2b(data).digest()
 
 
-def _hkdf2(ck: bytes, ikm: bytes) -> tuple[bytes, bytes]:
-    """HKDF of the Noise specification, section 4.3, over HMAC-BLAKE2b: (ck, k)."""
+def _hkdf(ck: bytes, ikm: bytes, n: int) -> list[bytes]:
+    """HKDF of the Noise specification, section 4.3, over HMAC-BLAKE2b."""
     temp = hmac.new(ck, ikm, hashlib.blake2b).digest()
-    out1 = hmac.new(temp, b"\x01", hashlib.blake2b).digest()
-    out2 = hmac.new(temp, out1 + b"\x02", hashlib.blake2b).digest()
-    return out1, out2[:32]
+    outs, prev = [], b""
+    for i in range(1, n + 1):
+        prev = hmac.new(temp, prev + bytes([i]), hashlib.blake2b).digest()
+        outs.append(prev)
+    return outs
 
 
-def _noise_k_start(prologue: bytes, initiator_pk: bytes, responder_pk: bytes) -> bytes:
-    """`h` after InitializeSymmetric, the prologue and the pre-messages `-> s` and `<- s`."""
-    h = NOISE_K.ljust(64, b"\x00")
-    for x in (prologue, initiator_pk, responder_pk):
-        h = _hash(h + x)
-    return h
+class NoiseCipher:
+    """CipherState over ChaChaPoly: the nonce is 32 zero bits and the 64-bit counter, little-endian."""
+
+    def __init__(self, k: bytes | None = None):
+        self.k, self.n = k, 0
+
+    def _nonce(self) -> bytes:
+        return bytes(4) + self.n.to_bytes(8, "little")
+
+    def encrypt(self, ad: bytes, pt: bytes) -> bytes:
+        if self.k is None:
+            return pt
+        out = bindings.crypto_aead_chacha20poly1305_ietf_encrypt(pt, ad, self._nonce(), self.k)
+        self.n += 1
+        return out
+
+    def decrypt(self, ad: bytes, ct: bytes) -> bytes:
+        if self.k is None:
+            return ct
+        out = bindings.crypto_aead_chacha20poly1305_ietf_decrypt(ct, ad, self._nonce(), self.k)
+        self.n += 1
+        return out
 
 
-def _noise_k_key(h: bytes, e_pk: bytes, dh_es: bytes, dh_ss: bytes) -> tuple[bytes, bytes]:
-    """`e, es, ss`: mixes the ephemeral key into `h` and both DHs into the key."""
-    h = _hash(h + e_pk)
-    ck, _ = _hkdf2(NOISE_K.ljust(64, b"\x00"), dh_es)
-    _, k = _hkdf2(ck, dh_ss)
-    return h, k
+class NoiseState:
+    """One side of a handshake of NOISE_PATTERNS, X25519 from PyNaCl. `ephemerals` are the secret keys
+    its `e` tokens take, in order; `psk` may be set any time before the message holding the token.
+    `skip_psk` writes the `psk` token as nothing, for a message that must fail."""
+
+    def __init__(self, protocol: str, initiator: bool, prologue: bytes, s_sk: bytes,
+                 rs_pk: bytes | None = None, ephemerals=(), psk: bytes | None = None):
+        pattern = protocol.split("_")[1]
+        pre_i, pre_r, self.patterns = NOISE_PATTERNS[pattern]
+        self.psk_mode = "psk" in pattern
+        name = protocol.encode()
+        self.h = name.ljust(64, b"\x00") if len(name) <= 64 else _hash(name)
+        self.ck, self.cipher = self.h, NoiseCipher()
+        self.initiator, self.s_sk = initiator, s_sk
+        self.s_pk = bindings.crypto_scalarmult_base(s_sk)
+        self.rs, self.e_sk, self.re = rs_pk, None, None
+        self.ephemerals, self.psk, self.skip_psk, self.i = list(ephemerals), psk, False, 0
+        self._mix_hash(prologue)
+        for pre, mine in ((pre_i, initiator), (pre_r, not initiator)):
+            for _ in pre:
+                self._mix_hash(self.s_pk if mine else self.rs)
+
+    def _mix_hash(self, data: bytes) -> None:
+        self.h = _hash(self.h + data)
+
+    def _mix_key(self, ikm: bytes) -> None:
+        self.ck, k = _hkdf(self.ck, ikm, 2)
+        self.cipher = NoiseCipher(k[:32])
+
+    def _mix_key_and_hash(self, ikm: bytes) -> None:
+        self.ck, temp_h, k = _hkdf(self.ck, ikm, 3)
+        self._mix_hash(temp_h)
+        self.cipher = NoiseCipher(k[:32])
+
+    def _encrypt_and_hash(self, pt: bytes) -> bytes:
+        c = self.cipher.encrypt(self.h, pt)
+        self._mix_hash(c)
+        return c
+
+    def _decrypt_and_hash(self, c: bytes) -> bytes:
+        pt = self.cipher.decrypt(self.h, c)
+        self._mix_hash(c)
+        return pt
+
+    def _dh(self, token: str) -> bytes:
+        mine, theirs = (token[0], token[1]) if self.initiator else (token[1], token[0])
+        sk = self.e_sk if mine == "e" else self.s_sk
+        pk = self.re if theirs == "e" else self.rs
+        return bindings.crypto_scalarmult(sk, pk)
+
+    def _psk(self) -> None:
+        if self.skip_psk:
+            return
+        assert self.psk is not None and len(self.psk) == 32
+        self._mix_key_and_hash(self.psk)
+
+    def write(self, payload: bytes) -> bytes:
+        out = b""
+        for t in self.patterns[self.i]:
+            if t == "e":
+                self.e_sk = self.ephemerals.pop(0)
+                e_pk = bindings.crypto_scalarmult_base(self.e_sk)
+                out += e_pk
+                self._mix_hash(e_pk)
+                if self.psk_mode:
+                    self._mix_key(e_pk)
+            elif t == "s":
+                out += self._encrypt_and_hash(self.s_pk)
+            elif t == "psk":
+                self._psk()
+            else:
+                self._mix_key(self._dh(t))
+        self.i += 1
+        return out + self._encrypt_and_hash(payload)
+
+    def read(self, message: bytes) -> bytes:
+        """Reads the peer's next message; raises on any failure."""
+        for t in self.patterns[self.i]:
+            if t == "e":
+                if len(message) < 32:
+                    raise ValueError("short message")
+                self.re, message = message[:32], message[32:]
+                self._mix_hash(self.re)
+                if self.psk_mode:
+                    self._mix_key(self.re)
+            elif t == "s":
+                n = 48 if self.cipher.k is not None else 32
+                if len(message) < n:
+                    raise ValueError("short message")
+                self.rs, message = self._decrypt_and_hash(message[:n]), message[n:]
+            elif t == "psk":
+                self._psk()
+            else:
+                self._mix_key(self._dh(t))
+        self.i += 1
+        return self._decrypt_and_hash(message)
+
+    def split(self) -> tuple[NoiseCipher, NoiseCipher]:
+        """(sending, receiving) once the handshake is done."""
+        assert self.i == len(self.patterns)
+        k1, k2 = _hkdf(self.ck, b"", 2)
+        c1, c2 = NoiseCipher(k1[:32]), NoiseCipher(k2[:32])
+        return (c1, c2) if self.initiator else (c2, c1)
 
 
-def noise_k_write(prologue: bytes, s_sk: bytes, rs_pk: bytes, e_sk: bytes, payload: bytes) -> bytes:
-    """The single message of Noise_K_25519_ChaChaPoly_BLAKE2b, from the initiator."""
-    s_pk, e_pk = bindings.crypto_scalarmult_base(s_sk), bindings.crypto_scalarmult_base(e_sk)
-    h = _noise_k_start(prologue, s_pk, rs_pk)
-    h, k = _noise_k_key(h, e_pk, bindings.crypto_scalarmult(e_sk, rs_pk), bindings.crypto_scalarmult(s_sk, rs_pk))
-    return e_pk + bindings.crypto_aead_chacha20poly1305_ietf_encrypt(payload, h, bytes(12), k)
-
-
-def noise_k_read(prologue: bytes, s_sk: bytes, rs_pk: bytes, message: bytes) -> bytes:
-    """Reads the message as the responder; raises on any failure."""
-    s_pk, re = bindings.crypto_scalarmult_base(s_sk), message[:32]
-    h = _noise_k_start(prologue, rs_pk, s_pk)
-    h, k = _noise_k_key(h, re, bindings.crypto_scalarmult(s_sk, re), bindings.crypto_scalarmult(s_sk, rs_pk))
-    return bindings.crypto_aead_chacha20poly1305_ietf_decrypt(message[32:], h, bytes(12), k)
-
-
-def check_noise_k_against_official_vectors() -> None:
-    """This Noise_K is a second implementation: it must reproduce the official vectors first."""
+def check_noise_against_official_vectors() -> None:
+    """This Noise is a second implementation: it must reproduce every official vector first."""
     official = json.loads((ROOT / "packages/crypto/test-vectors/noise-v1.json").read_text())["vectors"]
-    ks = [v for v in official if v["protocol_name"] == NOISE_K.decode()]
-    assert len(ks) == 2
-    for v in ks:
-        x = bytes.fromhex
-        m = v["messages"][0]
-        out = noise_k_write(x(v["init_prologue"]), x(v["init_static"]), x(v["init_remote_static"]),
-                            x(v["init_ephemeral"]), x(m["payload"]))
-        assert out.hex() == m["ciphertext"], v["source"]
-        assert noise_k_read(x(v["resp_prologue"]), x(v["resp_static"]), x(v["resp_remote_static"]), out) \
-            == x(m["payload"])
+    x = bytes.fromhex
+    played = set()
+    for v in official:
+        name = v["protocol_name"]
+        psk_i = x(v["init_psks"][0]) if v.get("init_psks") else None
+        psk_r = x(v["resp_psks"][0]) if v.get("resp_psks") else None
+        i = NoiseState(name, True, x(v["init_prologue"]), x(v["init_static"]),
+                       x(v["init_remote_static"]) if v.get("init_remote_static") else None,
+                       [x(v["init_ephemeral"])], psk_i)
+        r = NoiseState(name, False, x(v["resp_prologue"]), x(v["resp_static"]),
+                       x(v["resp_remote_static"]) if v.get("resp_remote_static") else None,
+                       [x(v["resp_ephemeral"])] if v.get("resp_ephemeral") else [], psk_r)
+        one_way = len(i.patterns) == 1
+        transport = None
+        for n, m in enumerate(v["messages"]):
+            from_i = one_way or n % 2 == 0
+            sender, receiver = (i, r) if from_i else (r, i)
+            if n < len(i.patterns):
+                out = sender.write(x(m["payload"]))
+                assert out.hex() == m["ciphertext"], (v["source"], name, n)
+                assert receiver.read(out) == x(m["payload"])
+                continue
+            if transport is None:
+                assert i.h == r.h and (not v.get("handshake_hash") or i.h.hex() == v["handshake_hash"])
+                transport = {"i": i.split(), "r": r.split()}
+            tx = transport["i" if from_i else "r"][0]
+            rx = transport["r" if from_i else "i"][1]
+            out = tx.encrypt(b"", x(m["payload"]))
+            assert out.hex() == m["ciphertext"], (v["source"], name, n)
+            assert rx.decrypt(b"", out) == x(m["payload"])
+        played.add(name)
+    assert {f"Noise_{p}_25519_ChaChaPoly_BLAKE2b" for p in NOISE_PATTERNS} == played
 
 
 def reconnect_prologue(vault_id: bytes, role: str) -> bytes:
-    return layout(label("bv.reconnect.v2"), vault_id, label(role))
+    return layout(label("bv.reconnect.v3"), vault_id, label(role))
+
+
+def reconnect_psk(k_sync_psk: bytes) -> bytes:
+    """psk_K of crypto-spec.md section 13."""
+    return blake2b(layout(label("bv.reconnect.psk.v3")), 32, key=k_sync_psk)
+
+
+def noise_kpsk0_write(prologue: bytes, s_sk: bytes, rs_pk: bytes, e_sk: bytes, psk: bytes,
+                      payload: bytes) -> bytes:
+    """The single message of Noise_Kpsk0_25519_ChaChaPoly_BLAKE2b, from the initiator."""
+    return NoiseState(NOISE_KPSK0, True, prologue, s_sk, rs_pk, [e_sk], psk).write(payload)
+
+
+def noise_kpsk0_read(prologue: bytes, s_sk: bytes, rs_pk: bytes, psk: bytes, message: bytes) -> bytes:
+    """Reads the message as the responder; raises on any failure."""
+    return NoiseState(NOISE_KPSK0, False, prologue, s_sk, rs_pk, [], psk).read(message)
 
 
 def encode_reconnection(p: dict) -> bytes:
@@ -2787,24 +2949,26 @@ def encode_reconnection(p: dict) -> bytes:
     return bytes(out) + p.get("trailing", b"")
 
 
-def open_reconnection(text: str, s_sk: bytes, peer_pk: bytes, vault_id: bytes, expect_role: str,
-                      expect_session: bytes | None) -> dict:
-    """Reference reader of section 4.3: base45, version, length of m, Noise_K, plaintext, session."""
+def open_reconnection(text: str, s_sk: bytes, peer_pk: bytes, vault_id: bytes, k_sync_psk: bytes,
+                      expect_role: str, expect_session: bytes | None) -> dict:
+    """Reference reader of section 4.3: base45, version, length of m, Noise_Kpsk0, plaintext,
+    session."""
     try:
         b = b45decode(text.replace("\r", "").replace("\n", "").replace("\t", ""))
     except ValueError:
         raise PayloadReject("malformed", "not base45")
     if len(b) == 0:
         raise PayloadReject("malformed", "empty")
-    if b[0] != PROTOCOL_VERSION:
+    if b[0] != PAYLOAD_VERSION:
         raise PayloadReject("version", f"version {b[0]}")
     m = b[1:]
     if not RECON_MIN_M <= len(m) <= RECON_MAX_M:
         raise PayloadReject("malformed", "length of m")
     try:
-        pt = noise_k_read(reconnect_prologue(vault_id, expect_role), s_sk, peer_pk, m)
+        pt = noise_kpsk0_read(reconnect_prologue(vault_id, expect_role), s_sk, peer_pk,
+                              reconnect_psk(k_sync_psk), m)
     except Exception:
-        raise PayloadReject("not-from-peer", "Noise_K")
+        raise PayloadReject("not-from-peer", "Noise_Kpsk0")
     i = 0
 
     def take(n: int) -> bytes:
@@ -2860,13 +3024,116 @@ def open_reconnection(text: str, s_sk: bytes, peer_pk: bytes, vault_id: bytes, e
             "ufrag": ufrag, "pwd": pwd, "candidates": candidates}
 
 
+HYBRID_LENGTHS = {NOISE_XXPSK3: (1264, 1216, 64), NOISE_XKPSK3: (1264, 1168, 64)}
+HYBRID_PAYLOADS = (XWING_PK, XWING_CT, 0)
+
+
+def hybrid_read(state: NoiseState, protocol: str, index: int, message: bytes) -> bytes:
+    """Reference reader of crypto-spec.md section 13: the message length first, then Noise, then
+    the payload length. Raises on any failure."""
+    if len(message) != HYBRID_LENGTHS[protocol][index]:
+        raise ValueError("message length")
+    payload = state.read(message)
+    if len(payload) != HYBRID_PAYLOADS[index]:
+        raise ValueError("payload length")
+    return payload
+
+
+def hybrid_vector(protocol: str, prologue: bytes, psk_input: dict, psk_of, other_psk_of) -> dict:
+    """One Noise_XXpsk3 or Noise_XKpsk3 handshake with the X-Wing exchange in its payloads, and
+    messages its reader must refuse, each in place of one message of this handshake."""
+    xk = protocol == NOISE_XKPSK3
+    i_sk, r_sk = seq(0x13, 32), seq(0x33, 32)
+    i_e, r_e = seq(0x53, 32), seq(0x73, 32)
+    xw_seed, xw_eseed = seq(0x05, 32), seq(0x25, 64)
+    r_pk = bindings.crypto_scalarmult_base(r_sk)
+    xw_pk = xwing_keypair(xw_seed)
+    xw_ct, ss = xwing_encaps(xw_pk, xw_eseed)
+    assert xwing_decaps(xw_ct, xw_seed) == ss
+    psk = psk_of(ss)
+
+    def start() -> tuple[NoiseState, NoiseState]:
+        return (NoiseState(protocol, True, prologue, i_sk, r_pk if xk else None, [i_e]),
+                NoiseState(protocol, False, prologue, r_sk, None, [r_e]))
+
+    i, r = start()
+    m1 = i.write(xw_pk)
+    assert hybrid_read(r, protocol, 0, m1) == xw_pk
+    r.psk = psk
+    m2 = r.write(xw_ct)
+    assert hybrid_read(i, protocol, 1, m2) == xw_ct
+    i.psk = psk
+    m3 = i.write(b"")
+    assert hybrid_read(r, protocol, 2, m3) == b""
+    assert i.h == r.h and i.rs == r_pk and r.rs == bindings.crypto_scalarmult_base(i_sk)
+    (i_tx, _), (r_tx, r_rx) = i.split(), r.split()
+    t_i, t_r = b"from the initiator", b"from the responder"
+    c_i, c_r = i_tx.encrypt(b"", t_i), r_tx.encrypt(b"", t_r)
+    assert r_rx.decrypt(b"", c_i) == t_i
+
+    def up_to(index: int) -> tuple[NoiseState, NoiseState]:
+        """Both sides after the valid messages before `index`, each psk set where it would be."""
+        a, b = start()
+        if index > 0:
+            b.read(a.write(xw_pk))
+            b.psk = psk
+        if index > 1:
+            a.read(b.write(xw_ct))
+            a.psk = psk
+        return a, b
+
+    failing = []
+
+    def fail(case: str, index: int, make) -> None:
+        writer_i = index != 1
+        a, b = up_to(index)
+        writer, reader = (a, b) if writer_i else (b, a)
+        message = make(writer)
+        try:
+            hybrid_read(reader, protocol, index, message)
+        except Exception:
+            failing.append({"case": case, "index": index, "message": h(message)})
+            return
+        raise AssertionError(f"accepted: {case}")
+
+    def without_psk(w: NoiseState) -> bytes:
+        w.skip_psk = True
+        return w.write(b"")
+
+    def other_psk(w: NoiseState) -> bytes:
+        w.psk = other_psk_of(ss)
+        return w.write(b"")
+
+    fail("message 1 carrying a public key one byte short", 0, lambda w: w.write(xw_pk[:-1]))
+    fail("message 1 carrying a public key one byte long", 0, lambda w: w.write(xw_pk + b"\x00"))
+    fail("message 2 carrying a ciphertext one byte short", 1, lambda w: w.write(xw_ct[:-1]))
+    fail("message 2 carrying a ciphertext one byte long", 1, lambda w: w.write(xw_ct + b"\x00"))
+    fail("message 3 carrying a one-byte payload", 2, lambda w: w.write(b"\x00"))
+    fail("message 3 under another psk", 2, other_psk)
+    fail("message 3 without a psk", 2, without_psk)
+    return {
+        "protocol": protocol, "prologue": h(prologue), **psk_input,
+        "initiatorStatic": h(i_sk), "responderStatic": h(r_sk),
+        "initiatorEphemeral": h(i_e), "responderEphemeral": h(r_e),
+        "xwingSeed": h(xw_seed), "xwingEseed": h(xw_eseed),
+        "xwingPublicKey": h(xw_pk), "xwingCiphertext": h(xw_ct), "sharedSecret": h(ss), "psk": h(psk),
+        "messages": [h(m1), h(m2), h(m3)], "handshakeHash": h(i.h),
+        "transport": [{"from": "initiator", "payload": h(t_i), "ciphertext": h(c_i)},
+                      {"from": "responder", "payload": h(t_r), "ciphertext": h(c_r)}],
+        "failing": failing,
+    }
+
+
 RECON_KEYS = {"initiator": seq(0x21, 32), "responder": seq(0x41, 32), "other": seq(0x61, 32)}
 RECON_EPHEMERAL = seq(0x81, 32)
 RECON_OTHER_VAULT = seq(0xA1, 16)
+# K_syncPsk of this vault's Master Key (crypto-spec.md section 5), and of another vault's.
+RECON_SYNC_PSK = kdf(seq(0xB1, 32), 5, "bvmaster")
+RECON_OTHER_SYNC_PSK = kdf(seq(0xD1, 32), 5, "bvmaster")
 
 
 def sync_vectors() -> dict:
-    check_noise_k_against_official_vectors()
+    check_noise_against_official_vectors()
     session = seq(0x40, 16)
     pk = {name: bindings.crypto_scalarmult_base(sk) for name, sk in RECON_KEYS.items()}
 
@@ -2894,10 +3161,11 @@ def sync_vectors() -> dict:
     other_of = {"initiator": "responder", "responder": "initiator"}
 
     def seal(p: dict, sender: str, receiver: str, *, role: str | None = None, vault: bytes = VAULT_ID,
-             version: int = PROTOCOL_VERSION) -> tuple[bytes, bytes, bytes]:
+             sync_psk: bytes = RECON_SYNC_PSK, version: int = PAYLOAD_VERSION) -> tuple[bytes, bytes, bytes]:
         pt = encode_reconnection(p)
         prologue = reconnect_prologue(vault, role or p["role"])
-        m = noise_k_write(prologue, RECON_KEYS[sender], pk[receiver], RECON_EPHEMERAL, pt)
+        m = noise_kpsk0_write(prologue, RECON_KEYS[sender], pk[receiver], RECON_EPHEMERAL,
+                              reconnect_psk(sync_psk), pt)
         return pt, prologue, bytes([version]) + m
 
     def expect_of(role: str) -> dict:
@@ -2905,7 +3173,8 @@ def sync_vectors() -> dict:
 
     def opened(text: str, receiver: str, peer: str, expect: dict) -> dict:
         es = bytes.fromhex(expect["sessionId"]) if "sessionId" in expect else None
-        return open_reconnection(text, RECON_KEYS[receiver], pk[peer], VAULT_ID, expect["role"], es)
+        return open_reconnection(text, RECON_KEYS[receiver], pk[peer], VAULT_ID, RECON_SYNC_PSK,
+                                 expect["role"], es)
 
     valid = []
     for case, p in (
@@ -2955,9 +3224,10 @@ def sync_vectors() -> dict:
     add("malformed", "empty", "", "responder", "initiator", "initiator")
     add("version", "version 0", raw(bytes([0]) + ok[1:]), "responder", "initiator", "initiator")
     add("version", "version 1", raw(bytes([1]) + ok[1:]), "responder", "initiator", "initiator")
-    add("version", "version 3", raw(bytes([3]) + ok[1:]), "responder", "initiator", "initiator")
-    add("version", "version 1 and nothing else", raw(b"\x01"), "responder", "initiator", "initiator")
-    add("malformed", "version 2 and no m", raw(b"\x02"), "responder", "initiator", "initiator")
+    add("version", "version 2", raw(bytes([2]) + ok[1:]), "responder", "initiator", "initiator")
+    add("version", "version 4", raw(bytes([4]) + ok[1:]), "responder", "initiator", "initiator")
+    add("version", "version 2 and nothing else", raw(b"\x02"), "responder", "initiator", "initiator")
+    add("malformed", "version 3 and no m", raw(b"\x03"), "responder", "initiator", "initiator")
     add("malformed", "m one byte shorter than the shortest", raw(short[:-1]), "responder", "initiator", "initiator")
     add("malformed", "m one byte longer than the longest", raw(long + b"\x00"), "initiator", "responder", "responder")
     add("not-from-peer", "a byte of m changed", raw(bytes(tampered)), "responder", "initiator", "initiator")
@@ -2967,6 +3237,8 @@ def sync_vectors() -> dict:
         "responder", "initiator", "initiator")
     add("not-from-peer", "of another vault", sealed(offer, vault=RECON_OTHER_VAULT),
         "responder", "initiator", "initiator")
+    add("not-from-peer", "from the picked peer's static key under another vault's K_syncPsk",
+        sealed(offer, sync_psk=RECON_OTHER_SYNC_PSK), "responder", "initiator", "initiator")
     add("not-from-peer", "the responder's payload sealed as the initiator's", sealed(answer, role="initiator"),
         "initiator", "responder", "responder")
     add("not-from-peer", "an initiator payload where the responder's is expected", sealed(offer, receiver="initiator",
@@ -2996,10 +3268,12 @@ def sync_vectors() -> dict:
         "initiator", "responder", "responder")
 
     return {
-        "description": "sync-protocol.md section 4: the reconnection payload v1, one Noise_K message "
-                       "(Noise_K_25519_ChaChaPoly_BLAKE2b) in base45; section 11.1: messages",
+        "description": "sync-protocol.md section 4: the reconnection payload v3, one Noise_Kpsk0 message "
+                       "(Noise_Kpsk0_25519_ChaChaPoly_BLAKE2b) in base45; section 11.1: messages",
         "reconnection": {
             "vaultId": h(VAULT_ID),
+            "syncPskKey": h(RECON_SYNC_PSK),
+            "otherSyncPskKey": h(RECON_OTHER_SYNC_PSK),
             "minMessageLength": RECON_MIN_M,
             "maxMessageLength": RECON_MAX_M,
             "devices": {name: {"staticSecret": h(sk), "publicKey": h(pk[name])} for name, sk in RECON_KEYS.items()},
@@ -3106,6 +3380,7 @@ def main() -> None:
     k_version = kdf(MASTER_KEY, 2, "bvmaster")
     k_readmission = kdf(MASTER_KEY, 3, "bvmaster")
     k_localconfig = kdf(MASTER_KEY, 4, "bvmaster")
+    k_syncpsk = kdf(MASTER_KEY, 5, "bvmaster")
     recovery_kek = kdf(PHRASE_ENTROPY, 1, "bvrphras")
     k_envelope = kdf(recovery_kek, 1, "bvrckek_")
     keyslot_seed = kdf(recovery_kek, 2, "bvrckek_")
@@ -3148,6 +3423,7 @@ def main() -> None:
             {"parent": "masterKey", "context": "bvmaster", "id": 2, "name": "versionId", "key": h(k_version)},
             {"parent": "masterKey", "context": "bvmaster", "id": 3, "name": "readmission", "key": h(k_readmission)},
             {"parent": "masterKey", "context": "bvmaster", "id": 4, "name": "localConfig", "key": h(k_localconfig)},
+            {"parent": "masterKey", "context": "bvmaster", "id": 5, "name": "syncPsk", "key": h(k_syncpsk)},
             {"parent": "phraseEntropy", "context": "bvrphras", "id": 1, "name": "recoveryKek", "key": h(recovery_kek)},
             {"parent": "recoveryKek", "context": "bvrckek_", "id": 1, "name": "envelope", "key": h(k_envelope)},
             {"parent": "recoveryKek", "context": "bvrckek_", "id": 2, "name": "keyslotSeed", "key": h(keyslot_seed)},
@@ -3335,15 +3611,13 @@ def main() -> None:
     fp_i, fp_r = seq(0x10, 32), seq(0x30, 32)
     recon_i, recon_r = b"reconnection payload initiator", b"reconnection payload responder"
     handshake_hash = seq(0x50, 64)
+    prologue_xx = layout(label("bv.pairing.v3"), blake2b(payload_i, 32), blake2b(payload_r, 32), fp_i, fp_r)
+    prologue_xk = layout(label("bv.sync.v3"), blake2b(recon_i, 32), blake2b(recon_r, 32), fp_i, fp_r)
     v["transcripts"] = {
         "dtlsFingerprintInitiator": h(fp_i), "dtlsFingerprintResponder": h(fp_r),
-        "prologueXX": {
-            "payloadInitiator": h(payload_i), "payloadResponder": h(payload_r),
-            "prologue": h(layout(label("bv.pairing.v2"), blake2b(payload_i, 32), blake2b(payload_r, 32), fp_i, fp_r)),
-        },
-        "prologueKK": {
-            "reconnectionInitiator": h(recon_i), "reconnectionResponder": h(recon_r),
-            "prologue": h(layout(label("bv.sync.v2"), blake2b(recon_i, 32), blake2b(recon_r, 32), fp_i, fp_r)),
+        "prologueXX": {"payloadInitiator": h(payload_i), "payloadResponder": h(payload_r), "prologue": h(prologue_xx)},
+        "prologueXK": {
+            "reconnectionInitiator": h(recon_i), "reconnectionResponder": h(recon_r), "prologue": h(prologue_xk),
         },
         "readmissionMac": [
             {"role": role, "handshakeHash": h(handshake_hash), "readmissionKey": h(k_readmission),
@@ -3357,7 +3631,7 @@ def main() -> None:
     nonce_r_low = next(n for n in (blake2b(u32(k), 32) for k in range(100_000))
                        if sas_of(handshake_hash, nonce_i, n)[1] < 1000)
     v["transcripts"]["pairingCommitment"] = {
-        "nonce": h(nonce_i), "commitment": h(blake2b(layout(label("bv.pairing.commit.v2"), nonce_i), 32)),
+        "nonce": h(nonce_i), "commitment": h(blake2b(layout(label("bv.pairing.commit.v3"), nonce_i), 32)),
     }
     v["transcripts"]["sas"] = [
         {"handshakeHash": h(handshake_hash), "nonceInitiator": h(nonce_i), "nonceResponder": h(nr),
@@ -3365,18 +3639,42 @@ def main() -> None:
         for nr in (nonce_r, nonce_r_low)
     ]
     assert v["transcripts"]["sas"][1]["sas"].startswith("000")
-    # sync-protocol.md section 4.2: prologue_K, and the Noise_K message of the first payload vector.
+    # crypto-spec.md section 13: the three psks (D337).
+    pairing_secret, shared_secret = seq(0xE0, 32), seq(0x90, 32)
+
+    def pairing_psk(secret: bytes, ss: bytes) -> bytes:
+        return blake2b(layout(label("bv.pairing.psk.v3"), ss), 32, key=secret)
+
+    def sync_psk(key: bytes, ss: bytes) -> bytes:
+        return blake2b(layout(label("bv.sync.psk.v3"), ss), 32, key=key)
+
+    v["transcripts"]["psk"] = {
+        "pairing": {"pairingSecret": h(pairing_secret), "sharedSecret": h(shared_secret),
+                    "psk": h(pairing_psk(pairing_secret, shared_secret))},
+        "sync": {"syncPskKey": h(k_syncpsk), "sharedSecret": h(shared_secret),
+                 "psk": h(sync_psk(k_syncpsk, shared_secret))},
+        "reconnection": {"syncPskKey": h(k_syncpsk), "psk": h(reconnect_psk(k_syncpsk))},
+    }
+    # sync-protocol.md section 4.2: prologue_K, and the Noise_Kpsk0 message of the first payload vector.
     sync = sync_vectors()
     first = sync["reconnection"]["valid"][0]
     v["transcripts"]["prologueK"] = [
         {"vaultId": h(VAULT_ID), "role": role, "prologue": h(reconnect_prologue(VAULT_ID, role))}
         for role in ("initiator", "responder")
     ]
-    v["transcripts"]["noiseK"] = {
+    v["transcripts"]["noiseKpsk0"] = {
         "senderStatic": h(RECON_KEYS[first["sender"]]), "receiverStatic": h(RECON_KEYS[first["receiver"]]),
-        "ephemeral": first["ephemeral"], "prologue": first["prologue"], "payload": first["plaintext"],
-        "message": first["message"],
+        "ephemeral": first["ephemeral"], "prologue": first["prologue"], "syncPskKey": h(RECON_SYNC_PSK),
+        "psk": h(reconnect_psk(RECON_SYNC_PSK)),
+        "payload": first["plaintext"], "message": first["message"],
     }
+    # crypto-spec.md section 13: a whole hybrid handshake of each kind, under fixed keys (D337).
+    v["transcripts"]["hybrid"] = [
+        hybrid_vector(NOISE_XXPSK3, prologue_xx, {"pairingSecret": h(pairing_secret)},
+                      lambda ss: pairing_psk(pairing_secret, ss), lambda ss: pairing_psk(seq(0xE1, 32), ss)),
+        hybrid_vector(NOISE_XKPSK3, prologue_xk, {"syncPskKey": h(k_syncpsk)},
+                      lambda ss: sync_psk(k_syncpsk, ss), lambda ss: sync_psk(RECON_OTHER_SYNC_PSK, ss)),
+    ]
 
     # negative: each vector violates exactly one rule; every other part is valid, sealed under the
     # AAD of its own (mutated) header, so only the rule at expectedStep (crypto-spec §9.5) rejects it.

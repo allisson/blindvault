@@ -1,9 +1,9 @@
 // The manual sync flow (sync-protocol.md §3 to §5, §12, D215, D216): the user picked the peer on
 // both devices and chose on each whether it shows its code first (I) or reads the other's (R). Each
-// side gathers its connection, seals its fields to the peer with `Noise_K` and hands the bytes to
+// side gathers its connection, seals its fields to the peer with `Noise_Kpsk0` and hands the bytes to
 // the manual delivery, which shows them as a QR code and text; the peer's text goes back through
 // the same delivery, and the first one that opens is taken. Once the DataChannel is open, the two
-// devices run `Noise_KK` over both payloads (§5, D217) and nothing else is sent before it completes
+// devices run `Noise_XKpsk3` over both payloads (§5, D217) and nothing else is sent before it completes
 // (CRYPTO-INV-008). Every later message goes through the session in the Noise channel (§11,
 // CRYPTO-INV-009, D218): ending the sync sends `abort` with `ended`, a lock with `locked`, and the
 // peer's `abort` ends it with its reason. Right after the handshake, a device that holds the peer's
@@ -66,7 +66,7 @@ export interface SyncPort {
 
 /**
  * Why a sync ended before it was closed: its 10 minutes, a closed link, a link not set up, a peer
- * that did not prove the identity of its Device record in `Noise_KK` (D217), the peer that ended
+ * that did not prove the identity of its Device record in `Noise_XKpsk3` (D217), the peer that ended
  * the sync or locked (`ended`, `locked`), or a message of another version or out of the protocol,
  * from either side (§11.2, D218). `retired-peer`: this device holds the peer retired and told it
  * so; `retired`: this device's own record arrived retired and merged; `verification-failed`: the
@@ -99,9 +99,9 @@ export type SyncStage =
   | { readonly kind: 'scan' }
   /** R: its answer, for I; waits for the connection. */
   | { readonly kind: 'answer'; readonly text: string }
-  /** The DataChannel opening, then `Noise_KK`. */
+  /** The DataChannel opening, then `Noise_XKpsk3`. */
   | { readonly kind: 'connecting' }
-  /** `Noise_KK` completed and the peer is not retired: the summaries and the transfer run (D222). */
+  /** `Noise_XKpsk3` completed and the peer is not retired: the summaries and the transfer run (D222). */
   | { readonly kind: 'connected' }
   /**
    * This device merged what the peer sent and sent `committed` (§9). `live`: the peer's `committed`
@@ -211,7 +211,7 @@ export class Syncing {
   }
 
   /**
-   * Ends the flow at once, for a cancel or a lock (D93): once `Noise_KK` completed, the peer learns
+   * Ends the flow at once, for a cancel or a lock (D93): once `Noise_XKpsk3` completed, the peer learns
    * why through `abort` (§11.2, §12); before it, nothing was sent, so nothing to abort.
    */
   end(reason: 'ended' | 'locked' = 'ended'): void {
@@ -229,7 +229,7 @@ export class Syncing {
 
   /**
    * Checks the peer's Device record again, after a commit that may have retired it: a local
-   * retirement or a backup merge (§6, D69, D220). Once `Noise_KK` completed, a retired one ends the
+   * retirement or a backup merge (§6, D69, D220). Once `Noise_XKpsk3` completed, a retired one ends the
    * session as right after the handshake; before it, that check is still to come.
    */
   recheck(): void {
@@ -242,7 +242,12 @@ export class Syncing {
 
   get #keys(): ReconnectionKeys {
     const { grant } = this.#options;
-    return { identity: grant.identity, peerPublicKey: grant.peerPublicKey, vaultId: grant.vaultId };
+    return {
+      identity: grant.identity,
+      peerPublicKey: grant.peerPublicKey,
+      vaultId: grant.vaultId,
+      syncPskKey: grant.syncPskKey,
+    };
   }
 
   async #initiate(): Promise<void> {
@@ -280,7 +285,7 @@ export class Syncing {
 
   /**
    * Seals the link to the peer and shows it through the manual delivery (§4.2, §4.4). Returns what
-   * `prologue_KK` binds of it.
+   * `prologue_XK` binds of it.
    */
   async #show(link: LinkFields, stage: (text: string) => SyncStage): Promise<SessionPayload> {
     const sealed = sealReconnection(link, this.#keys);
@@ -304,7 +309,7 @@ export class Syncing {
   }
 
   /**
-   * Runs `Noise_KK` over the open DataChannel (§5, D217). Nothing but its two messages is sent
+   * Runs `Noise_XKpsk3` over the open DataChannel (§5, D217). Nothing but its three messages is sent
    * before it completes (CRYPTO-INV-008); once it has, the payload timeout no longer applies (§12).
    */
   async #open(
@@ -323,6 +328,7 @@ export class Syncing {
         role: this.#options.role,
         identity: grant.identity,
         peerPublicKey: grant.peerPublicKey,
+        syncPskKey: grant.syncPskKey,
         ...payloads,
       }));
     } catch (error) {

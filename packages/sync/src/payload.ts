@@ -1,6 +1,6 @@
-// The pairing payload v2 (`pairing-protocol.md` §3): what the other device needs to rebuild this
+// The pairing payload v3 (`pairing-protocol.md` §3): what the other device needs to rebuild this
 // device's SDP, plus the session ID, the "holds a vault" flag, the supported formats and, from the
-// initiator, the commitment to its nonce. Decoding is strict, so one payload has exactly one
+// initiator, the commitment to its nonce and the pairing secret that keys the psk (D337). Decoding is strict, so one payload has exactly one
 // encoding; the decoded bytes are what the Noise prologue binds (`crypto-spec.md` §13).
 
 import { Base45Error, decodeBase45, encodeBase45 } from './base45';
@@ -21,7 +21,7 @@ import {
 
 export type { Candidate, CandidateKind, Role, Setup };
 
-export const PAYLOAD_VERSION = 2;
+export const PAYLOAD_VERSION = 3;
 
 export interface Payload extends LinkFields {
   readonly holdsVault: boolean;
@@ -31,6 +31,8 @@ export interface Payload extends LinkFields {
   readonly recordTypes: readonly number[];
   /** 32 bytes from the initiator, `null` from the responder. */
   readonly commitment: Uint8Array | null;
+  /** The pairing secret: 32 bytes from the initiator, `null` from the responder (D337). */
+  readonly secret: Uint8Array | null;
 }
 
 /**
@@ -57,6 +59,7 @@ export class PayloadError extends Error {
 }
 
 const COMMITMENT_LENGTH = 32;
+const SECRET_LENGTH = 32;
 
 const malformed = (detail: string) => new PayloadError('malformed', detail);
 
@@ -71,9 +74,11 @@ export function encodePayload(payload: Payload): Uint8Array {
     for (const value of list) w.u16(value);
   }
   if (payload.commitment) w.fixed(payload.commitment, COMMITMENT_LENGTH);
+  if (payload.secret) w.fixed(payload.secret, SECRET_LENGTH);
 
   const bytes = w.bytes();
-  // The decoder holds the rules of §3.3 (setup and role, ranges, order, commitment): one place.
+  // The decoder holds the rules of §3.3 (setup and role, ranges, order, commitment and secret):
+  // one place.
   parse(bytes);
   return bytes;
 }
@@ -135,6 +140,7 @@ function parse(bytes: Uint8Array): Payload {
   const formatVersions = ascending();
   const recordTypes = ascending();
   const commitment = role === 'initiator' ? r.take(COMMITMENT_LENGTH) : null;
+  const secret = role === 'initiator' ? r.take(SECRET_LENGTH) : null;
   r.end();
   return {
     role,
@@ -144,5 +150,6 @@ function parse(bytes: Uint8Array): Payload {
     formatVersions,
     recordTypes,
     commitment,
+    secret,
   };
 }

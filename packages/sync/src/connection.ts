@@ -130,6 +130,8 @@ export interface InitiatorContext extends PayloadContext {
   /** 16 random bytes, new for every session. */
   readonly sessionId: Uint8Array;
   readonly commitment: Uint8Array;
+  /** The pairing secret, 32 random bytes, new for every payload (D337). */
+  readonly secret: Uint8Array;
 }
 
 export interface Initiator {
@@ -164,6 +166,7 @@ export async function startInitiator(
       formatVersions: [...context.formatVersions],
       recordTypes: [...context.recordTypes],
       commitment: context.commitment.slice(),
+      secret: context.secret.slice(),
     };
     // Refuses here, not when shown, a description the payload cannot carry.
     encodePayload(payload);
@@ -193,6 +196,7 @@ export async function startResponder(
       formatVersions: [...context.formatVersions],
       recordTypes: [...context.recordTypes],
       commitment: null,
+      secret: null,
     };
     encodePayload(payload);
     return {

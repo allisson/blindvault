@@ -3,10 +3,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import noiseVectors from '../test-vectors/noise-v1.json' with { type: 'json' };
 import { DecryptionError, EncodingError, KeyWipedError } from './errors';
 import { type DeviceIdentity, generateDeviceIdentity, loadDeviceIdentity } from './identity';
-import { Keyring, privateKeyBytes } from './keys';
+import { Keyring, type SymmetricKey, adoptKey, generateKey, privateKeyBytes } from './keys';
 import {
   HANDSHAKE_HASH_LENGTH,
-  NOISE_MAX_HANDSHAKE_PAYLOAD_LENGTH,
+  type HybridHandshake,
+  type HybridKem,
   NOISE_MAX_PLAINTEXT_LENGTH,
   NoiseError,
   type NoiseHandshake,
@@ -16,7 +17,7 @@ import {
   openNoiseK,
   sealNoiseK,
   startNoise,
-  startNoiseKK,
+  startNoiseXK,
   startNoiseXX,
 } from './noise';
 import { type Dh, createDh } from './noise/dh';
@@ -24,6 +25,7 @@ import type { HandshakeState, Split } from './noise/handshake-state';
 import { type Noise, bindNoise } from './noise/index';
 import { initCrypto, lib } from './sodium';
 import { fromHex, toHex, vectors as cryptoVectors } from './test-helpers';
+import { generateXWingKeyPair, xwingEncapsulate, xwingKeyPairFromSeed } from './xwing';
 
 beforeAll(initCrypto);
 
@@ -303,7 +305,7 @@ describe('the psk modifier (D337)', () => {
   });
 });
 
-function done(handshake: NoiseHandshake): NoiseResult {
+function done(handshake: NoiseHandshake | HybridHandshake): NoiseResult {
   const result = handshake.result;
   if (!result) throw new Error('handshake not finished');
   return result;
@@ -315,15 +317,34 @@ function identities() {
 }
 
 const prologue = new Uint8Array(32).fill(7);
+const pairingSecret = new Uint8Array(32).fill(5);
 
-/** Runs XX between two fresh handshakes, passing each message through `alter`. */
+/** The X-Wing side of a handshake, with one step altered. */
+function kemWith(change: Partial<HybridKem>): HybridKem {
+  return { keyPair: generateXWingKeyPair, encapsulate: xwingEncapsulate, ...change };
+}
+
+/** Runs the pairing handshake between two fresh handshakes, passing each message through `alter`. */
 function runXX(
   alter: (index: number, message: Uint8Array) => Uint8Array = (_i, m) => m,
-  prologues: [Uint8Array, Uint8Array] = [prologue, prologue],
+  options: {
+    prologues?: [Uint8Array, Uint8Array];
+    secrets?: [Uint8Array, Uint8Array];
+    kems?: [HybridKem | undefined, HybridKem | undefined] | [HybridKem];
+  } = {},
 ) {
   const { a, b } = identities();
-  const initiator = startNoiseXX({ initiator: true, prologue: prologues[0], identity: a });
-  const responder = startNoiseXX({ initiator: false, prologue: prologues[1], identity: b });
+  const [pi, pr] = options.prologues ?? [prologue, prologue];
+  const [si, sr] = options.secrets ?? [pairingSecret, pairingSecret];
+  const [ki, kr] = options.kems ?? [];
+  const initiator = startNoiseXX(
+    { initiator: true, prologue: pi, identity: a, pairingSecret: si },
+    ki ? { kem: ki } : {},
+  );
+  const responder = startNoiseXX(
+    { initiator: false, prologue: pr, identity: b, pairingSecret: sr },
+    kr ? { kem: kr } : {},
+  );
   responder.readMessage(alter(0, initiator.writeMessage()));
   initiator.readMessage(alter(1, responder.writeMessage()));
   responder.readMessage(alter(2, initiator.writeMessage()));
@@ -334,7 +355,116 @@ function failsAt(alter: (index: number, message: Uint8Array) => Uint8Array): voi
   expect(() => runXX(alter)).toThrow(NoiseError);
 }
 
-describe('Noise_XX with device identities', () => {
+const flipLast = (m: Uint8Array) => {
+  const t = m.slice();
+  t[t.length - 1] = (t[t.length - 1] ?? 0) ^ 1;
+  return t;
+};
+
+describe('the hybrid handshakes, against the vectors (crypto-spec.md §13, D337)', () => {
+  type Hybrid = (typeof cryptoVectors.transcripts.hybrid)[number];
+
+  function loaded(keyring: Keyring, secretHex: string): DeviceIdentity {
+    const secret = fromHex(secretHex);
+    return loadDeviceIdentity(keyring, lib().crypto_scalarmult_base(secret), secret);
+  }
+
+  /** Both sides of the vector's handshake, with its ephemeral keys and X-Wing seeds. */
+  function sides(v: Hybrid) {
+    const keyring = new Keyring();
+    const a = loaded(keyring, v.initiatorStatic);
+    const b = loaded(keyring, v.responderStatic);
+    const kem: HybridKem = {
+      keyPair: (k) => xwingKeyPairFromSeed(k, fromHex(v.xwingSeed)),
+      encapsulate: (pk) => lib().crypto_kem_xwing_enc_deterministic(pk, fromHex(v.xwingEseed)),
+    };
+    const testing = (ephemeral: string) => ({
+      noise: bindNoise(fixedDh([fromHex(ephemeral)])),
+      kem,
+    });
+    const prologue = fromHex(v.prologue);
+    if (v.protocol === 'Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b') {
+      const secret = fromHex(v.pairingSecret ?? '');
+      return {
+        i: startNoiseXX(
+          { initiator: true, prologue, identity: a, pairingSecret: secret },
+          testing(v.initiatorEphemeral),
+        ),
+        r: startNoiseXX(
+          { initiator: false, prologue, identity: b, pairingSecret: secret },
+          testing(v.responderEphemeral),
+        ),
+      };
+    }
+    const syncPskKey = adoptKey(keyring, fromHex(v.syncPskKey ?? ''));
+    return {
+      i: startNoiseXK(
+        { initiator: true, prologue, identity: a, peerPublicKey: b.publicKey, syncPskKey },
+        testing(v.initiatorEphemeral),
+      ),
+      r: startNoiseXK(
+        { initiator: false, prologue, identity: b, peerPublicKey: a.publicKey, syncPskKey },
+        testing(v.responderEphemeral),
+      ),
+    };
+  }
+
+  const hybrid = cryptoVectors.transcripts.hybrid;
+
+  it('holds one vector of each pattern', () => {
+    expect(hybrid.map((v) => v.protocol)).toEqual([
+      'Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b',
+      'Noise_XKpsk3_25519_ChaChaPoly_BLAKE2b',
+    ]);
+  });
+
+  it.each(hybrid.map((v) => [v.protocol, v] as const))(
+    'reproduces %s, its handshake hash and its first transport messages',
+    (_name, v) => {
+      const { i, r } = sides(v);
+      const [m1, m2, m3] = [i.writeMessage(), undefined, undefined] as (Uint8Array | undefined)[];
+      expect(toHex(m1 ?? new Uint8Array())).toBe(v.messages[0]);
+      r.readMessage(m1 ?? new Uint8Array());
+      const second = r.writeMessage();
+      expect(toHex(second)).toBe(v.messages[1]);
+      i.readMessage(second);
+      const third = i.writeMessage();
+      expect(toHex(third)).toBe(v.messages[2]);
+      r.readMessage(third);
+      expect([m2, m3]).toEqual([undefined, undefined]);
+      expect(toHex(done(i).handshakeHash)).toBe(v.handshakeHash);
+      expect(toHex(done(r).handshakeHash)).toBe(v.handshakeHash);
+      const [fromI, fromR] = v.transport;
+      expect(toHex(done(i).transport.encrypt(fromHex(fromI?.payload ?? '')))).toBe(
+        fromI?.ciphertext,
+      );
+      expect(toHex(done(r).transport.encrypt(fromHex(fromR?.payload ?? '')))).toBe(
+        fromR?.ciphertext,
+      );
+    },
+  );
+
+  it.each(
+    hybrid.flatMap((v) =>
+      v.failing.map((f) => [`${v.protocol.split('_')[1] ?? ''}: ${f.case}`, v, f] as const),
+    ),
+  )('refuses %s, and stays failed', (_name, v, f) => {
+    const { i, r } = sides(v);
+    const pass = (reader: HybridHandshake, writer: HybridHandshake) => {
+      reader.readMessage(writer.writeMessage());
+    };
+    if (f.index > 0) pass(r, i);
+    if (f.index > 1) pass(i, r);
+    const reader = f.index === 1 ? i : r;
+    expect(() => {
+      reader.readMessage(fromHex(f.message));
+    }).toThrow(NoiseError);
+    expect(reader.result).toBeNull();
+    expect(() => reader.writeMessage()).toThrow(NoiseError);
+  });
+});
+
+describe('Noise_XXpsk3 with device identities, the pairing handshake (D337)', () => {
   it('agrees on the handshake hash and authenticates both static keys', () => {
     const { a, b, initiator, responder } = runXX();
     expect(initiator.handshakeHash).toHaveLength(HANDSHAKE_HASH_LENGTH);
@@ -346,8 +476,8 @@ describe('Noise_XX with device identities', () => {
   it('gives a new handshake hash to every session between the same devices', () => {
     const { a, b } = identities();
     const hashes = [0, 1].map(() => {
-      const i = startNoiseXX({ initiator: true, prologue, identity: a });
-      const r = startNoiseXX({ initiator: false, prologue, identity: b });
+      const i = startNoiseXX({ initiator: true, prologue, identity: a, pairingSecret });
+      const r = startNoiseXX({ initiator: false, prologue, identity: b, pairingSecret });
       r.readMessage(i.writeMessage());
       i.readMessage(r.writeMessage());
       r.readMessage(i.writeMessage());
@@ -356,13 +486,13 @@ describe('Noise_XX with device identities', () => {
     expect(hashes[0]).not.toBe(hashes[1]);
   });
 
-  it('sends empty payloads of 32, 96 and 64 bytes', () => {
+  it('sends messages of 1,264, 1,216 and 64 bytes', () => {
     const lengths: number[] = [];
     runXX((_i, m) => {
       lengths.push(m.length);
       return m;
     });
-    expect(lengths).toEqual([32, 96, 64]);
+    expect(lengths).toEqual([1264, 1216, 64]);
   });
 
   it('carries transport messages both ways, in order', () => {
@@ -375,77 +505,202 @@ describe('Noise_XX with device identities', () => {
     expect(initiator.transport.decrypt(responder.transport.encrypt(max))).toEqual(max);
   });
 
-  it('leaves the identity private key usable: the handshake wipes only its own copy', () => {
+  it("leaves the identity private key usable and the caller's pairing secret as it was", () => {
     const { a, initiator } = runXX();
     expect(initiator.transport.wiped).toBe(false);
     expect(lib().is_zero(privateKeyBytes(a.privateKey))).toBe(false);
+    expect(pairingSecret.every((x) => x === 5)).toBe(true);
+  });
+
+  it('wipes the X-Wing secret key once message 2 is read, and on a failure', () => {
+    const held: Keyring[] = [];
+    const keep: HybridKem = kemWith({
+      keyPair: (keyring) => {
+        held.push(keyring);
+        return generateXWingKeyPair(keyring);
+      },
+    });
+    const sizes: number[] = [];
+    runXX(
+      (_index, m) => {
+        sizes.push(held[0]?.size ?? -1);
+        return m;
+      },
+      { kems: [keep, undefined] },
+    );
+    // Held while message 2 is awaited, gone once it is read.
+    expect(sizes).toEqual([1, 1, 0]);
+    expect(() => runXX((index, m) => (index === 1 ? flipLast(m) : m), { kems: [keep] })).toThrow(
+      NoiseError,
+    );
+    expect(held[1]?.size).toBe(0);
   });
 
   describe('fails, and stays failed', () => {
     it.each([0, 1, 2])('on a byte flipped in message %i', (index) => {
+      failsAt((i, m) => (i === index ? flipLast(m) : m));
+    });
+
+    it.each([0, 1, 2])('on message %i one byte short or one byte long', (index) => {
+      failsAt((i, m) => (i === index ? m.subarray(0, m.length - 1) : m));
+      failsAt((i, m) => (i === index ? Uint8Array.from([...m, 0]) : m));
+    });
+
+    it('on a message out of turn, before drawing or encapsulating any X-Wing key', () => {
+      const { a, b } = identities();
+      const calls: string[] = [];
+      const kem = kemWith({
+        keyPair: (keyring) => {
+          calls.push('keyPair');
+          return generateXWingKeyPair(keyring);
+        },
+        encapsulate: (publicKey) => {
+          calls.push('encapsulate');
+          return xwingEncapsulate(publicKey);
+        },
+      });
+      const start = (initiator: boolean) =>
+        startNoiseXX({ initiator, prologue, identity: initiator ? a : b, pairingSecret }, { kem });
+      // The responder writing first, the initiator reading first, or writing message 1 twice.
+      const responder = start(false);
+      expect(() => responder.writeMessage()).toThrow(NoiseError);
+      const initiator = start(true);
+      expect(() => {
+        initiator.readMessage(new Uint8Array(1264));
+      }).toThrow(NoiseError);
+      expect(calls).toEqual([]);
+      const twice = start(true);
+      twice.writeMessage();
+      expect(() => twice.writeMessage()).toThrow(NoiseError);
+      expect(calls).toEqual(['keyPair']);
+      for (const h of [responder, initiator, twice]) {
+        expect(() => h.writeMessage()).toThrow(NoiseError);
+        expect(h.result).toBeNull();
+      }
+    });
+
+    it('on different prologues', () => {
+      const other = prologue.slice();
+      other[0] = 8;
+      expect(() => runXX(undefined, { prologues: [prologue, other] })).toThrow(NoiseError);
+    });
+
+    it('on two sides holding different pairing secrets, at message 3', () => {
+      const other = new Uint8Array(32).fill(6);
+      const reached: number[] = [];
+      expect(() =>
+        runXX(
+          (i, m) => {
+            reached.push(i);
+            return m;
+          },
+          { secrets: [pairingSecret, other] },
+        ),
+      ).toThrow(NoiseError);
+      expect(reached).toEqual([0, 1, 2]);
+    });
+
+    it('on an altered X-Wing ciphertext: the initiator decapsulates another secret, and message 3 fails', () => {
+      const altered = kemWith({
+        encapsulate: (pk) => {
+          const e = xwingEncapsulate(pk);
+          const ciphertext = e.ciphertext.slice();
+          ciphertext[0] = (ciphertext[0] ?? 0) ^ 1;
+          return { ciphertext, sharedSecret: e.sharedSecret };
+        },
+      });
+      const reached: number[] = [];
+      expect(() =>
+        runXX(
+          (i, m) => {
+            reached.push(i);
+            return m;
+          },
+          { kems: [undefined, altered] },
+        ),
+      ).toThrow(NoiseError);
+      expect(reached).toEqual([0, 1, 2]);
+    });
+
+    it('on a public key the encapsulation refuses, before message 2 is written', () => {
+      const refused = kemWith({
+        keyPair: (keyring) => {
+          const pair = generateXWingKeyPair(keyring);
+          const publicKey = pair.publicKey.slice();
+          publicKey.fill(0, 1184);
+          return { publicKey, secretKey: pair.secretKey };
+        },
+      });
+      const reached: number[] = [];
+      expect(() =>
+        runXX(
+          (i, m) => {
+            reached.push(i);
+            return m;
+          },
+          { kems: [refused, undefined] },
+        ),
+      ).toThrow(NoiseError);
+      expect(reached).toEqual([0]);
+    });
+
+    it('on a low-order ephemeral key', () => {
       failsAt((i, m) => {
-        if (i !== index) return m;
+        if (i !== 0) return m;
         const t = m.slice();
-        t[t.length - 1] = (t[t.length - 1] ?? 0) ^ 1;
+        t.fill(0, 0, 32);
         return t;
       });
     });
 
-    it.each([0, 1, 2])('on message %i truncated', (index) => {
-      failsAt((i, m) => (i === index ? m.subarray(0, m.length - 1) : m));
-    });
-
-    it.each([1, 2])('on message %i one byte longer', (index) => {
-      failsAt((i, m) => (i === index ? Uint8Array.from([...m, 0]) : m));
-    });
-
-    it('on different prologues, before either side sends its static key in the clear', () => {
-      const other = prologue.slice();
-      other[0] = 8;
-      expect(() => runXX(undefined, [prologue, other])).toThrow(NoiseError);
-    });
-
-    it('on a low-order ephemeral key', () => {
-      failsAt((i, m) => (i === 0 ? new Uint8Array(32) : m));
-    });
-
     it('on a message from another session', () => {
       const { a, b } = identities();
-      const recorded = startNoiseXX({ initiator: true, prologue, identity: a });
-      const old = startNoiseXX({ initiator: false, prologue, identity: b });
+      const recorded = startNoiseXX({ initiator: true, prologue, identity: a, pairingSecret });
+      const old = startNoiseXX({ initiator: false, prologue, identity: b, pairingSecret });
       old.readMessage(recorded.writeMessage());
       const replayed = old.writeMessage();
       failsAt((i, m) => (i === 1 ? replayed : m));
     });
 
     it('on messages out of order, and every call after a failure', () => {
-      const { a } = identities();
-      const initiator = startNoiseXX({ initiator: true, prologue, identity: a });
+      const { a, b } = identities();
+      const initiator = startNoiseXX({ initiator: true, prologue, identity: a, pairingSecret });
       initiator.writeMessage();
       expect(() => initiator.writeMessage()).toThrow(NoiseError);
-      expect(() => initiator.readMessage(new Uint8Array(96))).toThrow(NoiseError);
+      expect(() => {
+        initiator.readMessage(new Uint8Array(1216));
+      }).toThrow(NoiseError);
       expect(initiator.result).toBeNull();
+      const responder = startNoiseXX({ initiator: false, prologue, identity: b, pairingSecret });
+      expect(() => responder.writeMessage()).toThrow(NoiseError);
     });
 
     it('on a call after the handshake finished', () => {
       const { a, b } = identities();
-      const i = startNoiseXX({ initiator: true, prologue, identity: a });
-      const r = startNoiseXX({ initiator: false, prologue, identity: b });
+      const i = startNoiseXX({ initiator: true, prologue, identity: a, pairingSecret });
+      const r = startNoiseXX({ initiator: false, prologue, identity: b, pairingSecret });
       r.readMessage(i.writeMessage());
       i.readMessage(r.writeMessage());
       r.readMessage(i.writeMessage());
       expect(() => i.writeMessage()).toThrow(NoiseError);
-      expect(() => r.readMessage(new Uint8Array(64))).toThrow(NoiseError);
+      expect(() => {
+        r.readMessage(new Uint8Array(64));
+      }).toThrow(NoiseError);
+      expect(done(i).transport.wiped).toBe(false);
     });
 
-    it('on a payload or a message too long', () => {
-      const { a, b } = identities();
-      const i = startNoiseXX({ initiator: true, prologue, identity: a });
-      expect(() => i.writeMessage(new Uint8Array(NOISE_MAX_HANDSHAKE_PAYLOAD_LENGTH + 1))).toThrow(
-        NoiseError,
-      );
-      const r = startNoiseXX({ initiator: false, prologue, identity: b });
-      expect(() => r.readMessage(new Uint8Array(65_536))).toThrow(NoiseError);
+    it('on a pairing secret that is not 32 bytes', () => {
+      const { a } = identities();
+      for (const length of [0, 31, 33]) {
+        expect(() =>
+          startNoiseXX({
+            initiator: true,
+            prologue,
+            identity: a,
+            pairingSecret: new Uint8Array(length),
+          }),
+        ).toThrow(new EncodingError('a pairing secret is 32 bytes'));
+      }
     });
 
     it('on a malformed static key or an unknown pattern', () => {
@@ -593,8 +848,8 @@ describe('wiping (CRYPTO-INV-010)', () => {
   });
 });
 
-describe('Noise_K, the reconnection payload (sync-protocol.md §4.2, D214)', () => {
-  const v = cryptoVectors.transcripts.noiseK;
+describe('Noise_Kpsk0, the reconnection payload (sync-protocol.md §4.2, D214, D337)', () => {
+  const v = cryptoVectors.transcripts.noiseKpsk0;
 
   function loaded(keyring: Keyring, secretHex: string): DeviceIdentity {
     const secret = fromHex(secretHex);
@@ -603,16 +858,21 @@ describe('Noise_K, the reconnection payload (sync-protocol.md §4.2, D214)', () 
 
   function vectorKeys() {
     const keyring = new Keyring();
-    return { sender: loaded(keyring, v.senderStatic), receiver: loaded(keyring, v.receiverStatic) };
+    return {
+      sender: loaded(keyring, v.senderStatic),
+      receiver: loaded(keyring, v.receiverStatic),
+      syncPskKey: adoptKey(keyring, fromHex(v.syncPskKey)),
+    };
   }
 
   it('reproduces the vector with its ephemeral key, and opens it', () => {
-    const { sender, receiver } = vectorKeys();
+    const { sender, receiver, syncPskKey } = vectorKeys();
     const message = sealNoiseK(
       {
         identity: sender,
         peerPublicKey: receiver.publicKey,
         prologue: fromHex(v.prologue),
+        syncPskKey,
         payload: fromHex(v.payload),
       },
       bindNoise(fixedDh([fromHex(v.ephemeral)])),
@@ -622,44 +882,58 @@ describe('Noise_K, the reconnection payload (sync-protocol.md §4.2, D214)', () 
       identity: receiver,
       peerPublicKey: sender.publicKey,
       prologue: fromHex(v.prologue),
+      syncPskKey,
       message,
     });
     expect(toHex(opened)).toBe(v.payload);
   });
 
   it('draws a new ephemeral key for each message', () => {
-    const { a, b } = identities();
+    const { keyring, a, b } = identities();
+    const syncPskKey = generateKey(keyring);
     const options = {
       identity: a,
       peerPublicKey: b.publicKey,
       prologue,
+      syncPskKey,
       payload: Uint8Array.of(1),
     };
     const first = sealNoiseK(options);
     const second = sealNoiseK(options);
     expect(toHex(first.subarray(0, 32))).not.toBe(toHex(second.subarray(0, 32)));
     for (const message of [first, second]) {
-      expect(openNoiseK({ identity: b, peerPublicKey: a.publicKey, prologue, message })).toEqual(
-        Uint8Array.of(1),
-      );
+      expect(
+        openNoiseK({ identity: b, peerPublicKey: a.publicKey, prologue, syncPskKey, message }),
+      ).toEqual(Uint8Array.of(1));
     }
   });
 
   describe('refuses with NoiseError', () => {
     let a: DeviceIdentity, b: DeviceIdentity, c: DeviceIdentity, message: Uint8Array;
+    let syncPskKey: SymmetricKey, otherKey: SymmetricKey;
     beforeAll(() => {
       const keys = identities();
       ({ a, b } = keys);
       c = generateDeviceIdentity(keys.keyring);
+      syncPskKey = generateKey(keys.keyring);
+      otherKey = generateKey(keys.keyring);
       message = sealNoiseK({
         identity: a,
         peerPublicKey: b.publicKey,
         prologue,
+        syncPskKey,
         payload: Uint8Array.of(1),
       });
     });
     const open = (change: Partial<Parameters<typeof openNoiseK>[0]>) => () =>
-      openNoiseK({ identity: b, peerPublicKey: a.publicKey, prologue, message, ...change });
+      openNoiseK({
+        identity: b,
+        peerPublicKey: a.publicKey,
+        prologue,
+        syncPskKey,
+        message,
+        ...change,
+      });
 
     it("a message from another key than the picked peer's", () => {
       expect(open({ peerPublicKey: c.publicKey })).toThrow(NoiseError);
@@ -673,6 +947,10 @@ describe('Noise_K, the reconnection payload (sync-protocol.md §4.2, D214)', () 
       const other = prologue.slice();
       other[0] = 8;
       expect(open({ prologue: other })).toThrow(NoiseError);
+    });
+
+    it("a message from the right static keys under another vault's K_syncPsk", () => {
+      expect(open({ syncPskKey: otherKey })).toThrow(NoiseError);
     });
 
     it.each([0, 31, 32, 48])('a message with byte %i changed', (index) => {
@@ -691,130 +969,178 @@ describe('Noise_K, the reconnection payload (sync-protocol.md §4.2, D214)', () 
   });
 
   it('refuses a peer key that is not 32 bytes', () => {
-    const { a } = identities();
+    const { keyring, a } = identities();
+    const syncPskKey = generateKey(keyring);
     const peerPublicKey = new Uint8Array(31);
     expect(() =>
-      sealNoiseK({ identity: a, peerPublicKey, prologue, payload: Uint8Array.of(1) }),
+      sealNoiseK({ identity: a, peerPublicKey, prologue, syncPskKey, payload: Uint8Array.of(1) }),
     ).toThrow(EncodingError);
     expect(() =>
-      openNoiseK({ identity: a, peerPublicKey, prologue, message: new Uint8Array(64) }),
+      openNoiseK({ identity: a, peerPublicKey, prologue, syncPskKey, message: new Uint8Array(64) }),
     ).toThrow(EncodingError);
   });
 
-  it('wipes the handshake state and both transport keys on each side', () => {
+  it('wipes the handshake state, the psk and both transport keys on each side', () => {
     const { recorder, destroyed, splits } = recording();
-    const { a, b } = identities();
+    const { keyring, a, b } = identities();
+    const syncPskKey = generateKey(keyring);
     const message = sealNoiseK(
-      { identity: a, peerPublicKey: b.publicKey, prologue, payload: Uint8Array.of(1) },
+      { identity: a, peerPublicKey: b.publicKey, prologue, syncPskKey, payload: Uint8Array.of(1) },
       recorder,
     );
     expect(splits).toHaveLength(1);
     expect(splits.every((s) => lib().is_zero(s.tx) && lib().is_zero(s.rx))).toBe(true);
     expect(destroyed).toHaveLength(1);
+    expect(destroyed[0]?.[5]).not.toBeNull();
     expect(allZero(destroyed[0] ?? [])).toBe(true);
-    openNoiseK({ identity: b, peerPublicKey: a.publicKey, prologue, message });
+    openNoiseK({ identity: b, peerPublicKey: a.publicKey, prologue, syncPskKey, message });
     expect(lib().is_zero(privateKeyBytes(a.privateKey))).toBe(false);
     expect(lib().is_zero(privateKeyBytes(b.privateKey))).toBe(false);
   });
 });
 
-describe('Noise_KK with registered identities (sync-protocol.md §5, CRYPTO-INV-008, D217)', () => {
-  function runKK(
-    keys: { a: DeviceIdentity; b: DeviceIdentity; seenByA?: Uint8Array; seenByB?: Uint8Array },
+describe('Noise_XKpsk3 with registered identities, the sync handshake (CRYPTO-INV-008, D217, D337)', () => {
+  function runXK(
+    keys: {
+      a: DeviceIdentity;
+      b: DeviceIdentity;
+      /** The key A holds as B's, its pre-message. */
+      seenByA?: Uint8Array;
+      /** The key B holds as A's, the only one it accepts in message 3. */
+      seenByB?: Uint8Array;
+      keyA: SymmetricKey;
+      keyB?: SymmetricKey;
+    },
     alter: (index: number, message: Uint8Array) => Uint8Array = (_i, m) => m,
     prologues: [Uint8Array, Uint8Array] = [prologue, prologue],
   ) {
-    const i = startNoiseKK({
+    const i = startNoiseXK({
       initiator: true,
       prologue: prologues[0],
       identity: keys.a,
       peerPublicKey: keys.seenByA ?? keys.b.publicKey,
+      syncPskKey: keys.keyA,
     });
-    const r = startNoiseKK({
+    const r = startNoiseXK({
       initiator: false,
       prologue: prologues[1],
       identity: keys.b,
       peerPublicKey: keys.seenByB ?? keys.a.publicKey,
+      syncPskKey: keys.keyB ?? keys.keyA,
     });
     r.readMessage(alter(0, i.writeMessage()));
     i.readMessage(alter(1, r.writeMessage()));
+    r.readMessage(alter(2, i.writeMessage()));
     return { initiator: done(i), responder: done(r) };
   }
 
-  it('agrees on the handshake hash in two empty messages of 48 bytes, and carries messages', () => {
-    const { a, b } = identities();
+  function keysOf() {
+    const { keyring, a, b } = identities();
+    return { keyring, a, b, keyA: generateKey(keyring) };
+  }
+
+  it('agrees on the handshake hash in messages of 1,264, 1,168 and 64 bytes, and carries messages', () => {
+    const keys = keysOf();
     const lengths: number[] = [];
-    const { initiator, responder } = runKK({ a, b }, (_i, m) => {
+    const { initiator, responder } = runXK(keys, (_i, m) => {
       lengths.push(m.length);
       return m;
     });
-    expect(lengths).toEqual([48, 48]);
+    expect(lengths).toEqual([1264, 1168, 64]);
     expect(toHex(initiator.handshakeHash)).toBe(toHex(responder.handshakeHash));
-    expect(toHex(initiator.remoteStaticKey)).toBe(toHex(b.publicKey));
-    expect(toHex(responder.remoteStaticKey)).toBe(toHex(a.publicKey));
+    expect(toHex(initiator.remoteStaticKey)).toBe(toHex(keys.b.publicKey));
+    expect(toHex(responder.remoteStaticKey)).toBe(toHex(keys.a.publicKey));
     expect(responder.transport.decrypt(initiator.transport.encrypt(Uint8Array.of(1)))).toEqual(
       Uint8Array.of(1),
     );
-    expect(lib().is_zero(privateKeyBytes(a.privateKey))).toBe(false);
+    expect(lib().is_zero(privateKeyBytes(keys.a.privateKey))).toBe(false);
   });
 
   describe('fails', () => {
     it("when the responder is not the key the initiator holds, or the initiator not the responder's", () => {
-      const { keyring, a, b } = identities();
-      const c = generateDeviceIdentity(keyring);
-      expect(() => runKK({ a, b, seenByA: c.publicKey })).toThrow(NoiseError);
-      expect(() => runKK({ a, b, seenByB: c.publicKey })).toThrow(NoiseError);
+      const keys = keysOf();
+      const c = generateDeviceIdentity(keys.keyring);
+      expect(() => runXK({ ...keys, seenByA: c.publicKey })).toThrow(NoiseError);
+      expect(() => runXK({ ...keys, seenByB: c.publicKey })).toThrow(NoiseError);
       // C holds A's and B's public keys, not their private keys.
-      expect(() => runKK({ a: c, b, seenByA: b.publicKey, seenByB: a.publicKey })).toThrow(
-        NoiseError,
-      );
-      expect(() => runKK({ a, b: c, seenByA: b.publicKey, seenByB: a.publicKey })).toThrow(
-        NoiseError,
-      );
+      expect(() =>
+        runXK({ ...keys, a: c, seenByA: keys.b.publicKey, seenByB: keys.a.publicKey }),
+      ).toThrow(NoiseError);
+      expect(() =>
+        runXK({ ...keys, b: c, seenByA: keys.b.publicKey, seenByB: keys.a.publicKey }),
+      ).toThrow(NoiseError);
+    });
+
+    it('at message 3, sending nothing after, when the initiator is a registered identity other than the picked peer', () => {
+      const keys = keysOf();
+      const c = generateDeviceIdentity(keys.keyring);
+      const reached: number[] = [];
+      expect(() =>
+        runXK({ ...keys, a: c, seenByB: keys.a.publicKey }, (i, m) => {
+          reached.push(i);
+          return m;
+        }),
+      ).toThrow(NoiseError);
+      expect(reached).toEqual([0, 1, 2]);
+    });
+
+    it("at message 3 when the peer holds both static private keys but another vault's Master Key", () => {
+      const keys = keysOf();
+      const reached: number[] = [];
+      expect(() =>
+        runXK({ ...keys, keyB: generateKey(keys.keyring) }, (i, m) => {
+          reached.push(i);
+          return m;
+        }),
+      ).toThrow(NoiseError);
+      expect(reached).toEqual([0, 1, 2]);
     });
 
     it('on different prologues', () => {
-      const { a, b } = identities();
+      const keys = keysOf();
       const other = prologue.slice();
       other[0] = 8;
-      expect(() => runKK({ a, b }, undefined, [prologue, other])).toThrow(NoiseError);
+      expect(() => runXK(keys, undefined, [prologue, other])).toThrow(NoiseError);
     });
 
-    it.each([0, 1])('on message %i changed, truncated or one byte longer', (index) => {
-      const { a, b } = identities();
-      const flip = (m: Uint8Array) => {
-        const t = m.slice();
-        t[t.length - 1] = (t[t.length - 1] ?? 0) ^ 1;
-        return t;
-      };
+    it.each([0, 1, 2])('on message %i changed, truncated or one byte longer', (index) => {
+      const keys = keysOf();
       for (const change of [
-        flip,
+        flipLast,
         (m: Uint8Array) => m.subarray(0, m.length - 1),
         (m: Uint8Array) => Uint8Array.from([...m, 0]),
       ]) {
-        expect(() => runKK({ a, b }, (i, m) => (i === index ? change(m) : m))).toThrow(NoiseError);
+        expect(() => runXK(keys, (i, m) => (i === index ? change(m) : m))).toThrow(NoiseError);
       }
     });
 
     it('on a message recorded from another session between the same devices', () => {
-      const { a, b } = identities();
+      const keys = keysOf();
       const recorded: Uint8Array[] = [];
-      runKK({ a, b }, (_i, m) => {
+      runXK(keys, (_i, m) => {
         recorded.push(m);
         return m;
       });
-      for (const index of [0, 1]) {
-        expect(() => runKK({ a, b }, (i, m) => (i === index ? (recorded[index] ?? m) : m))).toThrow(
+      for (const index of [0, 1, 2]) {
+        expect(() => runXK(keys, (i, m) => (i === index ? (recorded[index] ?? m) : m))).toThrow(
           NoiseError,
         );
       }
     });
 
     it('on a peer key that is not 32 bytes', () => {
-      const { a } = identities();
-      expect(() =>
-        startNoiseKK({ initiator: true, prologue, identity: a, peerPublicKey: new Uint8Array(31) }),
-      ).toThrow(EncodingError);
+      const keys = keysOf();
+      for (const initiator of [true, false]) {
+        expect(() =>
+          startNoiseXK({
+            initiator,
+            prologue,
+            identity: keys.a,
+            peerPublicKey: new Uint8Array(31),
+            syncPskKey: keys.keyA,
+          }),
+        ).toThrow(EncodingError);
+      }
     });
   });
 });
