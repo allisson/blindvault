@@ -161,7 +161,7 @@ provider and autofill rows come with their task.
 | Save a backup and an attachment; restore the backup (§6.2) | by hand, test build |
 | About: version, manifest hash, certificate SHA-256 equal to the release's (§10) | by hand 1.0.0-rc.3; by hand 1.0.0-rc.4 |
 | An update installs over the app and keeps the vault (§10) | by hand 1.0.0-rc.3 (same version); by hand 1.0.0-rc.4 (from 1.0.0-rc.3) |
-| Passkey create and get on `webauthn.io` in Chrome and Firefox, through the provider window (§7, D301) | by hand, debug build |
+| Passkey create and get on `webauthn.io` in Chrome and Firefox, through the provider window (§7, D301) | by hand, debug build; by hand, debug build (D336) |
 | "Use another authenticator" shows the system sheet again; Cancel, before or after the unlock, and Back end the call (§7.1) | by hand, debug build |
 | An app `webauthn.io`'s `assetlinks.json` does not bind gets no password and no passkey; the passkey's refusal comes before the unlock (§7.4, D303) | by hand, debug build |
 | Autofill: a password filled in Chrome after the unlock and the tap; an unbound app's native fields filled with nothing; BlindVault's own fields offered nothing (§8, D304) | by hand, debug build |
@@ -229,6 +229,15 @@ with `uiautomator`:
   main window opened no autofill session. The run found that Android hides the asking package from
   the service, so `getPackageInfo` failed and no dataset was answered: measured with a throwaway build
   that could see the probe, then fixed with `QUERY_ALL_PACKAGES` before the change landed.
+- **by hand, debug build (D336).** On 2026-12-03, the debug build of `main` at `22b8463`, after the
+  shell began checking that a passkey result is signed for the request, installed over ADB beside the
+  release app, a new test vault in it, turned on as an additional service and picked through the
+  sheet's "Save another way" and "Use once". The provider window was driven through the WebView's
+  DevTools, which the debug build turns on, since FLAG_SECURE blanks its screenshots. Chrome
+  158.0.8127.107 and Firefox 161.0.1 each registered a passkey on `webauthn.io` and logged in with
+  it: the shell's new check refused no browser's result. An app's `clientDataJSON` was not run on the
+  device, for want of an app bound to a domain; the Kotlin tests cover it. The debug app was
+  turned off and uninstalled after.
 
 To check it, on a release's signed APK, with a PWA on another device:
 
