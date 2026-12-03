@@ -19,7 +19,7 @@ import { type Messages, format, roleName } from '../i18n/messages';
 import { platform } from '../platform';
 import { Button, Notice, Overflow, TARGET } from './components';
 import { writeError } from './errors';
-import { useLayout } from './hooks';
+import { useLayout, useSitePasskeysOff } from './hooks';
 import { Icon, type IconName } from './icons';
 import { Avatar, TEMPLATE_ICON, known } from './ItemRow';
 import { SecretView, useCopy } from './Secret';
@@ -329,6 +329,7 @@ export function ItemDetail({
   const [error, setError] = useState<string>();
   const [working, setWorking] = useState(false);
   const toast = useToast();
+  const sitePasskeysOff = useSitePasskeysOff();
   const view = session.item(id);
   if (!view) return null;
   const { item } = view;
@@ -418,6 +419,12 @@ export function ItemDetail({
                 session={session}
                 blobWrites={blobWrites}
               />
+              {shape === 'passkey' && sitePasskeysOff && !view.inTrash ? (
+                // Sites reach it only through the switch (extension.md §7.1, D338).
+                <p className="mt-1 text-sm text-muted" data-testid="passkey-not-offered">
+                  {m.items.passkeyNotOffered}
+                </p>
+              ) : null}
             </dd>
           </div>
         );

@@ -289,6 +289,12 @@ registers both scripts again when the permission is held, so a registration lost
 back (D289). Stored passkeys keep working in the
 session host's views when the switch is off: they are fields of items.
 
+While the switch is off and the unlocked vault holds a passkey in an item outside the trash, the
+vault's notices list one saying that sites are not offered these passkeys, with a button that opens
+Settings › Passkeys and "Not now", which hides it until the vault locks; the passkey's card in an
+item says the same in one line. Both follow the browser's state (`permissions.onAdded`,
+`onRemoved`). The switch stays off by default, and the permission is asked only on its click (D338).
+
 ### 7.2 Interception
 
 - The MAIN-world script keeps the original `navigator.credentials.create` and `get` and replaces

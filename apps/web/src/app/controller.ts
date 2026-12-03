@@ -516,6 +516,7 @@ export class VaultController {
    * replaces it (D188).
    */
   #reminderDismissed: VaultSession | undefined;
+  #passkeysNoticeDismissed: VaultSession | undefined;
   /**
    * The pairing in progress, inviting (A) or joining (B), or a re-admission, until closed or locked
    * (§8.4, D93).
@@ -1239,6 +1240,28 @@ export class VaultController {
   }
 
   /**
+   * Whether the unlocked vault holds a passkey in an item outside the trash, and the notice that
+   * sites are not offered it while Settings › Passkeys is off was not dismissed since the last
+   * unlock (extension.md §7.1, D338). The switch's state is the browser's, read by the view.
+   */
+  get passkeysNotice(): boolean {
+    const status = this.#status;
+    if (status.kind !== 'unlocked' || this.#passkeysNoticeDismissed === status.session) {
+      return false;
+    }
+    return status.session
+      .items()
+      .some((v) => !v.inTrash && v.item?.fields.some((f) => f.type === 'passkey') === true);
+  }
+
+  /** "Not now": the notice of D338 hides until the next lock. */
+  dismissPasskeysNotice(): void {
+    const status = this.#status;
+    if (status.kind === 'unlocked') this.#passkeysNoticeDismissed = status.session;
+    this.#set({ ...this.#status });
+  }
+
+  /**
    * Whether the replaced vault's passkey is left in the authenticator, for the user to delete by
    * hand (D120), until dismissed.
    */
@@ -1631,6 +1654,7 @@ export class VaultController {
     this.#dropRefounding();
     this.#refounded = false;
     this.#reminderDismissed = undefined;
+    this.#passkeysNoticeDismissed = undefined;
     // Before the session locks: the peer learns why the pairing ended (D93).
     this.#pairing?.end('locked');
     this.#pairing = undefined;
