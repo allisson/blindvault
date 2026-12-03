@@ -37,3 +37,12 @@ starting point of the next one. Two departures from a session by hand, accepted:
   with the browser clock 31 days back, the tombstone's item trashed, and the clock set back to the
   real time before a lock and an unlock, whose purge is the app's own. The vault, its phrase and
   its device are dated 31 days before the export.
+
+## v1.0.0-rc.12
+
+The first build of D337: a `.bvault` of format version 3 whose recovery keyslot is X-Wing. Made by
+`v1.0.0-rc.12.playwright.js`, which is rc.4's script with the selectors of the redesigned app, and
+drives the published Chrome package of the release, its hashes checked against
+`asset-manifest-chrome.txt` and its build provenance attestation verified. The same vault content
+and the same two departures as rc.4: rc.12 still has no "delete permanently", so the clock trick
+stays, and the vault, its phrase and its device are dated 31 days before the export.

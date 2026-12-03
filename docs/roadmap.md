@@ -593,7 +593,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Pairing and re-admission at version 3, sync and reconnection at version 3, with no fallback to version 2
 - [x] The X-Wing recovery keyslot in a new `.bvault` format version: new envelopes with an X-Wing key, Check Recovery Phrase for both kinds, Settings recommending a regeneration for an envelope from before D337, the frozen backups of earlier versions still restoring (D310)
 - [x] The claim of D337 in the README, the About screen and the store listings, with what it does not cover
-- [ ] Release v1.0.0-rc.12 with D337, before the external review
+- [x] Release v1.0.0-rc.12 with D337, before the external review
 
 ### Release Gate → v1.0
 
