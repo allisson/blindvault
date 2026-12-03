@@ -144,7 +144,7 @@ class ProviderActivity : Activity() {
             if (passed == null) {
                 null
             } else {
-                val caller = callerOf(this, passed.callingAppInfo)
+                val caller = callerOf(this, passed.callingAppInfo, RequestKind.GET)
                 val option = passed.credentialOptions.filterIsInstance<GetPublicKeyCredentialOption>().singleOrNull()
                 Read(
                     if (!servesCaller(caller) || option == null) null
@@ -157,7 +157,7 @@ class ProviderActivity : Activity() {
             if (passed == null) {
                 null
             } else {
-                val caller = callerOf(this, passed.callingAppInfo)
+                val caller = callerOf(this, passed.callingAppInfo, RequestKind.PASSWORD)
                 val option = passed.credentialOptions.filterIsInstance<GetPasswordOption>().firstOrNull()
                 Read(
                     if (!servesCaller(caller) || option == null) null
@@ -170,7 +170,7 @@ class ProviderActivity : Activity() {
             if (passed == null) {
                 null
             } else {
-                val caller = callerOf(this, passed.callingAppInfo)
+                val caller = callerOf(this, passed.callingAppInfo, RequestKind.CREATE)
                 val create = passed.callingRequest as? CreatePublicKeyCredentialRequest
                 Read(
                     if (!servesCaller(caller) || create == null) null

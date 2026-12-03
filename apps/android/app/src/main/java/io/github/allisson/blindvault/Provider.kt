@@ -7,6 +7,9 @@ package io.github.allisson.blindvault
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.net.URI
+import java.net.URISyntaxException
+import java.security.MessageDigest
 
 /** The most UTF-8 bytes of the WebAuthn options JSON the window is given (§7.7). */
 const val REQUEST_JSON_MAX = 64 * 1024
@@ -198,6 +201,13 @@ fun browsersOnly(allowlist: String): String {
     return json.put("apps", kept).toString()
 }
 
+/**
+ * The allowlist `getOrigin` takes for a request (§7.3, D336): `browsers` for a password, whose result names no
+ * site, so only a browser's origin may pick one, as in autofill (§8, D309); the whole list for a passkey.
+ */
+fun allowlistFor(kind: RequestKind, all: String, browsers: String): String =
+    if (kind == RequestKind.PASSWORD) browsers else all
+
 /** The `rpId` a passkey request's `requestJson` names: `rpId` for a get, `rp.id` for a create; `null` without one. */
 fun requestRpId(kind: RequestKind, requestJson: String?): String? {
     val json = try {
@@ -226,12 +236,56 @@ private fun appBound(kind: RequestKind, caller: Caller, bound: Set<String>, requ
 }
 
 /**
+ * The `rpId` a passkey result must be signed for (§7.7, D336): the one the request names, or, for a browser's
+ * request that names none, its origin's host, as the window chooses (`extension.md` §7.2).
+ */
+private fun signedRpId(kind: RequestKind, caller: Caller, requestJson: String?): String? {
+    requestRpId(kind, requestJson)?.let { return it }
+    val origin = (caller as? Caller.Browser)?.origin ?: return null
+    return try {
+        URI(origin).host?.takeIf { it.isNotEmpty() }
+    } catch (e: URISyntaxException) {
+        null
+    }
+}
+
+/** Whether `authenticatorData` starts with the `rpIdHash` of `rpId`: SHA-256 of its UTF-8 (D336). */
+private fun signedFor(authenticatorData: String, rpId: String): Boolean {
+    val data = decodeBase64url(authenticatorData, AUTHENTICATOR_DATA_BYTES.first, AUTHENTICATOR_DATA_BYTES.last) ?: return false
+    val hash = MessageDigest.getInstance("SHA-256").digest(rpId.toByteArray(Charsets.UTF_8))
+    return data.copyOfRange(0, hash.size).contentEquals(hash)
+}
+
+/** `hex`, lowercase, as bytes. */
+private fun hexBytes(hex: String): ByteArray = ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+
+/**
+ * Whether an app's `clientDataJSON` is the window's for this request (§7.3, D336): a JSON object with `type`,
+ * the request's `challenge` as it names it, and the app's `android:apk-key-hash` origin.
+ */
+private fun clientDataOf(clientDataJson: String, type: String, app: Caller.App, requestJson: String?): Boolean {
+    val bytes = decodeBase64url(clientDataJson, CLIENT_DATA_JSON_BYTES.first, CLIENT_DATA_JSON_BYTES.last) ?: return false
+    val cert = app.certSha256.singleOrNull() ?: return false
+    return try {
+        val clientData = JSONObject(String(bytes, Charsets.UTF_8))
+        val challenge = JSONObject(requestJson ?: return false).opt("challenge") as? String ?: return false
+        clientData.opt("type") == type &&
+            clientData.opt("challenge") == challenge &&
+            clientData.opt("origin") == "android:apk-key-hash:" + base64url(hexBytes(cert))
+    } catch (e: JSONException) {
+        false
+    }
+}
+
+/**
  * `provider-result`'s `result` checked against the pending request and its caller (§7.7): the kind, each
  * key, every byte field canonical and bounded, `clientDataJSON` present for an app only. `bound` holds the
  * domains this request got a `bound` answer to `provider-assetlinks` for (§7.4): an app gets a passkey only
- * for the `rpId` its `requestJson` names, when bound, and a password only once a domain is bound. A
- * `password` result belongs to a password request, which takes no `created`, `asserted` or `error`. `null`
- * for anything else; the activity then answers `invalid` and ends with a cancellation.
+ * for the `rpId` its `requestJson` names, when bound, and a password only once a domain is bound. A passkey
+ * result is signed for the request's `rpId`, and an app's `clientDataJSON` has the request's type, challenge
+ * and the app's origin (D336). A `password` result belongs to a password request, which takes no `created`,
+ * `asserted` or `error`. `null` for anything else; the activity then answers `invalid` and ends with a
+ * cancellation.
  */
 fun parseCallerAnswer(
     result: JSONObject,
@@ -245,6 +299,12 @@ fun parseCallerAnswer(
     val app = caller is Caller.App
     val allowed = appBound(kind, caller, bound, requestJson)
     val clientData = if (app) setOf(CLIENT_DATA_JSON) else emptySet()
+    // What the window signed: for the request's rpId, and, for an app, over its own clientDataJSON (AN-1).
+    val signed = { authenticatorData: String, clientDataJson: String?, type: String ->
+        val rpId = signedRpId(kind, caller, requestJson)
+        rpId != null && signedFor(authenticatorData, rpId) &&
+            (caller !is Caller.App || (clientDataJson != null && clientDataOf(clientDataJson, type, caller, requestJson)))
+    }
     return when (result.opt("kind") as? String) {
         "created" -> {
             if (kind != RequestKind.CREATE || !allowed) return null
@@ -256,7 +316,7 @@ fun parseCallerAnswer(
                 publicKey = field(result, "publicKey", PUBLIC_KEY_BYTES) ?: return null,
                 publicKeyAlgorithm = integer(result.opt("publicKeyAlgorithm"))?.takeIf { it in ALGORITHMS }?.toInt() ?: return null,
                 clientDataJson = if (app) field(result, CLIENT_DATA_JSON, CLIENT_DATA_JSON_BYTES) ?: return null else null,
-            )
+            ).takeIf { signed(it.authenticatorData, it.clientDataJson, "webauthn.create") }
         }
         "asserted" -> {
             if (kind != RequestKind.GET || !allowed) return null
@@ -267,7 +327,7 @@ fun parseCallerAnswer(
                 signature = field(result, "signature", SIGNATURE_BYTES) ?: return null,
                 userHandle = field(result, "userHandle", USER_HANDLE_BYTES) ?: return null,
                 clientDataJson = if (app) field(result, CLIENT_DATA_JSON, CLIENT_DATA_JSON_BYTES) ?: return null else null,
-            )
+            ).takeIf { signed(it.authenticatorData, it.clientDataJson, "webauthn.get") }
         }
         "password" -> {
             if (kind != RequestKind.PASSWORD || !allowed) return null

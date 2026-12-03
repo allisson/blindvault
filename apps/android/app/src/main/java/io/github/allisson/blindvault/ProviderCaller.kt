@@ -21,10 +21,17 @@ internal object Allowlist {
     fun browsers(context: Context): String = browsers ?: browsersOnly(get(context)).also { browsers = it }
 }
 
-/** The caller of `info`, a privileged browser only when its package and certificate are in the allowlist. */
-fun callerOf(context: Context, info: CallingAppInfo): Caller =
+/**
+ * The caller of `info`, a privileged browser only when its package and certificate are in the allowlist: for a
+ * password, the allowlist without its packages that are not browsers (D336). With no `kind`, the provider's
+ * entries, the whole list; the window's request is checked again with its kind.
+ */
+fun callerOf(context: Context, info: CallingAppInfo, kind: RequestKind? = null): Caller =
     callerOf(
         info.packageName,
         info.signingInfoCompat.apkContentsSigners.map { it.toByteArray() },
         info.isOriginPopulated(),
-    ) { info.getOrigin(Allowlist.get(context)) }
+    ) {
+        val all = Allowlist.get(context)
+        info.getOrigin(if (kind == null) all else allowlistFor(kind, all, Allowlist.browsers(context)))
+    }
