@@ -11,6 +11,7 @@ import { type Hlc, type RecordHeader, recordAad } from './layout';
 import { PAD_BLOCK, pad, unpad } from './pad';
 import { type RecoveryKeys, deriveRecoveryKeys } from './recovery';
 import { ID_LENGTH, lib } from './sodium';
+import { XWING_PUBLIC_KEY_LENGTH } from './xwing';
 
 export const RECORD_FORMAT_VERSION = 1;
 
@@ -410,13 +411,7 @@ export function verifyRecord(
   } else {
     content = decodeContent(plaintext);
     if (header.recordType === RecordType.recoveryEnvelope) {
-      if (
-        !isBytes(content.get('keyslotPublicKey'), KEY_LENGTH) ||
-        !isBytes(content.get('phraseId'), ID_LENGTH) ||
-        !isUint(content.get('phraseCreatedAt'), Number.MAX_SAFE_INTEGER)
-      ) {
-        reject(8, 'Recovery Envelope metadata');
-      }
+      if (!isRecoveryMetadata(content)) reject(8, 'Recovery Envelope metadata');
     }
   }
 
@@ -531,11 +526,55 @@ export function sealVaultKeyRecord(
   });
 }
 
+/** The kind of a Recovery Envelope's keyslot public key (crypto-spec.md §11, D337). */
+export type KeyslotKind = 'xwing' | 'x25519';
+
+/** A Recovery Envelope's keyslot public key: X-Wing, or X25519 for an envelope made before D337. */
+export interface KeyslotPublicKey {
+  readonly kind: KeyslotKind;
+  readonly publicKey: Uint8Array;
+}
+
+/** Exactly one keyslot public key of its length, a 16-byte `phraseId` and a `phraseCreatedAt`. */
+function isRecoveryMetadata(metadata: CborMap): boolean {
+  const xwing = metadata.get('keyslotXWingPublicKey');
+  const x25519 = metadata.get('keyslotPublicKey');
+  const oneKey =
+    xwing === undefined
+      ? isBytes(x25519, KEY_LENGTH)
+      : x25519 === undefined && isBytes(xwing, XWING_PUBLIC_KEY_LENGTH);
+  return (
+    oneKey &&
+    isBytes(metadata.get('phraseId'), ID_LENGTH) &&
+    isUint(metadata.get('phraseCreatedAt'), Number.MAX_SAFE_INTEGER)
+  );
+}
+
+/**
+ * The keyslot public key of Recovery Envelope metadata, a copy. Metadata that does not pass §9.5
+ * step 8 throws `EncodingError`: read it only from a verified envelope.
+ */
+export function keyslotPublicKeyOf(metadata: CborMap): KeyslotPublicKey {
+  if (!isRecoveryMetadata(metadata)) throw new EncodingError('invalid Recovery Envelope metadata');
+  const xwing = metadata.get('keyslotXWingPublicKey');
+  return xwing instanceof Uint8Array
+    ? { kind: 'xwing', publicKey: xwing.slice() }
+    : { kind: 'x25519', publicKey: (metadata.get('keyslotPublicKey') as Uint8Array).slice() };
+}
+
+/** Whether `keyslot` is the public key `recovery` derives for its kind. Not secret: plain compare. */
+function derives(recovery: RecoveryKeys, keyslot: KeyslotPublicKey): boolean {
+  const derived =
+    keyslot.kind === 'xwing' ? recovery.keyslotXWingPublicKey : recovery.keyslotPublicKey;
+  return derived.length === keyslot.publicKey.length && lib().memcmp(derived, keyslot.publicKey);
+}
+
 /**
  * Seals the Recovery Envelope (crypto-spec.md §11): `mk`, the Master Key under `K_envelope`, and
  * the metadata under a record key wrapped by the Vault Key, so any unlocked device reads the
- * keyslot public key without the phrase (D16, D24). The metadata MUST hold `keyslotPublicKey`,
- * `phraseId` and `phraseCreatedAt`; unknown keys are kept (D98).
+ * keyslot public key without the phrase (D16, D24). The metadata MUST hold exactly one keyslot
+ * public key, `keyslotXWingPublicKey` (D337) or `keyslotPublicKey`, with `phraseId` and
+ * `phraseCreatedAt`; unknown keys are kept (D98).
  */
 export function sealRecoveryEnvelope(
   header: RecordHeader,
@@ -549,13 +588,7 @@ export function sealRecoveryEnvelope(
   if (!sameBytes(header.recordId, recoveryEnvelopeRecordId(vaultId))) {
     throw new EncodingError('recordId does not match its derivation');
   }
-  if (
-    !isBytes(metadata.get('keyslotPublicKey'), KEY_LENGTH) ||
-    !isBytes(metadata.get('phraseId'), ID_LENGTH) ||
-    !isUint(metadata.get('phraseCreatedAt'), Number.MAX_SAFE_INTEGER)
-  ) {
-    throw new EncodingError('invalid Recovery Envelope metadata');
-  }
+  if (!isRecoveryMetadata(metadata)) throw new EncodingError('invalid Recovery Envelope metadata');
   const encoded = encodeCbor(metadata);
   if (encoded.length > RECORD_CAP) throw new EncodingError('content above the record cap');
   const aad = recordAad(header, vaultId);
@@ -601,8 +634,8 @@ export type BackupEnvelopeCheck = 'opens' | 'master-key-mismatch' | 'public-key-
 /**
  * The phrase check of a restore (backup-format.md §8 step 8, D43): whether the payload's Recovery
  * Envelope opens, with the `K_envelope` of the phrase that opened the file, to the payload's Master
- * Key, compared in constant time, and whether `keyslotPublicKey`, read from the envelope's verified
- * metadata, is the one the phrase derives. An `mk` that does not open is a Master Key mismatch too:
+ * Key, compared in constant time, and whether `keyslot`, read from the envelope's verified metadata,
+ * is the one the phrase derives for its kind. An `mk` that does not open is a Master Key mismatch too:
  * the phrase already opened the file. The Master Key it opens is wiped before returning.
  */
 export function checkBackupRecoveryEnvelope(
@@ -610,7 +643,7 @@ export function checkBackupRecoveryEnvelope(
   vaultId: Uint8Array,
   recovery: RecoveryKeys,
   masterKey: SymmetricKey,
-  keyslotPublicKey: Uint8Array,
+  keyslot: KeyslotPublicKey,
 ): BackupEnvelopeCheck {
   const expected = keyBytes(masterKey);
   const scratch = new Keyring();
@@ -623,10 +656,7 @@ export function checkBackupRecoveryEnvelope(
       throw error;
     }
     if (!lib().memcmp(keyBytes(opened), expected)) return 'master-key-mismatch';
-    const derived = recovery.keyslotPublicKey;
-    const same =
-      derived.length === keyslotPublicKey.length && lib().memcmp(derived, keyslotPublicKey);
-    return same ? 'opens' : 'public-key-mismatch';
+    return derives(recovery, keyslot) ? 'opens' : 'public-key-mismatch';
   } finally {
     scratch.wipeAll();
   }
@@ -638,8 +668,8 @@ export type RecoveryCheckResult =
 
 /**
  * Check Recovery Phrase (§5.4, D24, D180): whether the phrase whose `entropy` is given opens the
- * envelope to this vault's Master Key, and whether the envelope's `keyslotPublicKey`, read from its
- * verified metadata, is the one the phrase derives. The session holds no Master Key, so the one
+ * envelope to this vault's Master Key, and whether the envelope's keyslot public key, read from its
+ * verified metadata, is the one the phrase derives for its kind, X-Wing or X25519 (D337). The session holds no Master Key, so the one
  * opened is compared through its `K_vaultKeyWrap` subkey with the session's, in constant time.
  * Every key it derives is wiped before returning; the caller's keys are left alone.
  */
@@ -648,7 +678,7 @@ export function checkRecoveryEnvelope(
   vaultId: Uint8Array,
   entropy: SymmetricKey,
   subkeys: MasterSubkeys,
-  keyslotPublicKey: Uint8Array,
+  keyslot: KeyslotPublicKey,
 ): RecoveryCheckResult {
   const scratch = new Keyring();
   try {
@@ -663,10 +693,7 @@ export function checkRecoveryEnvelope(
     }
     const opened = keyBytes(deriveMasterSubkeys(scratch, masterKey).vaultKeyWrap);
     if (!lib().memcmp(opened, held)) return 'master-key-mismatch';
-    const derived = recovery.keyslotPublicKey;
-    const same =
-      derived.length === keyslotPublicKey.length && lib().memcmp(derived, keyslotPublicKey);
-    return same ? 'opens' : 'public-key-mismatch';
+    return derives(recovery, keyslot) ? 'opens' : 'public-key-mismatch';
   } finally {
     scratch.wipeAll();
   }

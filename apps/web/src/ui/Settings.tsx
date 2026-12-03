@@ -1263,6 +1263,11 @@ function RecoveryPhraseSettings({
           </form>
         ) : null}
       </div>
+      {envelope === 'held' && recovery?.keyslot.kind === 'x25519' ? (
+        <Notice tone="warning" icon="triangle-alert">
+          <span data-testid="recovery-not-post-quantum">{m.settings.recoveryNotPostQuantum}</span>
+        </Notice>
+      ) : null}
       {session.regenerationBlock?.reason === 'no-envelope' ? null : (
         <div className={CARD}>
           <RegenerateCard
@@ -2201,6 +2206,11 @@ function BackupSettings({
               ),
             })}
           </p>
+        ) : null}
+        {outcome?.kind === 'ok' && !outcome.postQuantum ? (
+          <Notice tone="warning" icon="triangle-alert">
+            <span data-testid="backup-not-post-quantum">{m.settings.backupNotPostQuantum}</span>
+          </Notice>
         ) : null}
         {outcome?.kind === 'ok' && outcome.missing.length > 0 ? (
           <Notice>

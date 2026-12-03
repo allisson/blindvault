@@ -219,7 +219,8 @@ export type Refounding =
 
 /**
  * A backup export (backup-format.md §8, D64, D179, D181). `missing` names the Items citing a blob
- * this device does not hold, which the file lacks (D279).
+ * this device does not hold, which the file lacks (D279). `postQuantum` is false for an envelope
+ * made before D337, whose recovery keyslot is X25519 until the phrase is regenerated (D337).
  */
 export type BackupExport =
   | {
@@ -227,6 +228,7 @@ export type BackupExport =
       readonly file: Blob;
       readonly name: string;
       readonly missing: readonly RecordKey[];
+      readonly postQuantum: boolean;
     }
   | {
       readonly kind:
@@ -1935,6 +1937,7 @@ export class VaultController {
         }),
         name: backupFileName(file.exportedAt),
         missing: file.missing,
+        postQuantum: file.recoveryKeyslot === 'xwing',
       };
     } catch (error) {
       const failure = reauthFailure(error, auth);

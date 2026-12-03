@@ -21,6 +21,7 @@ import {
   encodeEnvelope,
   hlcValue,
   itemContentLength,
+  keyslotPublicKeyOf,
   readHlc,
   sealPurgedTombstone,
   sealRecord,
@@ -128,6 +129,7 @@ describe('valid record vectors', () => {
     'purgedTombstone',
     'vaultKeyRecord',
     'recoveryEnvelope',
+    'recoveryEnvelopeXWing',
     'itemVersion',
     'itemWithFutureContent',
     'identityCollision',
@@ -163,6 +165,18 @@ describe('valid record vectors', () => {
     const verified = verifyRecord(new Keyring(), fromHex(r.recoveryEnvelope.envelope), keys);
     expect(toHex(encodeCbor(verified.content ?? new Map()))).toBe(r.recoveryEnvelope.metadataCbor);
     expect(verified.envelope.mk?.c).toHaveLength(48);
+  });
+
+  it('Recovery Envelope with an X-Wing keyslot key: its metadata and key read back (D337)', () => {
+    const v = r.recoveryEnvelopeXWing;
+    const verified = verifyRecord(new Keyring(), fromHex(v.envelope), keys);
+    expect(toHex(encodeCbor(verified.content ?? new Map()))).toBe(v.metadataCbor);
+    expect(verified.content && keyslotPublicKeyOf(verified.content)).toEqual({
+      kind: 'xwing',
+      publicKey: fromHex(vectors.kdf.keyslotXWingKeyPair.publicKey),
+    });
+    const before = verifyRecord(new Keyring(), fromHex(r.recoveryEnvelope.envelope), keys);
+    expect(before.content && keyslotPublicKeyOf(before.content).kind).toBe('x25519');
   });
 
   it('Item Version and future content keep their exact encoding (D52)', () => {

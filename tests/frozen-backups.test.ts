@@ -13,7 +13,14 @@ import {
   restoreWithPassword,
   restoreWithPhrase,
 } from '@blindvault/backup';
-import { Keyring, MEMLIMIT, derivePrfKek, initCrypto, normalizePassword } from '@blindvault/crypto';
+import {
+  Keyring,
+  MEMLIMIT,
+  derivePrfKek,
+  generateRecoveryPhrase,
+  initCrypto,
+  normalizePassword,
+} from '@blindvault/crypto';
 import { inProcessKdfPort } from '@blindvault/crypto/testing';
 import { VaultDatabase } from '@blindvault/storage';
 import { type Field, type Item, VaultSession } from '@blindvault/vault';
@@ -93,14 +100,13 @@ async function itemValues(session: VaultSession, item: Item | undefined) {
   };
 }
 
-/**
- * What a vault restored onto an empty installation, through IndexedDB, holds, by what a user sees of
- * it: comparable with a manifest.
- */
-async function summary(contents: ValidatedBackup) {
+/** A backup restored onto an empty installation, through IndexedDB, its Master Key under a fixed KEK. */
+async function restored(contents: ValidatedBackup) {
   const keyring = new Keyring();
   const authenticatorData = new Uint8Array(37);
   authenticatorData[32] = 0x05;
+  const kek = () =>
+    derivePrfKek(keyring, { authenticatorData, prfOutput: new Uint8Array(32).fill(1) });
   const db = await VaultDatabase.open(contents.vaultId, new IDBFactory());
   const session = await VaultSession.restore({
     store: {
@@ -113,12 +119,21 @@ async function summary(contents: ValidatedBackup) {
       commit: (c) => db.commit(c),
     },
     keyring,
-    kek: derivePrfKek(keyring, { authenticatorData, prfOutput: new Uint8Array(32).fill(1) }),
+    kek: kek(),
     salt: new Uint8Array(16).fill(9),
     kdfParams: { opslimit: 2, memlimit: MEMLIMIT },
     backup: contents,
     now: () => contents.exportedAt,
   });
+  return { session, db, kek };
+}
+
+/**
+ * What a vault restored onto an empty installation, through IndexedDB, holds, by what a user sees of
+ * it: comparable with a manifest.
+ */
+async function summary(contents: ValidatedBackup) {
+  const { session, db } = await restored(contents);
   try {
     const restored = await session.restoreBlobs(contents);
     const items = await Promise.all(
@@ -198,3 +213,58 @@ describe('backups exported by published builds (D310)', () => {
     120_000,
   );
 });
+
+describe('a vault from before D337, restored from a frozen backup (D337)', () => {
+  it('keeps its X25519 keyslot until the phrase is regenerated, then exports an X-Wing one', async () => {
+    const name = 'v1.0.0-rc.4';
+    const file = new Uint8Array(readFileSync(new URL(`${name}.bvault`, DIR)));
+    const manifest = JSON.parse(readFileSync(new URL(`${name}.json`, DIR), 'utf8')) as Manifest;
+    const { session, db, kek } = await restored(
+      await restoreWithPhrase(new Keyring(), await parseBackup(file), manifest.phrase),
+    );
+    try {
+      expect(session.recovery?.keyslot.kind).toBe('x25519');
+      expect(session.checkRecoveryPhrase(manifest.phrase)).toBe('opens');
+
+      // An export for this envelope writes an X25519 keyslot in a version-3 file, and says so.
+      const before = await session.exportBackup({ kek: kek(), method: 'password' });
+      expect(before.recoveryKeyslot).toBe('x25519');
+      const reopened = await parseBackup(concat(before.parts));
+      expect(reopened.version).toBe(3);
+      expect(reopened.header.keyslots[0].kind).toBe('x25519');
+      await restoreWithPhrase(new Keyring(), reopened, manifest.phrase);
+
+      // Regeneration writes an X-Wing key; the next export is X-Wing, for the new phrase only.
+      const keyring = new Keyring();
+      const phrase = generateRecoveryPhrase(keyring);
+      await session.regenerateRecoveryPhrase({
+        kek: kek(),
+        method: 'password',
+        entropy: phrase.entropy,
+      });
+      expect(session.recovery?.keyslot.kind).toBe('xwing');
+      expect(session.checkRecoveryPhrase(phrase.words)).toBe('opens');
+      const after = await session.exportBackup({ kek: kek(), method: 'password' });
+      expect(after.recoveryKeyslot).toBe('xwing');
+      const regenerated = await parseBackup(concat(after.parts));
+      expect(regenerated.header.keyslots[0].kind).toBe('xwing');
+      await restoreWithPhrase(new Keyring(), regenerated, phrase.words);
+      await expect(
+        restoreWithPhrase(new Keyring(), regenerated, manifest.phrase),
+      ).rejects.toMatchObject({ reason: 'wrong-secret' });
+    } finally {
+      session.lock();
+      db.close();
+    }
+  }, 120_000);
+});
+
+function concat(parts: readonly Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}

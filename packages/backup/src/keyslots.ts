@@ -1,11 +1,12 @@
-// The two keyslots of a `.bvault` file (backup-format.md §3, §4, §8, D16, D36, D78): each wraps the
-// file key, so either one reaches the payload.
+// The two keyslots of a `.bvault` file (backup-format.md §3, §4, §8, D16, D36, D78, D337): each
+// wraps the file key, so either one reaches the payload.
 
 import {
   DecryptionError,
   KdfParamsRejectedError,
   type KdfPort,
   Keyring,
+  type KeyslotPublicKey,
   PASSWORD_KEYSLOT_AAD,
   type RecoveryKeys,
   type SymmetricKey,
@@ -13,7 +14,9 @@ import {
   derivePasswordKek,
   generateSalt,
   openSealedKey,
+  openXWingSealedKey,
   sealKeyTo,
+  sealKeyToXWing,
   unwrapKey,
   wrapKey,
 } from '@blindvault/crypto';
@@ -28,13 +31,18 @@ import {
 
 /**
  * The recovery keyslot: the file key sealed to the recovery keyslot public key read from the
- * Recovery Envelope metadata, so an unlocked device makes it without the phrase (D16).
+ * Recovery Envelope metadata, so an unlocked device makes it without the phrase (D16). Its kind
+ * follows the key's: an X-Wing keyslot, or an X25519 one for an envelope made before D337.
  */
 export function createRecoveryKeyslot(
   fileKey: SymmetricKey,
-  keyslotPublicKey: Uint8Array,
+  keyslot: KeyslotPublicKey,
 ): RecoveryKeyslot {
-  return { type: 'recovery', sealed: sealKeyTo(keyslotPublicKey, fileKey) };
+  if (keyslot.kind === 'xwing') {
+    const { kem, wrap } = sealKeyToXWing(keyslot.publicKey, fileKey);
+    return { type: 'recovery', kind: 'xwing', kem, wrap };
+  }
+  return { type: 'recovery', kind: 'x25519', sealed: sealKeyTo(keyslot.publicKey, fileKey) };
 }
 
 /**
@@ -64,21 +72,19 @@ export async function createPasswordKeyslot(
 }
 
 /**
- * Opens the recovery keyslot with the keys derived from the typed phrase. Another phrase and a
- * tampered keyslot are the same `wrong-secret`. The caller releases the keyslot private key.
+ * Opens the recovery keyslot, of either kind, with the keys derived from the typed phrase. Another
+ * phrase and a tampered keyslot are the same `wrong-secret`. The caller releases both keyslot
+ * secret keys.
  */
 export function openRecoveryKeyslot(
   keyring: Keyring,
   header: BackupHeader,
   keys: RecoveryKeys,
 ): SymmetricKey {
+  const [slot] = header.keyslots;
   try {
-    return openSealedKey(
-      keyring,
-      keys.keyslotPublicKey,
-      keys.keyslotPrivateKey,
-      header.keyslots[0].sealed,
-    );
+    if (slot.kind === 'xwing') return openXWingSealedKey(keyring, keys.keyslotXWingSecretKey, slot);
+    return openSealedKey(keyring, keys.keyslotPublicKey, keys.keyslotPrivateKey, slot.sealed);
   } catch (error) {
     if (error instanceof DecryptionError) throw new BackupRejectedError('wrong-secret');
     throw error;

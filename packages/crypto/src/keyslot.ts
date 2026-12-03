@@ -1,10 +1,12 @@
-// `.bvault` keyslots (backup-format.md §3, D16, D36): the file key sealed to the recovery keyslot
-// public key, and the AAD of the password keyslot's wrap. The file key's bytes stay here.
+// `.bvault` keyslots (backup-format.md §3, D16, D36, D337): the file key sealed to the recovery
+// keyslot public key, X-Wing or, for an envelope made before D337, X25519, and the AAD of the
+// password keyslot's wrap. The file key's bytes stay here.
 
+import { type Sealed, unwrapKey, wrapKey } from './aead';
 import { DecryptionError, EncodingError } from './errors';
 import {
   KEY_LENGTH,
-  type Keyring,
+  Keyring,
   type PrivateKey,
   type SymmetricKey,
   keyBytes,
@@ -12,9 +14,13 @@ import {
 } from './keys';
 import { label, layout } from './layout';
 import { lib } from './sodium';
+import { XWING_CIPHERTEXT_LENGTH, xwingDecapsulate, xwingEncapsulate } from './xwing';
 
 /** `crypto_box_seal` of a 32-byte key: ephemeral public key (32), key (32) and tag (16). */
 export const SEALED_KEY_LENGTH = 80;
+
+/** The label of the X-Wing recovery keyslot: its key derivation and its wrap's AAD (D337). */
+const XWING_KEYSLOT_LABEL = label('bv.bvault.v3.keyslot.recovery');
 
 /** `layout("bv.bvault.v1.keyslot.password")`, the AAD of the password keyslot's wrap. */
 export const PASSWORD_KEYSLOT_AAD = layout(label('bv.bvault.v1.keyslot.password'));
@@ -48,4 +54,64 @@ export function openSealedKey(
     throw new DecryptionError();
   }
   return keyring.adopt(plaintext);
+}
+
+/** An X-Wing recovery keyslot: the encapsulation and the key it wraps (backup-format.md §3). */
+export interface XWingSealedKey {
+  /** The X-Wing ciphertext, 1,120 bytes. */
+  readonly kem: Uint8Array;
+  /** The key under `K`, with `kem` bound as additional data: 24-byte nonce, 48-byte `c`. */
+  readonly wrap: Sealed;
+}
+
+/** `K = BLAKE2b-256(key = ss, layout("bv.bvault.v3.keyslot.recovery"))`, in `keyring`. */
+function xwingKeyslotKey(keyring: Keyring, sharedSecret: Uint8Array): SymmetricKey {
+  return keyring.adopt(
+    lib().crypto_generichash(KEY_LENGTH, layout(XWING_KEYSLOT_LABEL), sharedSecret),
+  );
+}
+
+function xwingKeyslotAad(kem: Uint8Array): Uint8Array {
+  return layout(XWING_KEYSLOT_LABEL, kem);
+}
+
+/**
+ * Seals `key` to an X-Wing public key (D337): a new encapsulation, whose shared secret derives the
+ * key that wraps it. Anyone holding the public key can make the keyslot. The shared secret and `K`
+ * are wiped before returning. A public key X-Wing refuses throws `EncodingError`.
+ */
+export function sealKeyToXWing(publicKey: Uint8Array, key: SymmetricKey): XWingSealedKey {
+  keyBytes(key);
+  const { ciphertext, sharedSecret } = xwingEncapsulate(publicKey);
+  const scratch = new Keyring();
+  try {
+    const kek = xwingKeyslotKey(scratch, sharedSecret);
+    return { kem: ciphertext, wrap: wrapKey(kek, xwingKeyslotAad(ciphertext), key) };
+  } finally {
+    lib().memzero(sharedSecret);
+    scratch.wipeAll();
+  }
+}
+
+/**
+ * Opens an X-Wing keyslot into a new handle of `keyring`. Every failure, another key pair, a changed
+ * byte of `kem` or of the wrap (an altered `kem` decapsulates to an unrelated secret), a wrong
+ * length, is the same `DecryptionError`. The shared secret and `K` are wiped before returning.
+ */
+export function openXWingSealedKey(
+  keyring: Keyring,
+  secretKey: PrivateKey,
+  sealed: XWingSealedKey,
+): SymmetricKey {
+  privateKeyBytes(secretKey);
+  if (sealed.kem.length !== XWING_CIPHERTEXT_LENGTH) throw new DecryptionError();
+  const sharedSecret = xwingDecapsulate(sealed.kem, secretKey);
+  const scratch = new Keyring();
+  try {
+    const kek = xwingKeyslotKey(scratch, sharedSecret);
+    return unwrapKey(keyring, kek, xwingKeyslotAad(sealed.kem), sealed.wrap);
+  } finally {
+    lib().memzero(sharedSecret);
+    scratch.wipeAll();
+  }
 }

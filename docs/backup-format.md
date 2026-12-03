@@ -348,6 +348,8 @@ generator checks every file against its own reference reader before writing it.
 valid file, and `inputs.passwordKek` is the KEK PyNaCl derived at the export parameters.
 `rejectPasswordKeyslot` holds password keyslots whose parameters are outside the accepted range,
 refused before Argon2id runs while the recovery keyslot of the same file still opens.
+`rejectRecoveryKeyslot`, in version 3, holds files whose X-Wing recovery keyslot has a `kem` or `c`
+byte changed: they parse, and the phrase opens neither (`wrong-secret`).
 Every record of a valid file is a real record of the vectors' vault, which steps 6 to 8 accept:
 the Vault Key record, the Recovery Envelope, and Items (the large ones make the payloads of more
 than one chunk). `rejectRestore` holds the files of the last item above, each with its step and

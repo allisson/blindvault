@@ -97,7 +97,15 @@ export { NONCE_LENGTH, type Sealed, TAG_LENGTH, open, seal, unwrapKey, wrapKey }
 export { type CborMap, type CborValue, decodeCbor, encodeCbor } from './cbor';
 export { PAD_BLOCK, pad, unpad } from './pad';
 export { openLocalConfigPart, sealLocalConfigPart } from './local-config';
-export { PASSWORD_KEYSLOT_AAD, SEALED_KEY_LENGTH, openSealedKey, sealKeyTo } from './keyslot';
+export {
+  PASSWORD_KEYSLOT_AAD,
+  SEALED_KEY_LENGTH,
+  type XWingSealedKey,
+  openSealedKey,
+  openXWingSealedKey,
+  sealKeyTo,
+  sealKeyToXWing,
+} from './keyslot';
 export {
   XWING_CIPHERTEXT_LENGTH,
   XWING_PUBLIC_KEY_LENGTH,
@@ -149,6 +157,8 @@ export {
   type EncryptedRecord,
   type Envelope,
   ITEM_CAP,
+  type KeyslotKind,
+  type KeyslotPublicKey,
   MAX_CIPHERTEXT_LENGTH,
   MAX_ENVELOPE_LENGTH,
   NewerRecordError,
@@ -167,6 +177,7 @@ export {
   encodeEnvelope,
   hlcValue,
   itemContentLength,
+  keyslotPublicKeyOf,
   openRecoveryEnvelope,
   readHlc,
   sealPurgedTombstone,

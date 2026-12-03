@@ -8,6 +8,7 @@ import { PhraseRejectedError } from './errors';
 import { KdfContext, deriveSubkey } from './kdf';
 import { Keyring, type PrivateKey, type SymmetricKey, keyBytes } from './keys';
 import { lib, randomBytes } from './sodium';
+import { xwingKeyPairFromSeed } from './xwing';
 
 export const PHRASE_WORDS = 24;
 const ENTROPY_LENGTH = 32;
@@ -51,14 +52,19 @@ export function parseRecoveryPhrase(keyring: Keyring, input: string): SymmetricK
 export interface RecoveryKeys {
   /** `K_envelope`: wraps the Master Key in the Recovery Envelope. */
   readonly envelopeKey: SymmetricKey;
+  /** The X-Wing keyslot public key, the one every envelope written now holds (D337). */
+  readonly keyslotXWingPublicKey: Uint8Array;
+  /** Its secret key, the seed. Exists only while the phrase is in use: release it right after. */
+  readonly keyslotXWingSecretKey: PrivateKey;
+  /** The X25519 keyslot public key, held by an envelope made before D337. */
   readonly keyslotPublicKey: Uint8Array;
   /** Exists only while the phrase is in use (restore): release it right after. */
   readonly keyslotPrivateKey: PrivateKey;
 }
 
 /**
- * Entropy → Recovery KEK → `K_envelope` and the keyslot key pair. The Recovery KEK is used only
- * through its subkeys and is wiped before returning.
+ * Entropy → Recovery KEK → `K_envelope` and both keyslot key pairs, X-Wing and X25519 (D337). The
+ * Recovery KEK and the seeds are used only here and are wiped before returning.
  */
 export function deriveRecoveryKeys(keyring: Keyring, entropy: SymmetricKey): RecoveryKeys {
   const scratch = new Keyring();
@@ -66,9 +72,13 @@ export function deriveRecoveryKeys(keyring: Keyring, entropy: SymmetricKey): Rec
     const kek = deriveSubkey(scratch, entropy, KdfContext.phrase, 1);
     const envelopeKey = deriveSubkey(keyring, kek, KdfContext.recoveryKek, 1);
     const seed = deriveSubkey(scratch, kek, KdfContext.recoveryKek, 2);
+    const xwingSeed = deriveSubkey(scratch, kek, KdfContext.recoveryKek, 3);
+    const xwing = xwingKeyPairFromSeed(keyring, keyBytes(xwingSeed));
     const pair = lib().crypto_box_seed_keypair(keyBytes(seed));
     return {
       envelopeKey,
+      keyslotXWingPublicKey: xwing.publicKey,
+      keyslotXWingSecretKey: xwing.secretKey,
       keyslotPublicKey: pair.publicKey,
       keyslotPrivateKey: keyring.adoptPrivate(pair.privateKey),
     };

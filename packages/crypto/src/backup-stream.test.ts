@@ -301,8 +301,28 @@ describe('backup stream in parts and in two passes (backup-format.md §5, §6, D
     };
     expect(await scanOf(1, payloadOf(meta2(), [filler(10)]))).toBeInstanceOf(EncodingError);
     expect(await scanOf(2, payloadOf(meta(), [filler(10)]))).toBeInstanceOf(EncodingError);
-    expect(await scanOf(3, payloadOf(meta2(), [filler(10)]))).toBeInstanceOf(EncodingError);
+    expect(await scanOf(3, payloadOf(meta(), [filler(10)]))).toBeInstanceOf(EncodingError);
+    expect(await scanOf(4, payloadOf(meta2(), [filler(10)]))).toBeInstanceOf(EncodingError);
     expect(await scanOf(0, payloadOf(meta(), [filler(10)]))).toBeInstanceOf(EncodingError);
+  });
+
+  it('reads a version-3 payload as a version-2 one: only the keyslot differs (D337)', async () => {
+    const keyring = new Keyring();
+    const fileKey = generateKey(keyring);
+    const b = blob(3);
+    const v3 = rawFile(fileKey, payloadOf(meta2({ blobCount: 1 }), [filler(10), b]));
+    const scan = await scanBackupStream(fileKey, 3, v3.header, FILE_HEADER, source(v3.file));
+    expect(scan.blobIds).toHaveLength(1);
+    const read = await readBackupStream(
+      keyring,
+      fileKey,
+      scan,
+      v3.header,
+      FILE_HEADER,
+      source(v3.file),
+    );
+    expect(sameBytes(read.records, [filler(10)])).toBe(true);
+    expect((await read.blobs.next())?.blob).toEqual(b);
   });
 
   it.each([

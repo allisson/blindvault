@@ -18,6 +18,8 @@ import {
   type KdfParams,
   type KdfPort,
   Keyring,
+  type KeyslotKind,
+  type KeyslotPublicKey,
   LocalPurpose,
   type MasterSubkeys,
   NewerRecordError,
@@ -48,6 +50,7 @@ import {
   generateKey,
   isMasterKeyOf,
   itemContentLength,
+  keyslotPublicKeyOf,
   localAad,
   openBlob,
   openLocalConfigPart,
@@ -233,8 +236,11 @@ export interface DeviceView {
 
 /** The current Recovery Phrase, as the held Recovery Envelope's metadata says (§5.4). */
 export interface RecoveryView {
-  /** Seals a backup's recovery keyslot without the phrase (D16). */
-  readonly keyslotPublicKey: Uint8Array;
+  /**
+   * Seals a backup's recovery keyslot without the phrase (D16): X-Wing, or X25519 for an envelope
+   * made before D337, which Settings recommends regenerating (D337).
+   */
+  readonly keyslot: KeyslotPublicKey;
   readonly phraseId: Uint8Array;
   /** Unix ms. */
   readonly phraseCreatedAt: number;
@@ -268,6 +274,11 @@ export interface BackupFile {
   readonly exportedAt: number;
   /** The Items citing a blob this device does not hold, which the file lacks (§8 step 5, D279). */
   readonly missing: readonly RecordKey[];
+  /**
+   * The recovery keyslot's kind, the held envelope's: `x25519` for an envelope made before D337,
+   * whose backups are not post-quantum until the phrase is regenerated (§8 step 4, D337).
+   */
+  readonly recoveryKeyslot: KeyslotKind;
 }
 
 export interface RegenerateOptions {
@@ -1197,7 +1208,7 @@ export class VaultSession {
             masterKey,
             envelopeKey: recovery.envelopeKey,
             metadata: new Map<CborValue, CborValue>([
-              ['keyslotPublicKey', recovery.keyslotPublicKey],
+              ['keyslotXWingPublicKey', recovery.keyslotXWingPublicKey],
               ['phraseCreatedAt', phrase.phraseCreatedAt],
               ['phraseId', phrase.phraseId],
             ]),
@@ -1212,6 +1223,7 @@ export class VaultSession {
         // Only the public key outlives creation: the phrase-derived secrets go now (§5.4).
         keyring.release(recovery.envelopeKey);
         keyring.release(recovery.keyslotPrivateKey);
+        keyring.release(recovery.keyslotXWingSecretKey);
       }
       session.#startMaintenance();
       return session;
@@ -1817,7 +1829,7 @@ export class VaultSession {
     if (!held) return undefined;
     const { content } = held;
     return {
-      keyslotPublicKey: (content.get('keyslotPublicKey') as Uint8Array).slice(),
+      keyslot: keyslotPublicKeyOf(content),
       phraseId: (content.get('phraseId') as Uint8Array).slice(),
       phraseCreatedAt: content.get('phraseCreatedAt') as number,
     };
@@ -1843,7 +1855,7 @@ export class VaultSession {
         this.#cleartext.vaultId,
         parseRecoveryPhrase(typed, input),
         this.#subkeys,
-        held.content.get('keyslotPublicKey') as Uint8Array,
+        keyslotPublicKeyOf(held.content),
       );
     } finally {
       typed.wipeAll();
@@ -1890,7 +1902,7 @@ export class VaultSession {
         const phraseId = randomId();
         const phraseCreatedAt = Math.floor(this.#now());
         const metadata = new Map<CborValue, CborValue>([
-          ['keyslotPublicKey', recovery.keyslotPublicKey],
+          ['keyslotXWingPublicKey', recovery.keyslotXWingPublicKey],
           ['phraseCreatedAt', phraseCreatedAt],
           ['phraseId', phraseId],
         ]);
@@ -1916,7 +1928,7 @@ export class VaultSession {
           writes: [{ header: h, content: metadata, envelope }],
           deletes: [],
           result: {
-            keyslotPublicKey: recovery.keyslotPublicKey.slice(),
+            keyslot: { kind: 'xwing', publicKey: recovery.keyslotXWingPublicKey.slice() },
             phraseId: phraseId.slice(),
             phraseCreatedAt,
           },
@@ -1977,7 +1989,7 @@ export class VaultSession {
         this.#unlocked();
         this.#verifyAll(scratch, stored);
         const fileKey = generateKey(scratch);
-        const recoverySlot = createRecoveryKeyslot(fileKey, recovery.keyslotPublicKey);
+        const recoverySlot = createRecoveryKeyslot(fileKey, recovery.keyslot);
         let keyslots: Keyslots = [recoverySlot];
         if (exportPassword) {
           derived = true;
@@ -2014,7 +2026,11 @@ export class VaultSession {
           }),
         );
         this.#madeBackupAt = exportedAt;
-        return { writes: [], deletes: [], result: { parts, exportedAt, missing } };
+        return {
+          writes: [],
+          deletes: [],
+          result: { parts, exportedAt, missing, recoveryKeyslot: recovery.keyslot.kind },
+        };
       } finally {
         scratch.wipeAll();
         this.#grants.delete(scratch);
