@@ -28,8 +28,15 @@ export const PASSKEY_SCRIPTS = [
 
 const IDS = PASSKEY_SCRIPTS.map((s) => s.id);
 
+interface PermissionEvent {
+  addListener(listener: () => void): void;
+  removeListener(listener: () => void): void;
+}
+
 interface ScriptsApi {
   permissions: {
+    onAdded: PermissionEvent;
+    onRemoved: PermissionEvent;
     contains(p: { origins: string[] }): Promise<boolean>;
     request(p: { origins: string[] }): Promise<boolean>;
     remove(p: { origins: string[] }): Promise<boolean>;
@@ -51,6 +58,8 @@ export interface PasskeySwitch {
   disable(): Promise<void>;
   /** Registers the scripts again when the permission is held, as at start (D289). */
   restore(): Promise<void>;
+  /** Calls back on every change of the extension's permissions; returns the way to stop (D338). */
+  watch(listener: () => void): () => void;
 }
 
 /** The switch over the given browser APIs. */
@@ -80,6 +89,17 @@ export function passkeySwitch(api: ScriptsApi): PasskeySwitch {
     },
     restore: async () => {
       if (await api.permissions.contains({ origins: ALL_URLS })) await register();
+    },
+    watch: (listener) => {
+      const changed = () => {
+        listener();
+      };
+      api.permissions.onAdded.addListener(changed);
+      api.permissions.onRemoved.addListener(changed);
+      return () => {
+        api.permissions.onAdded.removeListener(changed);
+        api.permissions.onRemoved.removeListener(changed);
+      };
     },
   };
 }

@@ -12,7 +12,7 @@ import { type Navigation } from '../app/nav';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { Button, LockState, UpdateEntry } from './components';
-import { useLayout } from './hooks';
+import { useLayout, useSitePasskeysOff } from './hooks';
 import { Icon } from './icons';
 import { useWarnings, warningText } from './StorageState';
 
@@ -77,6 +77,7 @@ function useNotices(
 ): readonly VaultNotice[] {
   const { messages: m, language } = useLanguage();
   const { status, warnings } = useWarnings(controller, session);
+  const sitePasskeysOff = useSitePasskeysOff();
   const s = m.shell.summary;
   const notices: VaultNotice[] = warnings.map((w) => ({
     id: `storage-${w}`,
@@ -251,6 +252,41 @@ function useNotices(
           }
         >
           <p>{m.replace.leftoverPasskey}</p>
+        </NoticeCard>
+      ),
+    });
+  }
+  if (sitePasskeysOff && controller.passkeysNotice) {
+    notices.push({
+      id: 'site-passkeys-off',
+      summary: s.sitePasskeysOff,
+      card: (
+        <NoticeCard
+          testId="site-passkeys-off"
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  nav.openMain({ name: 'settings', page: 'sitePasskeys' });
+                }}
+              >
+                <Icon name="globe" className="me-2" />
+                {m.vault.sitePasskeysOpen}
+              </Button>
+              <Button
+                variant="quiet"
+                className="text-warning-text"
+                onClick={() => {
+                  controller.dismissPasskeysNotice();
+                }}
+              >
+                {m.vault.sitePasskeysLater}
+              </Button>
+            </>
+          }
+        >
+          <p>{m.vault.sitePasskeysOff}</p>
         </NoticeCard>
       ),
     });

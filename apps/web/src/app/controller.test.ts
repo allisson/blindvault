@@ -5,6 +5,7 @@ import {
   MEMLIMIT,
   type RecordEnvelope,
   RecordType,
+  createPasskey,
   deriveRecoveryKeys,
   encodeCbor,
   parseRecoveryPhrase,
@@ -2848,5 +2849,54 @@ describe('the blobs of a backup through the controller (backup-format.md §8 ste
       },
     } as unknown as Blob;
     expect(await c.openBackupFile(file)).toEqual({ kind: 'not-a-backup' });
+  });
+});
+
+describe('the notice of stored passkeys off for sites (extension.md §7.1, D338)', () => {
+  async function withPasskey(c: VaultController): Promise<Uint8Array> {
+    const created = await createPasskey('example.com', 'EdDSA');
+    const value: PasskeyValue = {
+      privateKey: created.privateKey,
+      credentialId: Uint8Array.of(5),
+      rpId: 'example.com',
+      userHandle: Uint8Array.of(1),
+      userName: 'ana',
+      createdAt: 0,
+    };
+    return session(c).createItem({
+      templateId: 'login',
+      templateVersion: 1,
+      title: 'Example',
+      fields: [{ type: 'passkey', value }],
+      tags: [],
+    });
+  }
+
+  it('applies only while the vault holds a passkey outside the trash', async () => {
+    const c = await created();
+    expect(c.passkeysNotice).toBe(false);
+    await session(c).createItem({
+      templateId: 'login',
+      templateVersion: 1,
+      title: 'No passkey',
+      fields: [],
+      tags: [],
+    });
+    expect(c.passkeysNotice).toBe(false);
+    const id = await withPasskey(c);
+    expect(c.passkeysNotice).toBe(true);
+    await session(c).trashItem(id);
+    expect(c.passkeysNotice).toBe(false);
+  });
+
+  it('hides on Not now until the next lock, and applies to no locked vault', async () => {
+    const c = await created();
+    await withPasskey(c);
+    c.dismissPasskeysNotice();
+    expect(c.passkeysNotice).toBe(false);
+    c.lock();
+    expect(c.passkeysNotice).toBe(false);
+    expect(await c.unlock(PASSWORD)).toBe('ok');
+    expect(c.passkeysNotice).toBe(true);
   });
 });

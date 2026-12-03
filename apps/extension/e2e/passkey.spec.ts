@@ -8,7 +8,7 @@ import { createHash, verify } from 'node:crypto';
 
 import { type BrowserContext, type Page } from '@playwright/test';
 
-import { createVault } from '../../web/e2e/create.ts';
+import { createVault, openNotices } from '../../web/e2e/create.ts';
 import { expect, test, withHosts } from './fixtures';
 
 const PASSWORD = 'quartz-lantern-velvet-harbor-9214';
@@ -123,7 +123,7 @@ test('a create, then a get signed by the stored passkey, each confirmed in the w
   extensionId,
 }) => {
   test.setTimeout(120_000);
-  await host(context, extensionId);
+  const vault = await host(context, extensionId);
   const page = await site(context);
 
   // A get with no passkey saved offers no Confirm: another authenticator leads (D313).
@@ -200,6 +200,11 @@ test('a create, then a get signed by the stored passkey, each confirmed in the w
     type: 'spki',
   } as const;
   expect(verify('sha256', signed, key, decode(signature))).toBe(true);
+
+  // The vault holds a passkey and the browser holds the permission: no notice (D338).
+  await openNotices(vault);
+  await expect(vault.getByTestId('backup-reminder')).toBeVisible();
+  await expect(vault.getByTestId('site-passkeys-off')).toHaveCount(0);
 });
 
 test('a cross-origin frame’s request names its top origin, and Cancel answers NotAllowedError', async ({

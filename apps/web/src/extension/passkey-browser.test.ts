@@ -6,11 +6,24 @@ function api(granted: boolean, registered: string[] = []) {
   let held = granted;
   let scripts = [...registered];
   const calls: string[] = [];
+  const listeners = { added: new Set<() => void>(), removed: new Set<() => void>() };
+  const event = (set: Set<() => void>) => ({
+    addListener: (l: () => void) => set.add(l),
+    removeListener: (l: () => void) => set.delete(l),
+  });
   return {
     calls,
+    listeners,
+    /** The browser's state changed outside the switch, as in its extension settings. */
+    set: (value: boolean) => {
+      held = value;
+      for (const l of value ? listeners.added : listeners.removed) l();
+    },
     scripts: () => scripts,
     api: {
       permissions: {
+        onAdded: event(listeners.added),
+        onRemoved: event(listeners.removed),
         contains: vi.fn(() => Promise.resolve(held)),
         request: vi.fn(() => {
           calls.push('request');
@@ -95,6 +108,28 @@ describe('passkeySwitch (extension.md §7.1)', () => {
     const none = api(false);
     await passkeySwitch(none.api).restore();
     expect(none.calls).toEqual([]);
+  });
+});
+
+describe('passkeySwitch.watch (D338)', () => {
+  it("calls back on every change of the browser's permissions, until stopped", async () => {
+    const a = api(false);
+    const s = passkeySwitch(a.api);
+    const seen: boolean[] = [];
+    const stop = s.watch(() => {
+      void s.on().then((on) => seen.push(on));
+    });
+    a.set(true);
+    a.set(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(seen).toEqual([true, false]);
+    stop();
+    expect(a.listeners.added.size).toBe(0);
+    expect(a.listeners.removed.size).toBe(0);
+    a.set(true);
+    await Promise.resolve();
+    expect(seen).toEqual([true, false]);
   });
 });
 

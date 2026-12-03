@@ -1,6 +1,7 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { DESKTOP_MIN_WIDTH, type Layout, TABLET_MIN_WIDTH } from '../app/layout';
+import { browserPasskeySwitch } from '../extension/passkey-browser';
 
 const QUERIES = [
   `(min-width: ${String(TABLET_MIN_WIDTH)}px)`,
@@ -36,4 +37,32 @@ function subscribeFine(onChange: () => void): () => void {
 /** Whether the main pointer is fine, a mouse or a trackpad: keyboard hints show only then (D314). */
 export function useFinePointer(): boolean {
   return useSyncExternalStore(subscribeFine, () => window.matchMedia(FINE).matches);
+}
+
+/**
+ * Whether Settings › Passkeys is off, as the browser holds it now (extension.md §7.1, D338):
+ * `false` outside the extension, and until the browser answers.
+ */
+export function useSitePasskeysOff(): boolean {
+  const scripts = useMemo(browserPasskeySwitch, []);
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    if (!scripts) return;
+    let live = true;
+    const read = () => {
+      void scripts.on().then(
+        (on) => {
+          if (live) setOff(!on);
+        },
+        () => undefined,
+      );
+    };
+    read();
+    const stop = scripts.watch(read);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [scripts]);
+  return off;
 }

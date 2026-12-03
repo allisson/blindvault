@@ -37,6 +37,7 @@ const en = {
       checkPhrase: 'Check the Recovery Phrase.',
       refounded: 'The vault was re-founded.',
       leftoverPasskey: 'An old unlock passkey is left.',
+      sitePasskeysOff: 'Sites are not offered your passkeys.',
     },
   },
   about: {
@@ -980,6 +981,10 @@ const en = {
     reminderOldPhrase:
       'No backup made on this device opens with the current Recovery Phrase: make a new one.',
     reminderBackup: 'Make a backup',
+    sitePasskeysOff:
+      'Your vault holds passkeys, but sites are not offered them: “Use BlindVault for passkeys” is off in Settings → Passkeys. Until it is on, the browser answers a site’s passkey request by itself.',
+    sitePasskeysOpen: 'Open Settings → Passkeys',
+    sitePasskeysLater: 'Not now',
   },
   items: {
     new: 'New item',
@@ -1068,6 +1073,7 @@ const en = {
     totpKeep: 'Leave empty to keep the current TOTP secret, or paste a new link or secret.',
     totpPlaceholder: 'otpauth://… or the secret',
     passkeyCreated: 'Created on {date}',
+    passkeyNotOffered: 'Not offered to sites while Settings → Passkeys is off.',
     passkeyRemove: 'Remove the passkey',
     passkeyRemoveTitle: 'Remove the passkey for {rpId}?',
     passkeyRemoveWhen: 'It leaves this item when you save.',
@@ -1567,6 +1573,7 @@ const ptBR: Messages = {
       checkPhrase: 'Confira a Frase de Recuperação.',
       refounded: 'O cofre foi refundado.',
       leftoverPasskey: 'Sobrou uma passkey de desbloqueio antiga.',
+      sitePasskeysOff: 'Os sites não recebem suas passkeys.',
     },
   },
   about: {
@@ -2522,6 +2529,10 @@ const ptBR: Messages = {
     reminderOldPhrase:
       'Nenhum backup feito neste aparelho abre com a Frase de Recuperação atual: faça um novo.',
     reminderBackup: 'Fazer um backup',
+    sitePasskeysOff:
+      'Seu cofre tem passkeys, mas os sites não as recebem: “Usar o BlindVault para passkeys” está desativado em Configurações → Passkeys. Até ativar, o navegador atende sozinho o pedido de passkey de um site.',
+    sitePasskeysOpen: 'Abrir Configurações → Passkeys',
+    sitePasskeysLater: 'Agora não',
   },
   items: {
     new: 'Novo item',
@@ -2609,6 +2620,8 @@ const ptBR: Messages = {
     totpKeep: 'Deixe vazio para manter o segredo TOTP atual, ou cole um novo link ou segredo.',
     totpPlaceholder: 'otpauth://… ou o segredo',
     passkeyCreated: 'Criada em {date}',
+    passkeyNotOffered:
+      'Não é oferecida aos sites enquanto Configurações → Passkeys está desativado.',
     passkeyRemove: 'Remover a passkey',
     passkeyRemoveTitle: 'Remover a passkey de {rpId}?',
     passkeyRemoveWhen: 'Ela sai deste item quando você salvar.',
