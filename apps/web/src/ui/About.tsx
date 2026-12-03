@@ -87,6 +87,11 @@ export function AboutBuild() {
           </div>
         )}
       </dl>
+      {/* The claim of D337, never without what it does not cover. */}
+      <div data-testid="about-post-quantum" className="flex flex-col gap-2 px-1">
+        <p>{m.about.postQuantum}</p>
+        <p className="text-muted">{m.about.postQuantumLimits}</p>
+      </div>
       <div className="flex flex-col gap-2 rounded-card bg-subtle p-4">
         <p>{m.about.informational}</p>
         <p>

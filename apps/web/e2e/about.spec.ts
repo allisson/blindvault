@@ -28,6 +28,19 @@ async function expectAbout(page: Page, hash: string): Promise<void> {
     ),
   ).toBeVisible();
   await expect(about).toContainText('shasum -a 256 -c asset-manifest.txt');
+  // The claim of D337, always with what it does not cover.
+  const postQuantum = about.getByTestId('about-post-quantum');
+  await expect(postQuantum).toContainText(
+    'Hybrid post-quantum cryptography (X25519 + ML-KEM-768) in every key exchange between devices and in the part of a backup the Recovery Phrase opens.',
+  );
+  for (const limit of [
+    'the browser’s DTLS layer',
+    'passkeys stored for sites',
+    'the signatures of the stores and of the APK',
+    'a Recovery Phrase created before this protection',
+  ])
+    await expect(postQuantum).toContainText(limit);
+  await expect(postQuantum).not.toContainText(/quantum-proof|quantum-safe/i);
   const releases = about.getByRole('link', { name: 'Releases on GitHub' });
   await expect(releases).toHaveAttribute('href', 'https://github.com/allisson/blindvault/releases');
   await expect(releases).toHaveAttribute('rel', 'noopener noreferrer');
