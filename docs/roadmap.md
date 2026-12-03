@@ -588,7 +588,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Release v1.0.0-rc.11 with the compact popup of the extension (D331) and its store listings prepared (D330), before the external review
 - [x] Hybrid post-quantum key exchange decided (D337), before the external review
 - [x] D337 specified: `crypto-spec.md` (X-Wing, the `psk` derivations and labels, the sync PSK and keyslot subkeys, the new keyslot), `pairing-protocol.md` version 3, `sync-protocol.md` version 3 (`Noise_XKpsk3`, `Noise_Kpsk0`), `backup-format.md` (keyslot and format version 3), `threat-model.md`, `security-invariants.md` (CRYPTO-INV-031, 032), the test-only Python dependency in `architecture.md`, and `GLOSSARY.md`
-- [ ] The `psk` token in the copied Noise, gated by the cacophony vectors of `Noise_XXpsk3`, `Noise_XKpsk3` and `Noise_Kpsk0` and by `tests/vectors/noise.py`
+- [x] The `psk` token in the copied Noise, gated by the cacophony vectors of `Noise_XXpsk3`, `Noise_XKpsk3` and `Noise_Kpsk0` and by `tests/vectors/noise.py`
 - [ ] X-Wing in `packages/crypto`, gated by its specification's vectors and an independent Python implementation, with negative tests (altered ciphertext, wrong public key, wrong sizes)
 - [ ] Pairing and re-admission at version 3, sync and reconnection at version 3, with no fallback to version 2
 - [ ] The X-Wing recovery keyslot in a new `.bvault` format version: new envelopes with an X-Wing key, Check Recovery Phrase for both kinds, Settings recommending a regeneration for an envelope from before D337, the frozen backups of earlier versions still restoring (D310)

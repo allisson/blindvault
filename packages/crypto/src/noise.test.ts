@@ -39,6 +39,8 @@ interface NoiseVector {
   resp_ephemeral?: string;
   resp_remote_static?: string;
   handshake_hash?: string;
+  init_psks?: string[];
+  resp_psks?: string[];
   messages: { payload: string; ciphertext: string }[];
 }
 
@@ -63,74 +65,242 @@ function keyPair(secretHex: string) {
   return { publicKey: lib().crypto_scalarmult_base(secretKey), secretKey };
 }
 
-const HANDSHAKE_LENGTH: Record<NoisePattern, number> = { XX: 3, KK: 2, K: 1 };
+const HANDSHAKE_LENGTH: Record<NoisePattern, number> = {
+  XX: 3,
+  KK: 2,
+  K: 1,
+  XXpsk3: 3,
+  XKpsk3: 3,
+  Kpsk0: 1,
+};
 
 function patternOf(name: string): NoisePattern {
-  const pattern = /^Noise_(XX|KK|K)_25519_ChaChaPoly_BLAKE2b$/.exec(name)?.[1];
+  const pattern = /^Noise_(XX|KK|K|XXpsk3|XKpsk3|Kpsk0)_25519_ChaChaPoly_BLAKE2b$/.exec(name)?.[1];
   if (!pattern) throw new Error(`unexpected protocol ${name}`);
   return pattern as NoisePattern;
 }
 
-describe('official Noise vectors (D157, D200)', () => {
-  it('covers XX, KK and K from both cacophony and snow', () => {
+/** Plays a vector. With `lateFrom`, each side gets its psk just before that handshake message. */
+function playVector(v: NoiseVector, lateFrom?: number): void {
+  const pattern = patternOf(v.protocol_name);
+  const [initPsk, respPsk] = [v.init_psks?.[0], v.resp_psks?.[0]];
+  const initiator = startNoise(
+    {
+      pattern,
+      initiator: true,
+      prologue: fromHex(v.init_prologue),
+      staticKey: keyPair(v.init_static),
+      ...(v.init_remote_static ? { remoteStaticKey: fromHex(v.init_remote_static) } : {}),
+      ...(initPsk && lateFrom === undefined ? { psk: fromHex(initPsk) } : {}),
+    },
+    bindNoise(fixedDh([fromHex(v.init_ephemeral)])),
+  );
+  const responder = startNoise(
+    {
+      pattern,
+      initiator: false,
+      prologue: fromHex(v.resp_prologue),
+      staticKey: keyPair(v.resp_static),
+      ...(v.resp_remote_static ? { remoteStaticKey: fromHex(v.resp_remote_static) } : {}),
+      ...(respPsk && lateFrom === undefined ? { psk: fromHex(respPsk) } : {}),
+    },
+    bindNoise(fixedDh(v.resp_ephemeral ? [fromHex(v.resp_ephemeral)] : [])),
+  );
+
+  const handshakeLength = HANDSHAKE_LENGTH[pattern];
+  const oneWay = pattern === 'K' || pattern === 'Kpsk0';
+  v.messages.forEach((m, i) => {
+    if (i === lateFrom && initPsk && respPsk) {
+      initiator.setPsk(fromHex(initPsk));
+      responder.setPsk(fromHex(respPsk));
+    }
+    const fromInitiator = oneWay || i % 2 === 0;
+    const [sender, receiver] = fromInitiator ? [initiator, responder] : [responder, initiator];
+    const payload = fromHex(m.payload);
+    if (i < handshakeLength) {
+      expect(toHex(sender.writeMessage(payload))).toBe(m.ciphertext);
+      expect(toHex(receiver.readMessage(fromHex(m.ciphertext)))).toBe(m.payload);
+    } else {
+      expect(toHex(done(sender).transport.encrypt(payload))).toBe(m.ciphertext);
+      expect(toHex(done(receiver).transport.decrypt(fromHex(m.ciphertext)))).toBe(m.payload);
+    }
+  });
+
+  const i = done(initiator);
+  const r = done(responder);
+  expect(toHex(i.handshakeHash)).toBe(toHex(r.handshakeHash));
+  if (v.handshake_hash) expect(toHex(i.handshakeHash)).toBe(v.handshake_hash);
+  expect(toHex(i.remoteStaticKey)).toBe(toHex(keyPair(v.resp_static).publicKey));
+  expect(toHex(r.remoteStaticKey)).toBe(toHex(keyPair(v.init_static).publicKey));
+}
+
+describe('official Noise vectors (D157, D200, D337)', () => {
+  it('covers XX, KK and K from cacophony and snow, and the psk patterns from cacophony', () => {
     const covered = vectors.map((v) => `${v.source} ${v.protocol_name}`).sort();
+    const name = (source: string, p: string) => `${source} Noise_${p}_25519_ChaChaPoly_BLAKE2b`;
     expect(covered).toEqual(
-      ['cacophony', 'snow']
-        .flatMap((source) =>
-          ['K', 'KK', 'XX'].map((p) => `${source} Noise_${p}_25519_ChaChaPoly_BLAKE2b`),
-        )
-        .sort(),
+      [
+        ...['cacophony', 'snow'].flatMap((source) => ['K', 'KK', 'XX'].map((p) => name(source, p))),
+        ...['Kpsk0', 'XKpsk3', 'XXpsk3'].map((p) => name('cacophony', p)),
+      ].sort(),
     );
   });
 
   it.each(vectors.map((v) => [`${v.source} ${v.protocol_name}`, v] as const))(
     'reproduces %s',
     (_name, v) => {
-      const pattern = patternOf(v.protocol_name);
-      const initiator = startNoise(
-        {
-          pattern,
-          initiator: true,
-          prologue: fromHex(v.init_prologue),
-          staticKey: keyPair(v.init_static),
-          ...(v.init_remote_static ? { remoteStaticKey: fromHex(v.init_remote_static) } : {}),
-        },
-        bindNoise(fixedDh([fromHex(v.init_ephemeral)])),
-      );
-      const responder = startNoise(
-        {
-          pattern,
-          initiator: false,
-          prologue: fromHex(v.resp_prologue),
-          staticKey: keyPair(v.resp_static),
-          ...(v.resp_remote_static ? { remoteStaticKey: fromHex(v.resp_remote_static) } : {}),
-        },
-        bindNoise(fixedDh(v.resp_ephemeral ? [fromHex(v.resp_ephemeral)] : [])),
-      );
-
-      const handshakeLength = HANDSHAKE_LENGTH[pattern];
-      const oneWay = pattern === 'K';
-      v.messages.forEach((m, i) => {
-        const fromInitiator = oneWay || i % 2 === 0;
-        const [sender, receiver] = fromInitiator ? [initiator, responder] : [responder, initiator];
-        const payload = fromHex(m.payload);
-        if (i < handshakeLength) {
-          expect(toHex(sender.writeMessage(payload))).toBe(m.ciphertext);
-          expect(toHex(receiver.readMessage(fromHex(m.ciphertext)))).toBe(m.payload);
-        } else {
-          expect(toHex(done(sender).transport.encrypt(payload))).toBe(m.ciphertext);
-          expect(toHex(done(receiver).transport.decrypt(fromHex(m.ciphertext)))).toBe(m.payload);
-        }
-      });
-
-      const i = done(initiator);
-      const r = done(responder);
-      expect(toHex(i.handshakeHash)).toBe(toHex(r.handshakeHash));
-      if (v.handshake_hash) expect(toHex(i.handshakeHash)).toBe(v.handshake_hash);
-      expect(toHex(i.remoteStaticKey)).toBe(toHex(keyPair(v.resp_static).publicKey));
-      expect(toHex(r.remoteStaticKey)).toBe(toHex(keyPair(v.init_static).publicKey));
+      playVector(v);
     },
   );
+
+  // The app derives the psk of XXpsk3 and XKpsk3 from message 2 (crypto-spec.md §13).
+  it.each(
+    vectors
+      .filter((v) => v.protocol_name.includes('psk3'))
+      .map((v) => [v.protocol_name, v] as const),
+  )('reproduces %s with the psk set just before message 3', (_name, v) => {
+    playVector(v, 2);
+  });
+});
+
+describe('the psk modifier (D337)', () => {
+  const psk = new Uint8Array(32).fill(3);
+  const otherPsk = new Uint8Array(32).fill(4);
+  const a = () => keyPair('11'.repeat(32));
+  const b = () => keyPair('22'.repeat(32));
+
+  function start(pattern: NoisePattern, initiator: boolean, noise?: Noise) {
+    const [mine, theirs] = initiator ? [a(), b()] : [b(), a()];
+    return startNoise(
+      {
+        pattern,
+        initiator,
+        prologue,
+        staticKey: mine,
+        // XK: only the initiator knows the peer's static key beforehand; XX: neither does.
+        ...(pattern === 'Kpsk0' || (pattern === 'XKpsk3' && initiator)
+          ? { remoteStaticKey: theirs.publicKey }
+          : {}),
+      },
+      noise,
+    );
+  }
+
+  /** Runs a three-message psk pattern, setting each side's psk (or none) before message 3. */
+  function run3(pattern: 'XXpsk3' | 'XKpsk3', psks: [Uint8Array | null, Uint8Array | null]) {
+    const i = start(pattern, true);
+    const r = start(pattern, false);
+    r.readMessage(i.writeMessage());
+    i.readMessage(r.writeMessage());
+    if (psks[0]) i.setPsk(psks[0]);
+    if (psks[1]) r.setPsk(psks[1]);
+    r.readMessage(i.writeMessage());
+    return { i: done(i), r: done(r) };
+  }
+
+  it.each(['XXpsk3', 'XKpsk3'] as const)('%s agrees when both sides hold the same psk', (p) => {
+    const { i, r } = run3(p, [psk, psk]);
+    expect(toHex(i.handshakeHash)).toBe(toHex(r.handshakeHash));
+    expect(r.transport.decrypt(i.transport.encrypt(Uint8Array.of(1)))).toEqual(Uint8Array.of(1));
+  });
+
+  it.each(['XXpsk3', 'XKpsk3'] as const)('%s fails on message 3 under another psk', (p) => {
+    expect(() => run3(p, [psk, otherPsk])).toThrow(NoiseError);
+  });
+
+  it.each(['XXpsk3', 'XKpsk3'] as const)(
+    '%s fails to write or read message 3 without a psk, and stays failed',
+    (p) => {
+      expect(() => run3(p, [null, psk])).toThrow(NoiseError);
+      expect(() => run3(p, [psk, null])).toThrow(NoiseError);
+      const i = start(p, true);
+      const r = start(p, false);
+      r.readMessage(i.writeMessage());
+      i.readMessage(r.writeMessage());
+      expect(() => i.writeMessage()).toThrow(NoiseError);
+      expect(() => {
+        i.setPsk(psk);
+      }).toThrow(NoiseError);
+      expect(i.result).toBeNull();
+    },
+  );
+
+  it('Kpsk0 fails to write without a psk, and opens only under the same psk', () => {
+    expect(() => start('Kpsk0', true).writeMessage()).toThrow(NoiseError);
+    const sender = start('Kpsk0', true);
+    sender.setPsk(psk);
+    const message = sender.writeMessage(Uint8Array.of(1));
+    const same = start('Kpsk0', false);
+    same.setPsk(psk);
+    expect(same.readMessage(message)).toEqual(Uint8Array.of(1));
+    const other = start('Kpsk0', false);
+    other.setPsk(otherPsk);
+    expect(() => other.readMessage(message)).toThrow(NoiseError);
+    expect(() => start('Kpsk0', false).readMessage(message)).toThrow(NoiseError);
+  });
+
+  it('refuses a second psk, a psk not of 32 bytes, and a psk on a pattern without one', () => {
+    const twice = start('XXpsk3', true);
+    twice.setPsk(psk);
+    expect(() => {
+      twice.setPsk(psk);
+    }).toThrow(NoiseError);
+    expect(() => twice.writeMessage()).toThrow(NoiseError);
+    for (const length of [0, 31, 33]) {
+      expect(() => {
+        start('XKpsk3', true).setPsk(new Uint8Array(length));
+      }).toThrow(NoiseError);
+    }
+    expect(() => {
+      start('XX', true).setPsk(psk);
+    }).toThrow(NoiseError);
+    expect(() =>
+      startNoise({ pattern: 'KK', initiator: true, prologue, staticKey: a(), psk }),
+    ).toThrow(NoiseError);
+  });
+
+  it('refuses a psk once the handshake finished', () => {
+    const i = start('Kpsk0', true);
+    i.setPsk(psk);
+    i.writeMessage();
+    expect(() => {
+      i.setPsk(psk);
+    }).toThrow(NoiseError);
+  });
+
+  // The modifier's MixKey(e) keys message 1, so its empty payload carries a tag (crypto-spec.md §13).
+  it('XXpsk3 sends empty payloads of 48, 96 and 64 bytes', () => {
+    const i = start('XXpsk3', true);
+    const r = start('XXpsk3', false);
+    const lengths: number[] = [];
+    const pass = (m: Uint8Array) => {
+      lengths.push(m.length);
+      return m;
+    };
+    r.readMessage(pass(i.writeMessage()));
+    i.readMessage(pass(r.writeMessage()));
+    i.setPsk(psk);
+    r.setPsk(psk);
+    r.readMessage(pass(i.writeMessage()));
+    expect(lengths).toEqual([48, 96, 64]);
+  });
+
+  it('wipes the psk with the handshake state, finished or failed', () => {
+    const { recorder, destroyed } = recording();
+    const i = start('XXpsk3', true, recorder);
+    const r = start('XXpsk3', false, recorder);
+    r.readMessage(i.writeMessage());
+    i.readMessage(r.writeMessage());
+    i.setPsk(psk);
+    r.setPsk(otherPsk);
+    expect(() => r.readMessage(i.writeMessage())).toThrow(NoiseError);
+    expect(destroyed).toHaveLength(2);
+    for (const buffers of destroyed) {
+      expect(buffers[5]).not.toBeNull();
+      expect(allZero(buffers)).toBe(true);
+    }
+    expect(lib().is_zero(psk)).toBe(false);
+  });
 });
 
 function done(handshake: NoiseHandshake): NoiseResult {
@@ -365,7 +535,7 @@ function recording() {
       writeMessage: writeMessage as typeof noise.handshake.writeMessage,
       readMessage: readMessage as typeof noise.handshake.readMessage,
       destroy(state: HandshakeState) {
-        destroyed.push([state.symmetricState, state.ssk, state.esk, state.rs, state.re]);
+        destroyed.push([state.symmetricState, state.ssk, state.esk, state.rs, state.re, state.psk]);
         noise.handshake.destroy(state);
       },
     },

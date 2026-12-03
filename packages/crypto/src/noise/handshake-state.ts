@@ -1,6 +1,7 @@
 // noise-protocol 3.0.2, handshake-state.js (see LICENSE): the Noise HandshakeState and the
-// handshake patterns. The pattern table is unchanged; the handshake logic has one fix, `split`
-// assigning the CipherStates by role (D200, marked below).
+// handshake patterns. The handshake logic has one fix, `split` assigning the CipherStates by role
+// (D200, marked below), and one addition, the `psk` modifier of the Noise specification (revision
+// 34, §9) with the patterns XXpsk3, XKpsk3 and Kpsk0 (D337, marked below); the original has none.
 // Deviations: TypeScript, with `HandshakeState` a class; `Uint8Array` instead of `sodium_malloc`,
 // and `destroy` wipes with `memzero` instead of `sodium_free`; `assert` from ./assert, and
 // `required` where the original let a null key fail with a TypeError; arrays copied with spread
@@ -43,6 +44,9 @@ const TOK_ES = Symbol('es');
 const TOK_SE = Symbol('se');
 const TOK_EE = Symbol('ee');
 const TOK_SS = Symbol('es');
+// BlindVault addition (D337).
+const TOK_PSK = Symbol('psk');
+const PSKLEN = 32;
 
 export class HandshakeState {
   symmetricState: Uint8Array | null;
@@ -58,6 +62,10 @@ export class HandshakeState {
   re: Uint8Array | null = null;
 
   messagePatterns: symbol[][] | null = null;
+
+  // BlindVault addition (D337): the pattern has a `psk` token, and the psk once set.
+  pskModifier = false;
+  psk: Uint8Array | null = null;
 
   constructor(statelen: number) {
     this.symmetricState = new Uint8Array(statelen);
@@ -130,6 +138,9 @@ export function createHandshake({ dh, hash, cipher, symmetricState, cipherState 
 
     // hashing
     const pat = PATTERNS[handshakePattern as keyof typeof PATTERNS];
+    // BlindVault addition (D337). No psk pattern here has an `e` in a premessage, so the MixKey the
+    // modifier adds to that `e` is not needed below.
+    state.pskModifier = pat.messagePatterns.some((p) => p.includes(TOK_PSK));
 
     for (const pattern of pat.premessages.map((p) => [...p])) {
       const patternRole = pattern.shift();
@@ -192,6 +203,8 @@ export function createHandshake({ dh, hash, cipher, symmetricState, cipherState 
           moffset += epk.byteLength;
 
           symmetricState.mixHash(ss, epk);
+          // BlindVault addition (D337): the psk modifier's MixKey(e.public_key).
+          if (state.pskModifier) symmetricState.mixKey(ss, epk);
 
           break;
         }
@@ -230,6 +243,10 @@ export function createHandshake({ dh, hash, cipher, symmetricState, cipherState 
 
           symmetricState.mixKey(ss, DhResult);
           lib().memzero(DhResult);
+          break;
+        // BlindVault addition (D337).
+        case TOK_PSK:
+          symmetricState.mixKeyAndHash(ss, required(state.psk));
           break;
 
         default:
@@ -284,6 +301,8 @@ export function createHandshake({ dh, hash, cipher, symmetricState, cipherState 
           moffset += dh.PKLEN;
 
           symmetricState.mixHash(ss, re);
+          // BlindVault addition (D337): the psk modifier's MixKey(e.public_key).
+          if (state.pskModifier) symmetricState.mixKey(ss, re);
 
           break;
         }
@@ -337,6 +356,10 @@ export function createHandshake({ dh, hash, cipher, symmetricState, cipherState 
           symmetricState.mixKey(ss, DhResult);
           lib().memzero(DhResult);
           break;
+        // BlindVault addition (D337).
+        case TOK_PSK:
+          symmetricState.mixKeyAndHash(ss, required(state.psk));
+          break;
 
         default:
           throw new Error('Invalid message pattern');
@@ -363,10 +386,22 @@ export function createHandshake({ dh, hash, cipher, symmetricState, cipherState 
   }
   readMessage.bytes = 0;
 
+  // BlindVault addition (D337): the psk, set once, before the message holding the `psk` token. The
+  // state keeps its own copy and wipes it in `destroy`.
+  function setPsk(state: HandshakeState, psk: Uint8Array): void {
+    assert(state instanceof HandshakeState);
+    assert(state.symmetricState != null);
+    assert(state.pskModifier, 'This handshake pattern has no psk');
+    assert(state.psk == null, 'The psk is already set');
+    assert(psk.byteLength === PSKLEN, `psk must be ${String(PSKLEN)} bytes`);
+    state.psk = sodiumBufferCopy(psk);
+  }
+
   return Object.freeze({
     initialize,
     writeMessage,
     readMessage,
+    setPsk,
     destroy,
     SKLEN: dh.SKLEN,
     PKLEN: dh.PKLEN,
@@ -483,6 +518,30 @@ const PATTERNS = Object.freeze({
       [RESPONDER, TOK_E, TOK_EE, TOK_SE, TOK_S, TOK_ES],
     ],
   },
+  // BlindVault addition (D337): the patterns of the Noise specification §9.4.
+  Kpsk0: {
+    premessages: [
+      [INITIATOR, TOK_S],
+      [RESPONDER, TOK_S],
+    ],
+    messagePatterns: [[INITIATOR, TOK_PSK, TOK_E, TOK_ES, TOK_SS]],
+  },
+  XKpsk3: {
+    premessages: [[RESPONDER, TOK_S]],
+    messagePatterns: [
+      [INITIATOR, TOK_E, TOK_ES],
+      [RESPONDER, TOK_E, TOK_EE],
+      [INITIATOR, TOK_S, TOK_SE, TOK_PSK],
+    ],
+  },
+  XXpsk3: {
+    premessages: [],
+    messagePatterns: [
+      [INITIATOR, TOK_E],
+      [RESPONDER, TOK_E, TOK_EE, TOK_S, TOK_ES],
+      [INITIATOR, TOK_S, TOK_SE, TOK_PSK],
+    ],
+  },
 } satisfies Record<string, { premessages: symbol[][]; messagePatterns: symbol[][] }>);
 
 function sodiumBufferCopy(src: Uint8Array): Uint8Array {
@@ -530,6 +589,12 @@ function destroy(state: HandshakeState): void {
   }
 
   state.messagePatterns = null;
+
+  // BlindVault addition (D337).
+  if (state.psk != null) {
+    lib().memzero(state.psk);
+    state.psk = null;
+  }
 }
 
 function toCharCode(s: string): number {

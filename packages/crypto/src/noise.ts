@@ -1,5 +1,5 @@
 // The Noise handshakes of overview §8.2 and crypto-spec.md §13, over the state machine copied from
-// noise-protocol (./noise, D157, D200). This file holds the device's static key, the size limits,
+// noise-protocol (./noise, D157, D200), with the psk modifier added (D337). This file holds the device's static key, the size limits,
 // the wiping and the errors; the handshake logic is the copy's. `packages/sync` runs the messages
 // over the transport.
 
@@ -32,7 +32,7 @@ export class NoiseError extends CryptoError {
   }
 }
 
-export type NoisePattern = 'XX' | 'KK' | 'K';
+export type NoisePattern = 'XX' | 'KK' | 'K' | 'XXpsk3' | 'XKpsk3' | 'Kpsk0';
 
 /** What a finished handshake yields. */
 export interface NoiseResult {
@@ -55,7 +55,7 @@ export class NoiseHandshake {
   #state: HandshakeState | null;
   #result: NoiseResult | null = null;
 
-  /** @internal Use `startNoiseXX`, `startNoiseKK`, `sealNoiseK` or `openNoiseK`. */
+  /** @internal Use `startNoise` or the functions below it. */
   constructor(
     noise: Noise,
     pattern: NoisePattern,
@@ -104,6 +104,21 @@ export class NoiseHandshake {
       lib().memzero(buffer);
       if (split) this.#finish(state, split);
       return payload;
+    } catch {
+      this.destroy();
+      throw new NoiseError();
+    }
+  }
+
+  /**
+   * The 32-byte psk of a psk pattern (D337), set once, before the message holding the `psk` token is
+   * written or read. The handshake keeps its own copy and wipes it with its state. A second psk, a
+   * psk of another length, or one on a pattern without a `psk` token fails the handshake.
+   */
+  setPsk(psk: Uint8Array): void {
+    const state = this.#live();
+    try {
+      this.#noise.handshake.setPsk(state, psk);
     } catch {
       this.destroy();
       throw new NoiseError();
@@ -221,6 +236,8 @@ export function startNoise(
     prologue: Uint8Array;
     staticKey: KeyPair;
     remoteStaticKey?: Uint8Array;
+    /** The psk, for a psk pattern whose psk is known at the start. */
+    psk?: Uint8Array;
   },
   noise: Noise = (defaultNoise ??= bindNoise()),
 ): NoiseHandshake {
@@ -228,7 +245,7 @@ export function startNoise(
   if (publicKey.length !== STATIC_KEY_LENGTH || secretKey.length !== STATIC_KEY_LENGTH) {
     throw new EncodingError('an X25519 key is 32 bytes');
   }
-  return new NoiseHandshake(
+  const handshake = new NoiseHandshake(
     noise,
     options.pattern,
     options.initiator,
@@ -236,6 +253,8 @@ export function startNoise(
     options.staticKey,
     options.remoteStaticKey ?? null,
   );
+  if (options.psk) handshake.setPsk(options.psk);
+  return handshake;
 }
 
 /**
