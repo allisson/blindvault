@@ -305,8 +305,10 @@ builds `clientDataJSON`, hashes it and returns it.
 `apps/android/app/src/main/assets/privileged-apps.json`, filtered to its `release` signatures, pinned
 by date and SHA-256 in a header file, and updated before each release, every package reviewed. A
 package the header file names `excluded`, a debug build so far, is left out; the packages it names as
-not browsers stay for passkeys, as Google lists them, and are left out of autofill (§8, D309).
-`getOrigin` takes the file's JSON as it is. The app never fetches it: that
+not browsers stay for passkeys, as Google lists them, and are left out of autofill (§8, D309) and of
+password requests, whose result names no site (D336): a password request's `getOrigin` takes the list
+without them, so the origin one of them sets is refused. For a passkey `getOrigin` takes the file's JSON
+as it is. The app never fetches it: that
 call would tell Google who uses BlindVault.
 
 ### 7.4 Binding an app to a domain
@@ -397,7 +399,12 @@ answers Credential Manager and finishes the activity:
 | `password` | `userName`, `password`, each 1 to 16384 characters; a `password` request only (D303) | `GetCredentialResponse` with a `PasswordCredential` |
 | `browser` | — | `RESULT_CANCELED` |
 
-Bytes are base64url without padding, each bounded. The shell writes the response JSON: `id` and
+Bytes are base64url without padding, each bounded. A `created` or `asserted` result is signed for the
+request: the first 32 bytes of `authenticatorData` are the SHA-256 of the `rpId` the request names, or
+of a browser's origin host when it names none; an app's `clientDataJSON` is a JSON object whose `type`
+is `webauthn.create` or `webauthn.get` as the request, whose `challenge` is the request's as it names
+it, and whose `origin` is the app's `android:apk-key-hash` (D336). Anything else is refused as an
+invalid result. The shell writes the response JSON: `id` and
 `rawId`, `type` `public-key`, `authenticatorAttachment` `platform`, the `response` keys above,
 `transports` `["internal", "hybrid"]` on create, and `clientExtensionResults`, with `credProps.rk`
 true on create.

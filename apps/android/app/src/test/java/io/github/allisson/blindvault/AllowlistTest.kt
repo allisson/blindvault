@@ -85,6 +85,16 @@ class AllowlistTest {
     }
 
     @Test
+    fun aPasswordTrustsBrowsersOnlyAPasskeyTheWholeList() {
+        // AN-2, D336: a package that is not a browser sets no origin a password is served for, as in autofill.
+        val full = asset.readText()
+        val browsers = browsersOnly(full)
+        assertEquals(browsers, allowlistFor(RequestKind.PASSWORD, full, browsers))
+        assertEquals(full, allowlistFor(RequestKind.GET, full, browsers))
+        assertEquals(full, allowlistFor(RequestKind.CREATE, full, browsers))
+    }
+
+    @Test
     fun endsWithOneNewline() {
         val text = asset.readText()
         assertTrue(text.endsWith("}\n") && !text.endsWith("\n\n"))

@@ -8,6 +8,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.MessageDigest
 import java.util.Base64
 
 // android.md §7.3 to §7.7 (D301, D303): who asks, what the window is told, what the window may answer, and the
@@ -20,28 +21,48 @@ class ProviderTest {
 
     private fun field(length: Int, fill: Int = 1) = b64url(ByteArray(length) { fill.toByte() })
 
+    private fun sha256(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+
+    /** Authenticator data of `length` bytes whose `rpIdHash` is that of `rpId` (§7.7, D336). */
+    private fun authData(length: Int, rpId: String = "example.com") =
+        b64url(sha256(rpId).copyOf(32) + ByteArray(length - 32) { 3 })
+
+    /** The `android:apk-key-hash` origin of `app`'s one certificate, whose SHA-256 is 32 bytes of 0xab. */
+    private val appOrigin = "android:apk-key-hash:" + b64url(ByteArray(32) { 0xab.toByte() })
+
+    /** The window's `clientDataJSON` for an app, padded with spaces to `length` bytes when asked. */
+    private fun clientData(
+        type: String,
+        challenge: String = "AA",
+        origin: String = appOrigin,
+        length: Int? = null,
+    ): String {
+        val json = JSONObject().put("type", type).put("challenge", challenge).put("origin", origin).put("crossOrigin", false).toString()
+        return b64url((if (length == null) json else json.padEnd(length)).toByteArray(Charsets.UTF_8))
+    }
+
     private fun created(app: Boolean = false) = JSONObject()
         .put("kind", "created")
         .put("id", field(32))
         .put("attestationObject", field(120, 2))
-        .put("authenticatorData", field(100, 3))
+        .put("authenticatorData", authData(100))
         .put("publicKey", field(91, 4))
         .put("publicKeyAlgorithm", -7)
-        .also { if (app) it.put("clientDataJSON", field(130, 5)) }
+        .also { if (app) it.put("clientDataJSON", clientData("webauthn.create")) }
 
     private fun asserted(app: Boolean = false) = JSONObject()
         .put("kind", "asserted")
         .put("id", field(32))
-        .put("authenticatorData", field(37, 3))
+        .put("authenticatorData", authData(37))
         .put("signature", field(70, 6))
         .put("userHandle", field(32, 7))
-        .also { if (app) it.put("clientDataJSON", field(130, 5)) }
+        .also { if (app) it.put("clientDataJSON", clientData("webauthn.get")) }
 
     /** The `requestJson` of a passkey request for `rpId`, as Credential Manager passes it; none for a password. */
     private fun requestJson(kind: RequestKind, rpId: String? = "example.com"): String? = when (kind) {
         RequestKind.PASSWORD -> null
         RequestKind.GET -> JSONObject().put("challenge", "AA").also { if (rpId != null) it.put("rpId", rpId) }.toString()
-        RequestKind.CREATE -> JSONObject().put("rp", JSONObject().also { if (rpId != null) it.put("id", rpId) }).toString()
+        RequestKind.CREATE -> JSONObject().put("challenge", "AA").put("rp", JSONObject().also { if (rpId != null) it.put("id", rpId) }).toString()
     }
 
     private fun parse(
@@ -233,18 +254,18 @@ class ProviderTest {
         val c = parse(created(), RequestKind.CREATE, browser) as CallerAnswer.Created
         assertEquals(field(32), c.id)
         assertEquals(field(120, 2), c.attestationObject)
-        assertEquals(field(100, 3), c.authenticatorData)
+        assertEquals(authData(100), c.authenticatorData)
         assertEquals(field(91, 4), c.publicKey)
         assertEquals(-7, c.publicKeyAlgorithm)
         assertNull(c.clientDataJson)
         val withClientData = parse(created(app = true), RequestKind.CREATE, app) as CallerAnswer.Created
-        assertEquals(field(130, 5), withClientData.clientDataJson)
+        assertEquals(clientData("webauthn.create"), withClientData.clientDataJson)
         val a = parse(asserted(), RequestKind.GET, browser) as CallerAnswer.Asserted
         assertEquals(field(70, 6), a.signature)
         assertEquals(field(32, 7), a.userHandle)
         assertNull(a.clientDataJson)
         val appAsserted = parse(asserted(app = true), RequestKind.GET, app) as CallerAnswer.Asserted
-        assertEquals(field(130, 5), appAsserted.clientDataJson)
+        assertEquals(clientData("webauthn.get"), appAsserted.clientDataJson)
         assertEquals(-8, (parse(created().put("publicKeyAlgorithm", -8), RequestKind.CREATE, browser) as CallerAnswer.Created).publicKeyAlgorithm)
     }
 
@@ -353,6 +374,37 @@ class ProviderTest {
     }
 
     @Test
+    fun aPasskeyResultMustBeSignedForTheRequestsRpId() {
+        // AN-1, D336: the authenticator data's rpIdHash is SHA-256 of the rpId the request names.
+        refused(created(app = true).put("authenticatorData", authData(100, "bank.example")), RequestKind.CREATE, app)
+        refused(asserted(app = true).put("authenticatorData", authData(37, "bank.example")), RequestKind.GET, app)
+        refused(created().put("authenticatorData", authData(100, "bank.example")), RequestKind.CREATE, browser)
+        refused(asserted().put("authenticatorData", authData(37, "bank.example")), RequestKind.GET, browser)
+        // The rpId as the request names it, not lowercased.
+        refused(asserted().put("authenticatorData", authData(37, "Example.com")), RequestKind.GET, browser)
+        // A browser's get that names no rpId is signed for its origin's host.
+        val noRpId = requestJson(RequestKind.GET, rpId = null)
+        assertNotNull(parse(asserted(), RequestKind.GET, browser, json = noRpId))
+        refused(asserted().put("authenticatorData", authData(37, "other.com")), RequestKind.GET, browser, json = noRpId)
+    }
+
+    @Test
+    fun anAppsClientDataJsonMustBeTheWindowsForItsRequest() {
+        // AN-1, D336: type, challenge and origin of clientDataJSON, for the request and the app that asked.
+        refused(created(app = true).put("clientDataJSON", clientData("webauthn.get")), RequestKind.CREATE, app)
+        refused(asserted(app = true).put("clientDataJSON", clientData("webauthn.create")), RequestKind.GET, app)
+        refused(asserted(app = true).put("clientDataJSON", clientData("webauthn.get", challenge = "AQ")), RequestKind.GET, app)
+        refused(created(app = true).put("clientDataJSON", clientData("webauthn.create", challenge = "AQ")), RequestKind.CREATE, app)
+        val otherApp = "android:apk-key-hash:" + b64url(ByteArray(32) { 0xcd.toByte() })
+        refused(asserted(app = true).put("clientDataJSON", clientData("webauthn.get", origin = otherApp)), RequestKind.GET, app)
+        refused(asserted(app = true).put("clientDataJSON", clientData("webauthn.get", origin = "https://example.com")), RequestKind.GET, app)
+        refused(asserted(app = true).put("clientDataJSON", b64url("not json".toByteArray())), RequestKind.GET, app)
+        refused(asserted(app = true).put("clientDataJSON", b64url("[1]".toByteArray())), RequestKind.GET, app)
+        // A request whose challenge is missing has nothing to match.
+        refused(asserted(app = true), RequestKind.GET, app, json = JSONObject().put("rpId", "example.com").toString())
+    }
+
+    @Test
     fun refusesAnUnknownOrMistypedKindOrErrorName() {
         refused(JSONObject(), RequestKind.GET, browser)
         for (kind in listOf<Any?>("Created", "created ", "", "error2", "lifecycle", 7, true, null, JSONObject())) {
@@ -403,10 +455,20 @@ class ProviderTest {
                 Triple({ asserted(true) }, RequestKind.GET, app),
             )) {
                 if (!base().has(key)) continue
-                assertNotNull("$key min", parse(base().put(key, field(range.first)), kind, caller))
-                assertNotNull("$key max", parse(base().put(key, field(range.last)), kind, caller))
-                refused(base().put(key, field(range.last + 1)), kind, caller)
-                if (range.first > 1) refused(base().put(key, field(range.first - 1)), kind, caller)
+                // Authenticator data starts with its rpIdHash, and clientDataJSON is JSON (D336): sized, not filled.
+                val type = if (kind == RequestKind.CREATE) "webauthn.create" else "webauthn.get"
+                val sized = { n: Int ->
+                    when (key) {
+                        "authenticatorData" -> authData(n)
+                        "clientDataJSON" -> clientData(type, length = n)
+                        else -> field(n)
+                    }
+                }
+                // No JSON object fits in one byte: the smallest clientDataJSON is refused by its content.
+                if (key != "clientDataJSON") assertNotNull("$key min", parse(base().put(key, sized(range.first)), kind, caller))
+                assertNotNull("$key max", parse(base().put(key, sized(range.last)), kind, caller))
+                refused(base().put(key, sized(range.last + 1)), kind, caller)
+                if (range.first > 1) refused(base().put(key, sized(range.first - 1)), kind, caller)
                 refused(base().put(key, ""), kind, caller)
             }
         }
@@ -489,7 +551,7 @@ class ProviderTest {
                 "response",
                 JSONObject()
                     .put("attestationObject", field(120, 2))
-                    .put("authenticatorData", field(100, 3))
+                    .put("authenticatorData", authData(100))
                     .put("transports", JSONArray(listOf("internal", "hybrid")))
                     .put("publicKey", field(91, 4))
                     .put("publicKeyAlgorithm", -7),
@@ -508,7 +570,7 @@ class ProviderTest {
     fun writesTheCreatedResponseWithClientDataJson() {
         val answer = parse(created(app = true), RequestKind.CREATE, app) as CallerAnswer.Created
         val response = JSONObject(responseJson(answer)).getJSONObject("response")
-        assertEquals(field(130, 5), response.getString("clientDataJSON"))
+        assertEquals(clientData("webauthn.create"), response.getString("clientDataJSON"))
         assertEquals(
             setOf("attestationObject", "authenticatorData", "transports", "publicKey", "publicKeyAlgorithm", "clientDataJSON"),
             keys(response),
@@ -526,7 +588,7 @@ class ProviderTest {
             .put(
                 "response",
                 JSONObject()
-                    .put("authenticatorData", field(37, 3))
+                    .put("authenticatorData", authData(37))
                     .put("signature", field(70, 6))
                     .put("userHandle", field(32, 7)),
             )
@@ -541,7 +603,7 @@ class ProviderTest {
     fun writesTheAssertedResponseWithClientDataJson() {
         val answer = parse(asserted(app = true), RequestKind.GET, app) as CallerAnswer.Asserted
         val response = JSONObject(responseJson(answer)).getJSONObject("response")
-        assertEquals(field(130, 5), response.getString("clientDataJSON"))
+        assertEquals(clientData("webauthn.get"), response.getString("clientDataJSON"))
         assertEquals(setOf("authenticatorData", "signature", "userHandle", "clientDataJSON"), keys(response))
     }
 
