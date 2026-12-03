@@ -1687,10 +1687,14 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
         ("corrupt", "only chunk tagged push", payload_file(small_payload, tags=[T_PUSH])),
         # The final chunk holds at most 65,535 bytes of plaintext: a longer one is a second encoding
         # of the same payload (section 5, review B-01).
+        ("corrupt", "one final chunk of 65,536 bytes of plaintext",
+         payload_file(bv_filler(BV_CHUNK), parts=[bv_filler(BV_CHUNK)], tags=[T_FINAL])),
         ("corrupt", "one final chunk of 65,537 bytes of plaintext",
          payload_file(bv_filler(BV_CHUNK + 1), parts=[bv_filler(BV_CHUNK + 1)], tags=[T_FINAL])),
         ("corrupt", "one final chunk of 65,552 bytes of plaintext",
          payload_file(bv_filler(BV_CHUNK + 16), parts=[bv_filler(BV_CHUNK + 16)], tags=[T_FINAL])),
+        ("corrupt", "a full chunk, then a final chunk of 65,536 bytes of plaintext",
+         payload_file(bv_filler(2 * BV_CHUNK), parts=[bv_filler(BV_CHUNK), bv_filler(BV_CHUNK)])),
         ("corrupt", "a full chunk, then a final chunk of 65,537 bytes of plaintext",
          payload_file(bv_filler(2 * BV_CHUNK + 1), parts=[bv_filler(BV_CHUNK), bv_filler(BV_CHUNK + 1)])),
         ("corrupt", "only chunk tagged rekey", payload_file(small_payload, tags=[T_REKEY])),

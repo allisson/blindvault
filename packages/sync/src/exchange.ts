@@ -261,8 +261,13 @@ export function liveSession<T>(session: SyncSession, options: LiveOptions<T>): L
     { ...options.blobs, answers: true, peerEnds: false },
     outbox,
   );
-  // A failed ask ends the session, which the reader below reports.
-  const ask = () => void blobs.ask().catch(() => undefined);
+  // A failed ask ends the session, which the reader below reports (D335): a failure of the store
+  // already refused, and anything else refuses here.
+  const ask = () =>
+    void blobs
+      .ask()
+      .catch((error: unknown) => session.refuse('protocol-error', error))
+      .catch(() => undefined);
   const push = (records: readonly Uint8Array[]): Promise<void> =>
     outbox.run(() => sendRecords(session, records));
   const done = (async (): Promise<never> => {

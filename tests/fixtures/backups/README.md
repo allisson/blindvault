@@ -2,9 +2,12 @@
 
 Each `<build>.bvault` here was exported by the app of that published build, never by the current
 code, and is never regenerated (`backup-format.md` §9, D310). Beside it, `<build>.json` holds its
-Recovery Phrase, its export password and the summary of the vault it restores to.
-`tests/frozen-backups.test.ts` restores every file with the phrase and with the password, and
-compares the result with the summary.
+Recovery Phrase, its export password and the summary of the vault it restores to: each item's
+template, fields, history, and the values of its fields and of each version, with an attachment
+opened and given by its SHA-256 and a passkey by its public parts and the SHA-256 of its private
+key (D335). `tests/frozen-backups.test.ts` pins the list of files and the SHA-256 of each
+`.bvault`, restores every file with the phrase and with the password, and compares the result with
+the summary.
 
 To add one, at a release that changes the format or the content of a record:
 
@@ -12,11 +15,14 @@ To add one, at a release that changes the format or the content of a record:
    folder, an item in the trash, an item with history, a tombstone, an ES256 and an EdDSA passkey
    (through the extension), and an attachment of more than 64 KiB.
 2. Export it with an export password, and save it here as `<build>.bvault`.
-3. Write `<build>.json` with `build`, `phrase` and `exportPassword`, and run
+3. Add `<build>` and the file's SHA-256 to `FROZEN` in `tests/frozen-backups.test.ts`.
+4. Write `<build>.json` with `build`, `phrase` and `exportPassword`, and run
    `pnpm --filter @blindvault/tests exec vitest run frozen-backups`: the failure prints the summary
-   the file restores to. Check it against what you entered, then add it as `summary`.
+   the file restores to. Check every value against what you entered, then add it as `summary`.
 
-Never edit or replace a file once committed.
+A `.bvault` never changes once committed. Its manifest only gains fields: a key added to the
+summary, as D335 added `values` and `history`, is checked against what the file's generator
+entered, and no key already there changes.
 
 ## v1.0.0-rc.4
 

@@ -4,6 +4,7 @@
 // backup-v2.json are rewritten by the generator and follow the current spec; these files never
 // change, so a change made at once to the spec, the generator and the code cannot pass by them.
 
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 
 import {
@@ -12,17 +13,10 @@ import {
   restoreWithPassword,
   restoreWithPhrase,
 } from '@blindvault/backup';
-import {
-  type KdfPort,
-  Keyring,
-  MEMLIMIT,
-  derivePrfKek,
-  handleKdfRequest,
-  initCrypto,
-  normalizePassword,
-} from '@blindvault/crypto';
+import { Keyring, MEMLIMIT, derivePrfKek, initCrypto, normalizePassword } from '@blindvault/crypto';
+import { inProcessKdfPort } from '@blindvault/crypto/testing';
 import { VaultDatabase } from '@blindvault/storage';
-import { VaultSession } from '@blindvault/vault';
+import { type Field, type Item, VaultSession } from '@blindvault/vault';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -35,25 +29,68 @@ interface Manifest {
   readonly summary?: unknown;
 }
 
-const fixtures = readdirSync(DIR)
-  .filter((f) => f.endsWith('.bvault'))
-  .map((f) => f.slice(0, -'.bvault'.length))
-  .sort();
+/**
+ * Every frozen file and its SHA-256, pinned here (D335): a file replaced, removed or added without
+ * this list changing fails, and an empty directory restores nothing silently.
+ */
+const FROZEN: Readonly<Record<string, string>> = {
+  'v1.0.0-rc.4': 'e6c30881703b8bd9732e9a1018cf6d5483a5c9cba2e60441046c3a867fa4afae',
+};
 
-/** The Argon2id worker, run in this thread: an export password's keyslot holds real parameters. */
-function kdf(): KdfPort {
-  const port: KdfPort = {
-    onmessage: null,
-    onerror: null,
-    postMessage(message) {
-      const data = handleKdfRequest(message, () => performance.now());
-      queueMicrotask(() => port.onmessage?.({ data }));
-    },
-    terminate() {
-      // nothing runs in the background
-    },
+const fixtures = Object.keys(FROZEN).sort();
+
+const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString('hex');
+
+/**
+ * A field's value as a manifest holds it: text as is; an attachment opened, by its SHA-256; a
+ * passkey by its public parts and the SHA-256 of its private key; other bytes in hex.
+ */
+async function fieldValue(session: VaultSession, field: Field): Promise<unknown> {
+  const { value } = field;
+  if (typeof value === 'string') return value;
+  if ('blobId' in value) {
+    const plaintext = await session.openAttachment(value);
+    return {
+      name: value.name,
+      size: value.size,
+      mediaType: value.mediaType,
+      sha256: plaintext === undefined ? null : sha256(plaintext),
+    };
+  }
+  if ('privateKey' in value) {
+    return {
+      rpId: value.rpId,
+      userName: value.userName ?? null,
+      userHandle: hex(value.userHandle),
+      credentialId: hex(value.credentialId),
+      privateKeySha256: sha256(value.privateKey),
+      createdAt: Number(value.createdAt),
+    };
+  }
+  return JSON.parse(
+    JSON.stringify(value, (_key, v: unknown) =>
+      v instanceof Uint8Array ? hex(v) : typeof v === 'bigint' ? Number(v) : v,
+    ),
+  ) as unknown;
+}
+
+/** An item's title, tags, notes and field values, as a manifest holds them. */
+async function itemValues(session: VaultSession, item: Item | undefined) {
+  if (!item) return null;
+  return {
+    title: item.title,
+    tags: [...item.tags],
+    notes: item.notes ?? null,
+    fields: await Promise.all(
+      item.fields.map(async (f) => ({
+        type: f.type,
+        label: f.label ?? null,
+        role: f.role ?? null,
+        value: await fieldValue(session, f),
+      })),
+    ),
   };
-  return port;
 }
 
 /**
@@ -85,13 +122,19 @@ async function summary(contents: ValidatedBackup) {
   try {
     const restored = await session.restoreBlobs(contents);
     const items = await Promise.all(
-      session.items().map(async (v) => ({
-        title: v.item?.title ?? null,
-        templateId: v.item?.templateId ?? null,
-        inTrash: v.inTrash,
-        fields: (v.item?.fields ?? []).map((f) => f.type),
-        versions: (await session.versions(v.id)).length,
-      })),
+      session.items().map(async (v) => {
+        const versions = await session.versions(v.id);
+        return {
+          title: v.item?.title ?? null,
+          templateId: v.item?.templateId ?? null,
+          inTrash: v.inTrash,
+          fields: (v.item?.fields ?? []).map((f) => f.type),
+          versions: versions.length,
+          // Added by D335: the values, which the fields above leave unread.
+          values: await itemValues(session, v.item),
+          history: await Promise.all(versions.map((h) => itemValues(session, h.item))),
+        };
+      }),
     );
     return {
       items: items.sort((a, b) => String(a.title).localeCompare(String(b.title))),
@@ -113,12 +156,18 @@ async function summary(contents: ValidatedBackup) {
 beforeAll(initCrypto);
 
 describe('backups exported by published builds (D310)', () => {
-  it('pairs every frozen file with its manifest', () => {
-    const manifests = readdirSync(DIR)
-      .filter((f) => f.endsWith('.json'))
-      .map((f) => f.slice(0, -'.json'.length))
-      .sort();
-    expect(manifests).toEqual(fixtures);
+  it('holds exactly the pinned files, each unchanged, each with its manifest (D335)', () => {
+    const named = (extension: string) =>
+      readdirSync(DIR)
+        .filter((f) => f.endsWith(extension))
+        .map((f) => f.slice(0, -extension.length))
+        .sort();
+    expect(fixtures.length).toBeGreaterThan(0);
+    expect(named('.bvault')).toEqual(fixtures);
+    expect(named('.json')).toEqual(fixtures);
+    for (const name of fixtures) {
+      expect(sha256(readFileSync(new URL(`${name}.bvault`, DIR)))).toBe(FROZEN[name]);
+    }
   });
 
   it.each(fixtures)(
@@ -133,7 +182,7 @@ describe('backups exported by published builds (D310)', () => {
       const byPassword = await summary(
         await restoreWithPassword(
           new Keyring(),
-          kdf(),
+          inProcessKdfPort(),
           await parseBackup(file),
           normalizePassword(manifest.exportPassword),
         ),

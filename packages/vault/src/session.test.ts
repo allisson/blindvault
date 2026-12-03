@@ -7119,6 +7119,25 @@ describe('blob collection (attachments.md §4, §5, D278)', () => {
       );
     });
 
+    it('collects a blob it writes once no record cites it any more (A-02, CO-04, D335)', async () => {
+      const { session, store } = await create();
+      const a = sealed(1);
+      const id = await session.createItem(attached('Passport', a), [a.stored]);
+      store.blobs.clear();
+      const next = vi.fn<BackupBlobs['blobs']['next']>().mockImplementationOnce(async () => {
+        // Its last citation leaves with commits made after the restore read what it lacks.
+        await session.updateItem(id, login('Passport'));
+        for (let i = 1; i <= HISTORY_LIMIT; i++)
+          await session.updateItem(id, login(`P${String(i)}`));
+        expect((await session.blobGrant().lacking()).length).toBe(0);
+        return { blobId: a.blobId, blob: a.stored.blob };
+      });
+      next.mockResolvedValue(undefined);
+      await session.restoreBlobs({ blobIds: [a.blobId], blobs: { next } });
+      await drained(session);
+      expect(held(store)).toEqual([]);
+    });
+
     it('writes nothing once the vault is locked', async () => {
       const { session, store } = await create();
       const [a, b] = [sealed(1), sealed(2)];

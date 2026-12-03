@@ -131,7 +131,8 @@ export class BlobPhase {
       fresh.push(id.slice());
     }
     if (fresh.length === 0) return;
-    this.#pending.push(...fresh);
+    // One at a time: a spread of every ID overflows the stack past about 150,000 (R-07, D335).
+    for (const id of fresh) this.#pending.push(id);
     // One job for every message of this ask, queued with its IDs: another ask's messages cannot
     // come between them, so the wire keeps the order of `#pending` (S-01).
     await this.#outbox.run(async () => {
