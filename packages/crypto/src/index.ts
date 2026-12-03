@@ -98,6 +98,18 @@ export { PAD_BLOCK, pad, unpad } from './pad';
 export { openLocalConfigPart, sealLocalConfigPart } from './local-config';
 export { PASSWORD_KEYSLOT_AAD, SEALED_KEY_LENGTH, openSealedKey, sealKeyTo } from './keyslot';
 export {
+  XWING_CIPHERTEXT_LENGTH,
+  XWING_PUBLIC_KEY_LENGTH,
+  XWING_SEED_LENGTH,
+  XWING_SHARED_SECRET_LENGTH,
+  type XWingEncapsulation,
+  type XWingKeyPair,
+  generateXWingKeyPair,
+  xwingDecapsulate,
+  xwingEncapsulate,
+  xwingKeyPairFromSeed,
+} from './xwing';
+export {
   type BackupBlobReader,
   type BackupMeta,
   type BackupPayloadMeta,

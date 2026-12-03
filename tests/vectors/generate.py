@@ -1,14 +1,15 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["pynacl==1.6.2", "mnemonic==0.21"]
+# dependencies = ["pynacl==1.6.2", "mnemonic==0.21", "kyber-py==1.2.0"]
 # ///
 """Independent generator for docs/crypto-spec.md, docs/record-content.md, docs/backup-format.md and
 docs/pairing-protocol.md and docs/attachments.md test vectors (v1).
 
-Uses hashlib (BLAKE2b, crypto_kdf) and PyNaCl (AEAD, Argon2id, seed key pair, padding, sealed box,
-secretstream), never the
-TypeScript code, so the TypeScript implementation is checked against a second implementation.
-Inputs are fixed bytes, so the output is deterministic.
+Uses hashlib (BLAKE2b, crypto_kdf, SHA3-256, SHAKE256), PyNaCl (AEAD, Argon2id, seed key pair,
+padding, sealed box, secretstream, X25519) and kyber-py (ML-KEM-768), never the TypeScript code, so
+the TypeScript implementation is checked against a second implementation. Inputs are fixed bytes,
+so the output is deterministic. The X-Wing test vectors of draft-connolly-cfrg-xwing-kem are
+downloaded at a pinned commit and checked against their SHA-256.
 
 Run from the repository root: uv run tests/vectors/generate.py
 """
@@ -20,8 +21,10 @@ import json
 import math
 import struct
 import unicodedata
+import urllib.request
 from pathlib import Path
 
+from kyber_py.ml_kem import ML_KEM_768
 from mnemonic import Mnemonic
 from nacl import bindings, pwhash
 
@@ -50,6 +53,126 @@ def h(b: bytes) -> str:
 
 def seq(start: int, n: int) -> bytes:
     return bytes((start + i) & 0xFF for i in range(n))
+
+
+# --- section 2: X-Wing (D337) ----------------------------------------------------------------
+
+XWING_DRAFT = {
+    "url": "https://raw.githubusercontent.com/dconnolly/draft-connolly-cfrg-xwing-kem/"
+    "984c2f7a93b8f8d8f8073ebb53f9f4ce50b5babd/spec/test-vectors.json",
+    "license": "IETF Trust Legal Provisions (code components: Simplified BSD)",
+    "sha256": "409efe197550b22985b4a0419418a0c5f2c2b193426c55bd998399ec8d3e614d",
+}
+XWING_LABEL = b"\\.//^\\"
+assert XWING_LABEL.hex() == "5c2e2f2f5e5c"
+XWING_PK, XWING_CT, MLKEM_PK, MLKEM_CT, MLKEM_Q = 1216, 1120, 1184, 1088, 3329
+
+
+class XWingRefused(Exception):
+    pass
+
+
+def _xwing_expand(seed: bytes):
+    assert len(seed) == 32
+    e = hashlib.shake_256(seed).digest(96)
+    ek, dk = ML_KEM_768._keygen_internal(e[0:32], e[32:64])
+    sk_x = e[64:96]
+    return ek, dk, sk_x, bindings.crypto_scalarmult_base(sk_x)
+
+
+def _xwing_combiner(ss_m: bytes, ss_x: bytes, ct_x: bytes, pk_x: bytes) -> bytes:
+    return hashlib.sha3_256(ss_m + ss_x + ct_x + pk_x + XWING_LABEL).digest()
+
+
+def _mlkem_modulus_ok(ek: bytes) -> bool:
+    """FIPS 203 §7.2: every 12-bit coefficient of the encoded vector is below q."""
+    t = ek[: 384 * 3]
+    for i in range(0, len(t), 3):
+        a, b, c = t[i], t[i + 1], t[i + 2]
+        if (a | (b & 0x0F) << 8) >= MLKEM_Q or (b >> 4 | c << 4) >= MLKEM_Q:
+            return False
+    return True
+
+
+def xwing_keypair(seed: bytes) -> bytes:
+    ek, _, _, pk_x = _xwing_expand(seed)
+    return ek + pk_x
+
+
+def xwing_encaps(pk: bytes, eseed: bytes) -> tuple[bytes, bytes]:
+    """(ciphertext, sharedSecret); refuses what libsodium's _enc refuses (crypto-spec.md §2)."""
+    assert len(pk) == XWING_PK and len(eseed) == 64
+    pk_m, pk_x = pk[:MLKEM_PK], pk[MLKEM_PK:]
+    if not _mlkem_modulus_ok(pk_m):
+        raise XWingRefused("modulus")
+    ek_x = eseed[32:64]
+    ct_x = bindings.crypto_scalarmult_base(ek_x)
+    try:
+        ss_x = bindings.crypto_scalarmult(ek_x, pk_x)
+    except RuntimeError:
+        raise XWingRefused("x25519") from None
+    ss_m, ct_m = ML_KEM_768._encaps_internal(pk_m, eseed[0:32])
+    return ct_m + ct_x, _xwing_combiner(ss_m, ss_x, ct_x, pk_x)
+
+
+def xwing_decaps(ct: bytes, seed: bytes) -> bytes:
+    assert len(ct) == XWING_CT
+    _, dk, sk_x, pk_x = _xwing_expand(seed)
+    ss_m = ML_KEM_768.decaps(dk, ct[:MLKEM_CT])
+    ct_x = ct[MLKEM_CT:]
+    return _xwing_combiner(ss_m, bindings.crypto_scalarmult(sk_x, ct_x), ct_x, pk_x)
+
+
+def xwing_vectors() -> dict:
+    with urllib.request.urlopen(XWING_DRAFT["url"]) as response:
+        data = response.read()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != XWING_DRAFT["sha256"]:
+        raise SystemExit(f"X-Wing draft vectors: SHA-256 {digest}, expected {XWING_DRAFT['sha256']}")
+    draft = json.loads(data)
+    assert len(draft) == 3
+    # This X-Wing must agree with the draft's before it writes any vector.
+    for d in draft:
+        seed, eseed = bytes.fromhex(d["seed"]), bytes.fromhex(d["eseed"])
+        assert d["sk"] == d["seed"] and xwing_keypair(seed).hex() == d["pk"], "X-Wing key pair"
+        ct, ss = xwing_encaps(bytes.fromhex(d["pk"]), eseed)
+        assert ct.hex() == d["ct"] and ss.hex() == d["ss"], "X-Wing encapsulation"
+        assert xwing_decaps(ct, seed).hex() == d["ss"], "X-Wing decapsulation"
+
+    seeds = [seq(0x40, 32), seq(0x60, 32)]
+    eseeds = [seq(0x80, 64), seq(0xC0, 64)]
+    pairs = [{"seed": h(sd), "publicKey": h(xwing_keypair(sd))} for sd in seeds]
+    encs = []
+    for sd, es in zip(seeds, eseeds):
+        ct, ss = xwing_encaps(xwing_keypair(sd), es)
+        assert xwing_decaps(ct, sd) == ss
+        encs.append({"seed": h(sd), "eseed": h(es), "ciphertext": h(ct), "sharedSecret": h(ss)})
+
+    ct, ss = xwing_encaps(xwing_keypair(seeds[0]), eseeds[0])
+    altered = []
+    for part, index in (("ml-kem", 0), ("x25519", MLKEM_CT)):
+        t = bytearray(ct)
+        t[index] ^= 1
+        other = xwing_decaps(bytes(t), seeds[0])
+        assert other != ss
+        altered.append({"part": part, "seed": h(seeds[0]), "ciphertext": h(bytes(t)), "sharedSecret": h(other),
+                        "originalSharedSecret": h(ss)})
+
+    pk = xwing_keypair(seeds[0])
+    over_q = bytearray(pk)
+    over_q[0], over_q[1] = 0xFF, over_q[1] | 0x0F  # first coefficient 4095
+    zero_x = pk[:MLKEM_PK] + bytes(32)
+    refused = []
+    for reason, bad in (("modulus", bytes(over_q)), ("x25519", zero_x)):
+        try:
+            xwing_encaps(bad, eseeds[0])
+            raise AssertionError(f"X-Wing accepted a public key refused for {reason}")
+        except XWingRefused as e:
+            assert str(e) == reason
+        refused.append({"reason": reason, "publicKey": h(bad)})
+
+    return {"draftSource": XWING_DRAFT, "draft": draft, "keyPairs": pairs, "encapsulations": encs,
+            "alteredCiphertexts": altered, "refusedPublicKeys": refused}
 
 
 # --- section 3: layout -----------------------------------------------------------------------
@@ -3033,6 +3156,8 @@ def main() -> None:
         ],
         "keyslotKeyPair": {"seed": h(keyslot_seed), "publicKey": h(keyslot_pk), "secretKey": h(keyslot_sk)},
     }
+
+    v["xwing"] = xwing_vectors()
 
     # ids
     version_id = blake2b(layout(ITEM_ID, u64(HLC[0]), u32(HLC[1]), HLC[2]), 16, key=k_version)
