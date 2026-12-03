@@ -14,6 +14,9 @@ function listened<T extends unknown[]>() {
   };
 }
 
+/** Window 99 is the passkey confirmation window, a `popup`; any other is a browser window. */
+const POPUP = 99;
+
 function api(focused = true) {
   const focus = listened<[number]>();
   const idle = listened<[string]>();
@@ -22,6 +25,7 @@ function api(focused = true) {
       WINDOW_ID_NONE: -1,
       onFocusChanged: focus,
       getLastFocused: () => Promise.resolve({ focused }),
+      get: (windowId: number) => Promise.resolve({ type: windowId === POPUP ? 'popup' : 'normal' }),
     },
     idle: { onStateChanged: idle },
     runtime: { sendMessage: vi.fn(() => Promise.resolve()) },
@@ -40,7 +44,7 @@ function page() {
 }
 
 describe('the extension’s lock signals (extension.md §3.2, D284)', () => {
-  it('counts the browser without focus as hidden, not the session host’s tab', () => {
+  it('counts the browser without focus as hidden, not the session host’s tab', async () => {
     const { a, focus } = api();
     const s = extensionLockSignals(() => a, page().signals);
     const hidden = vi.fn();
@@ -50,10 +54,28 @@ describe('the extension’s lock signals (extension.md §3.2, D284)', () => {
     expect(s.hidden()).toBe(true);
     expect(hidden).toHaveBeenLastCalledWith(true);
     focus.fire(12);
-    expect(s.hidden()).toBe(false);
+    await vi.waitFor(() => {
+      expect(s.hidden()).toBe(false);
+    });
     expect(hidden).toHaveBeenLastCalledWith(false);
     focus.fire(13);
+    await Promise.resolve();
     expect(hidden).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not count the focus of the passkey window, which a site opens (EX-02, D333)', async () => {
+    const { a, focus } = api();
+    const s = extensionLockSignals(() => a, page().signals);
+    s.hidden();
+    focus.fire(-1);
+    focus.fire(POPUP);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(s.hidden()).toBe(true);
+    // A browser window's focus read late does not undo a later loss of focus.
+    focus.fire(12);
+    focus.fire(-1);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(s.hidden()).toBe(true);
   });
 
   it('reads the focus the browser has at start', async () => {

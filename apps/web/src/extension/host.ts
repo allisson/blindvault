@@ -49,6 +49,8 @@ export interface HostDeps {
   readonly activity: () => void;
   /** The popup copied: the session host clears the clipboard after `seconds` (§6.3). */
   readonly copied: (seconds: number) => void;
+  /** The popup wrote a copy once the vault locked: the session host clears it now (EX-05). */
+  readonly cleared: () => void;
   readonly now: () => number;
   /** The browser's tabs, for `matches` and filling; absent outside the extension. */
   readonly tabs?: TabsPort | undefined;
@@ -62,7 +64,9 @@ const LOGIN = 'login';
  * The types that are the user's interaction, each taken only from its sender (`HOST_SENDERS`), so
  * the only ones that restart the auto-lock (§3.2, D284). A passkey request comes from any page the
  * user visits, and the window's details from its loading: never activity, or a site would hold the
- * vault open (E-01).
+ * vault open (E-01). A choice in the window counts once accepted, and only one that uses or saves a
+ * passkey: a site opens the window, so its Cancel and "Another authenticator", which take no delay
+ * (P-02), are not the user's work in the vault (EX-04, D333).
  */
 const ACTIVITY: ReadonlySet<HostType> = new Set<HostType>([
   'status',
@@ -72,8 +76,16 @@ const ACTIVITY: ReadonlySet<HostType> = new Set<HostType>([
   'fill',
   'lock',
   'command-fill',
-  'confirm-choice',
 ]);
+
+/** A choice of the confirmation window that used or saved a passkey (EX-04). */
+function usedVault(request: Request, answered: Answer): boolean {
+  return (
+    request.type === 'confirm-choice' &&
+    answered.ok &&
+    ['use', 'save', 'save-new'].includes(request.choice.choice)
+  );
+}
 
 function session(app: HostApp): VaultSession | undefined {
   return app.status.kind === 'unlocked' ? app.status.session : undefined;
@@ -210,6 +222,12 @@ export async function answer(request: Request, deps: HostDeps): Promise<Answer> 
       deps.copied(clearSeconds);
       return { v: 1, id, ok: true, value, clearSeconds };
     }
+    case 'copy-written':
+      // The timer runs from the write; a lock between the answer and the write already cleared,
+      // before the popup wrote, so the copy is cleared now (§6.3, EX-05, D333).
+      if (s) deps.copied(s.preferences.clipboardClearSeconds);
+      else deps.cleared();
+      return { v: 1, id, ok: true };
     case 'matches': {
       if (!s) return refusal(id, 'locked');
       const page = await pageOf(deps.tabs, request.tabId);
@@ -291,10 +309,17 @@ export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
       respond(refusal(parsed.kind === 'invalid' ? parsed.id : parsed.request.id, 'invalid'));
       return false;
     }
-    if (ACTIVITY.has(parsed.request.type as HostType)) deps.activity();
-    answer(parsed.request, deps).then(respond, () => {
-      respond(refusal(parsed.request.id, 'invalid'));
-    });
+    const { request } = parsed;
+    if (ACTIVITY.has(request.type as HostType)) deps.activity();
+    answer(request, deps).then(
+      (answered) => {
+        if (usedVault(request, answered)) deps.activity();
+        respond(answered);
+      },
+      () => {
+        respond(refusal(request.id, 'invalid'));
+      },
+    );
     return true;
   });
   let unlocked = session(deps.app) !== undefined;

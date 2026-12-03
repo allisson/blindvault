@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   type PopupRuntime,
   copy,
+  copyWritten,
   fill,
   fillShortcut,
   matches,
@@ -79,6 +80,16 @@ describe('the popup’s messages (extension.md §4, D286)', () => {
     });
     const refused = runtime((m) => ({ v: 1, id: m.id, ok: false, error: 'locked' }));
     await expect(copy(refused.r, 'a'.repeat(32), 'password')).resolves.toBe('locked');
+  });
+
+  it('tells the session host the copy is written, carrying nothing (EX-05, D333)', async () => {
+    const { r, sent } = runtime((m) => ok(m, {}));
+    await copyWritten(r);
+    expect(sent).toHaveBeenCalledWith({
+      v: 1,
+      id: expect.any(Number) as unknown,
+      type: 'copy-written',
+    });
   });
 
   it('asks the matching items of a tab, and reads why none can match', async () => {

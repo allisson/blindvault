@@ -3,8 +3,10 @@
 # the maintainer's machine: the key never reaches CI, as the APK's (D270). Downloads the ZIP and the
 # asset manifest the release workflow attached, checks their attestations against the tag, checks
 # every file of the package against the manifest, packs the files with Chrome under the key, and
-# checks that the CRX holds the pinned public key and the same files. The CRX is then uploaded by
-# hand in the store's Package tab (docs/store-listing.md §8).
+# checks that the CRX holds the pinned public key and the same files. The CRX is written to the
+# current directory and uploaded by hand in the store's Package tab (docs/store-listing.md §8); the
+# work directory is removed on any exit. The key goes to Chrome as a PEM file: keep that file on
+# encrypted media, mounted only to sign (D333).
 #
 #   apps/extension/build/sign-crx.sh <tag> <private key PEM>
 #
@@ -40,6 +42,7 @@ fi
 
 zip="blindvault-chrome-$version.zip"
 work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 gh release download "$tag" -R "$repo" -D "$work" -p "$zip" -p asset-manifest-chrome.txt
 for file in "$zip" asset-manifest-chrome.txt; do
   gh attestation verify "$work/$file" -R "$repo" \
@@ -80,7 +83,9 @@ if [ "$listed" != "$held" ]; then
   exit 1
 fi
 
-echo "Signed and checked: $crx"
-echo "sha256 $(shasum -a 256 "$crx" | cut -d' ' -f1)"
+out="$PWD/blindvault-chrome-$version.crx"
+mv "$crx" "$out"
+echo "Signed and checked: $out"
+echo "sha256 $(shasum -a 256 "$out" | cut -d' ' -f1)"
 echo "asset manifest sha256 $(shasum -a 256 "$work/asset-manifest-chrome.txt" | cut -d' ' -f1)"
 echo "Upload it in the Chrome Web Store's Package tab (docs/store-listing.md §8)."

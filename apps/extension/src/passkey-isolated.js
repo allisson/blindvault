@@ -20,6 +20,26 @@
     return typeof value === 'object' && value !== null && !Array.isArray(value);
   }
 
+  /**
+   * Whether the browser would let this frame call WebAuthn (§7.2, D333): a frame below the top one
+   * holds the Permissions Policy feature of the call. Read in this isolated world, whose `document`
+   * the page cannot replace. Firefox has no `featurePolicy`: there a frame of another origin than
+   * the top one is refused, delegated or not. The page's focus is the service worker's to check.
+   * @param {string} type
+   */
+  function allowed(type) {
+    const doc = /** @type {any} */ (window.document);
+    if (window.top === window) return true;
+    const feature =
+      type === 'passkey-create' ? 'publickey-credentials-create' : 'publickey-credentials-get';
+    if (doc.featurePolicy) return doc.featurePolicy.allowsFeature(feature) === true;
+    try {
+      return /** @type {any} */ (window.top).location.origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  }
+
   /** @param {string} request @param {unknown} result */
   function back(request, result) {
     if (!relayed.delete(request)) return;
@@ -41,6 +61,11 @@
     if (type !== 'passkey-create' && type !== 'passkey-get') return;
     if (typeof request !== 'string' || !REQUEST.test(request) || relayed.has(request)) return;
     relayed.add(request);
+    // An undelegated frame opens no window: the browser refuses it (EX-01).
+    if (!allowed(type)) {
+      back(request, BROWSER);
+      return;
+    }
     const id = next++;
     // Accepted at once by the session host; any other answer, or none, hands the call to the
     // browser (§7.7 Route, step 3).

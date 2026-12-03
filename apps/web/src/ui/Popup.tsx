@@ -4,6 +4,7 @@ import {
   type PopupRuntime,
   type HostState,
   copy,
+  copyWritten,
   fill,
   lock,
   matches,
@@ -156,6 +157,7 @@ export function Popup({
       }
       try {
         await navigator.clipboard.writeText(result.value);
+        void copyWritten(runtime);
         setNote(undefined);
         setCopied((last) => ({
           text: format(m.popup.copied, { seconds: String(result.clearSeconds) }),

@@ -20,7 +20,7 @@
  * @property {string} [url]
  * @property {string | undefined} [origin]
  * @property {number | undefined} [frameId]
- * @property {{ id?: number, url?: string } | undefined} [tab]
+ * @property {{ id?: number, url?: string, active?: boolean, windowId?: number } | undefined} [tab]
  *
  * @typedef {object} Api The part of `chrome.*` this script uses.
  * @property {object} runtime
@@ -37,7 +37,9 @@
  * @property {(properties: { url: string, pinned: boolean, active?: boolean }) => Promise<unknown>} tabs.create
  * @property {(tabId: number, message: unknown, options: { frameId: number }) => Promise<unknown>} tabs.sendMessage
  * @property {(tabId: number, properties: { active: boolean }) => Promise<unknown>} tabs.update
- * @property {{ update: (windowId: number, properties: { focused: boolean }) => Promise<unknown> }} windows
+ * @property {object} windows
+ * @property {(windowId: number, properties: { focused: boolean }) => Promise<unknown>} windows.update
+ * @property {(windowId: number) => Promise<{ focused?: boolean }>} windows.get
  * @property {Offscreen} [offscreen] Chrome only.
  *
  * @typedef {{ writeText: (text: string) => Promise<void> }} Clipboard Firefox's event page's.
@@ -265,6 +267,24 @@ export function parseRequest(message, sender, api) {
   return object(result) ? { type: t, tabId, frameId, request, result } : null;
 }
 
+/**
+ * Whether the page asking has the focus, as the browser requires of a WebAuthn call: its tab the
+ * active one of a focused window. Read from the browser, never from the page, so a background tab
+ * opens no window and takes no focus (§7.2, EX-01, D333). The frame's own rule, its Permissions
+ * Policy, is the isolated script's.
+ * @param {Api} api
+ * @param {Sender} sender
+ */
+export async function pageFocused(api, sender) {
+  const tab = sender.tab;
+  if (tab?.active !== true || !index(tab.windowId)) return false;
+  try {
+    return (await api.windows.get(tab.windowId)).focused === true;
+  } catch {
+    return false;
+  }
+}
+
 /** How long the service worker waits for a new session host to listen (§7.4). */
 export const FORWARD_TRIES = 80;
 export const FORWARD_PAUSE = 250;
@@ -274,6 +294,15 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** @type {Promise<unknown> | undefined} A session host being created, so two requests make one. */
 let creating;
+
+/**
+ * @type {Map<string, { cancelled: boolean }>} The requests being forwarded, by tab, frame and
+ * request: a cancel that comes while the session host loads is kept for them, not lost (EX-03).
+ */
+const forwarding = new Map();
+
+/** @param {{ tabId: number, frameId: number, request: string }} r */
+const forwardKey = (r) => `${String(r.tabId)}:${String(r.frameId)}:${r.request}`;
 
 /**
  * Hands a passkey request to the session host (§7.7 Route, step 2), creating one pinned in the
@@ -287,28 +316,55 @@ export async function forwardPasskey(api, request, wait = pause) {
   if (!creating && !(await findHost(api)) && !creating) {
     creating = api.tabs.create({ url: api.runtime.getURL(HOST_PAGE), pinned: true, active: false });
   }
-  await creating?.finally(() => {
-    creating = undefined;
-  });
-  const message = { v: 1, id: 0, ...request };
-  for (let i = 0; i < FORWARD_TRIES; i++) {
-    const answer = await api.runtime.sendMessage(message).catch(() => undefined);
-    // No answer: the session host is still loading, or no page listens yet.
-    if (answer !== undefined && answer !== null) {
-      return object(answer) && answer.v === 1 && answer.id === 0 && answer.ok === true;
+  const key = forwardKey(request);
+  const state = { cancelled: false };
+  forwarding.set(key, state);
+  try {
+    await creating?.finally(() => {
+      creating = undefined;
+    });
+    const message = { v: 1, id: 0, ...request };
+    for (let i = 0; i < FORWARD_TRIES && !state.cancelled; i++) {
+      const answer = await api.runtime.sendMessage(message).catch(() => undefined);
+      // No answer: the session host is still loading, or no page listens yet.
+      if (answer !== undefined && answer !== null) {
+        const accepted = object(answer) && answer.v === 1 && answer.id === 0 && answer.ok === true;
+        // Aborted while the session host took it: that request ends there (P-03, EX-03).
+        if (accepted && state.cancelled) await sendCancel(api, request);
+        return accepted;
+      }
+      await wait(FORWARD_PAUSE);
     }
-    await wait(FORWARD_PAUSE);
+    return false;
+  } finally {
+    forwarding.delete(key);
   }
-  return false;
 }
 
 /**
- * Tells the session host the page aborted its call (§7.7 Route, P-03). With no session host there
- * is no request to end, and none is created.
+ * @param {Api} api
+ * @param {{ request: string, tabId: number, frameId: number }} r
+ */
+async function sendCancel(api, r) {
+  const { request, tabId, frameId } = r;
+  await api.runtime
+    .sendMessage({ v: 1, id: 0, type: 'passkey-cancel', request, tabId, frameId })
+    .catch(() => undefined);
+}
+
+/**
+ * Tells the session host the page aborted its call (§7.7 Route, P-03). A request still being
+ * forwarded is ended by the forward, so a session host still loading does not lose the cancel
+ * (EX-03). With no session host there is no request to end, and none is created.
  * @param {Api} api
  * @param {Extract<Handled, { type: 'passkey-cancel' }>} cancel
  */
 export async function cancelPasskey(api, cancel) {
+  const forwarded = forwarding.get(forwardKey(cancel));
+  if (forwarded) {
+    forwarded.cancelled = true;
+    return;
+  }
   if (!(await findHost(api))) return;
   await api.runtime.sendMessage({ v: 1, id: 0, ...cancel });
 }
@@ -374,9 +430,12 @@ export function start(api, clipboard) {
         return true;
       }
       if (request.type === 'passkey-create' || request.type === 'passkey-get') {
-        forwardPasskey(api, request).then((accepted) => {
-          (accepted ? ok : refuse)();
-        }, refuse);
+        // A page without the focus goes to the browser, which refuses it (EX-01).
+        pageFocused(api, sender)
+          .then((focused) => (focused ? forwardPasskey(api, request) : false))
+          .then((accepted) => {
+            (accepted ? ok : refuse)();
+          }, refuse);
         return true;
       }
       const work = request.type === 'open-host' ? openHost(api) : clearClipboard(api, clipboard);

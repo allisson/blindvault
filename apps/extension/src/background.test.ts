@@ -9,6 +9,7 @@ import {
   cancelPasskey,
   forwardPasskey,
   openHost,
+  pageFocused,
   parseRequest,
   start,
   updateAvailable,
@@ -41,7 +42,10 @@ function api(contexts: { documentUrl?: string; tabId: number; windowId: number }
       update: vi.fn(() => Promise.resolve()),
       sendMessage: vi.fn(() => Promise.resolve()),
     },
-    windows: { update: vi.fn(() => Promise.resolve()) },
+    windows: {
+      update: vi.fn(() => Promise.resolve()),
+      get: vi.fn((windowId: number) => Promise.resolve({ focused: windowId === 1 })),
+    },
   };
 }
 
@@ -264,7 +268,8 @@ const FRAME = {
   url: 'https://ads.example/frame',
   origin: 'https://ads.example',
   frameId: 4,
-  tab: { id: 9, url: 'https://site.example/login' },
+  // The active tab of the focused window, as a page calling WebAuthn is (EX-01).
+  tab: { id: 9, url: 'https://site.example/login', active: true, windowId: 1 },
 };
 const GET = { v: 1, type: 'passkey-get', id: 3, request: REQUEST, options: OPTIONS };
 const FORWARDED = {
@@ -395,6 +400,58 @@ describe('passkey requests (extension.md §7.2, §7.7, D289)', () => {
     });
     expect(b.runtime.sendMessage).toHaveBeenCalledTimes(3);
     expect(wait).toHaveBeenCalledTimes(2);
+  });
+
+  const CANCEL = { type: 'passkey-cancel' as const, request: REQUEST, tabId: 9, frameId: 4 };
+
+  it.each([
+    ['the active tab of a focused window', { active: true, windowId: 1 }, true],
+    ['a tab in the background', { active: false, windowId: 1 }, false],
+    ['the active tab of a window without the focus', { active: true, windowId: 2 }, false],
+    ['a tab with no window', { active: true }, false],
+  ])('takes the focus of %s from the browser (EX-01, D333)', async (_name, tab, focused) => {
+    await expect(
+      pageFocused(api([]), { ...FRAME, tab: { id: 9, url: FRAME.tab.url, ...tab } }),
+    ).resolves.toBe(focused);
+  });
+
+  it('hands a request of a page without the focus to the browser, forwarding nothing (EX-01, D333)', async () => {
+    const b = api([HOST]);
+    start(b);
+    const respond = vi.fn();
+    const background = { ...FRAME, tab: { ...FRAME.tab, active: false, windowId: 1 } };
+    expect(b.listeners.message?.(GET, background, respond)).toBe(true);
+    await vi.waitFor(() => {
+      expect(respond).toHaveBeenCalledWith({ v: 1, id: 3, ok: false, error: 'invalid' });
+    });
+    expect(b.runtime.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('keeps a cancel that comes while the session host loads, and forwards no more (EX-03)', async () => {
+    const contexts: (typeof HOST)[] = [];
+    const b = api(contexts);
+    b.runtime.sendMessage.mockRejectedValue(new Error('Receiving end does not exist.'));
+    const wait = vi.fn(async () => {
+      // The page aborts once the session host's tab exists, before it listens.
+      contexts.push(HOST);
+      await cancelPasskey(b, CANCEL);
+    });
+    await expect(forwardPasskey(b, FORWARDED as never, wait)).resolves.toBe(false);
+    expect(b.runtime.sendMessage).toHaveBeenCalledTimes(1);
+    expect(b.runtime.sendMessage).not.toHaveBeenCalledWith(expect.objectContaining(CANCEL));
+  });
+
+  it('ends a request the session host took while the page aborted it (EX-03)', async () => {
+    const b = api([HOST]);
+    b.runtime.sendMessage.mockImplementationOnce((async () => {
+      await cancelPasskey(b, CANCEL);
+      return { v: 1, id: 0, ok: true };
+    }) as never);
+    await expect(forwardPasskey(b, FORWARDED as never)).resolves.toBe(true);
+    expect(b.runtime.sendMessage).toHaveBeenLastCalledWith({ v: 1, id: 0, ...CANCEL });
+    // The forward over, a cancel goes straight to the session host again.
+    await cancelPasskey(b, CANCEL);
+    expect(b.runtime.sendMessage).toHaveBeenCalledTimes(3);
   });
 
   it('gives up when no session host ever listens', async () => {

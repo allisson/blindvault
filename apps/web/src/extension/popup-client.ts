@@ -179,6 +179,14 @@ export async function copy(
   return refused(a);
 }
 
+/**
+ * Tells the session host the copy is in the clipboard, so its clear runs from the write, or at
+ * once when the vault locked in between (§6.3, EX-05).
+ */
+export async function copyWritten(runtime: PopupRuntime): Promise<void> {
+  await ask(runtime, { type: 'copy-written' });
+}
+
 export async function lock(runtime: PopupRuntime): Promise<void> {
   await ask(runtime, { type: 'lock' });
 }

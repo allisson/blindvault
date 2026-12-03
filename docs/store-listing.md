@@ -127,7 +127,10 @@ The package is apps/extension/dist/blindvault-firefox-<version>.zip, and apps/ex
    exists, opt in to verified CRX uploads in the Package tab with the public key pinned in
    `apps/extension/build/crx-public-key.pem`, whose private key is kept offline (D330).
 3. **Chrome Web Store, later uploads.** Sign the ZIP into a CRX with
-   `apps/extension/build/sign-crx.sh <tag> <key>` and upload the CRX.
+   `apps/extension/build/sign-crx.sh <tag> <key>`, which writes `blindvault-chrome-<version>.crx`
+   to the current directory and removes its work directory on any exit, and upload the CRX. The
+   key is handed to Chrome as a PEM file, so that file lives on encrypted media, mounted only to
+   sign (D333).
 4. **AMO.** Upload the ZIP as a listed version, attach the source archive of §7, and paste the
    notes of §6 and §7.
 5. **After the first upload of each store.** Download the package the store serves and check it

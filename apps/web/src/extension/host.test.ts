@@ -96,7 +96,7 @@ function tabsAt(url: string | undefined, fillResult: unknown = 'filled') {
 }
 
 function deps(a = app(), tabs: TabsPort | undefined = tabsAt('https://mail.example.com/').port) {
-  return { app: a, activity: vi.fn(), copied: vi.fn(), now: () => 59_000, tabs };
+  return { app: a, activity: vi.fn(), copied: vi.fn(), cleared: vi.fn(), now: () => 59_000, tabs };
 }
 
 describe('searchLogins (D286)', () => {
@@ -166,6 +166,23 @@ describe('answer (extension.md §4, §6.3)', () => {
       clearSeconds: 45,
     });
     expect(d.copied).toHaveBeenCalledWith(45);
+  });
+
+  it('restarts the clear’s timer once the popup wrote, or clears at once after a lock (EX-05, D333)', async () => {
+    const d = deps();
+    await expect(answer(req({ type: 'copy-written' }), d)).resolves.toEqual({
+      v: 1,
+      id: 7,
+      ok: true,
+    });
+    expect(d.copied).toHaveBeenCalledWith(45);
+    expect(d.cleared).not.toHaveBeenCalled();
+    const locked = deps(app(false));
+    await expect(answer(req({ type: 'copy-written' }), locked)).resolves.toMatchObject({
+      ok: true,
+    });
+    expect(locked.cleared).toHaveBeenCalledTimes(1);
+    expect(locked.copied).not.toHaveBeenCalled();
   });
 
   it('copies the user name, and the current TOTP code (RFC 6238 at 59 s)', async () => {
@@ -640,9 +657,35 @@ describe('serveHost (extension.md §4)', () => {
     });
     expect(p.opened).toHaveLength(1);
     expect(d.activity).not.toHaveBeenCalled();
-    // The user's click in the window is activity.
-    send({ v: 1, type: 'confirm-choice', id: 6, token: 'c'.repeat(32), choice: 'cancel' }, CONFIRM);
-    expect(d.activity).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a choice in the window as activity only once it used or saved a passkey (EX-04, D333)', async () => {
+    const { r, send } = runtime();
+    const outcomes: (true | 'locked')[] = [true, true, 'locked', true, true, true];
+    const choose = vi.fn(() => Promise.resolve(outcomes.shift() ?? true));
+    const d = { ...deps(), passkeys: { choose } as unknown as PasskeyHost };
+    serveHost(r, d);
+    const token = 'c'.repeat(32);
+    const credentialId = '01';
+    const itemId = 'd'.repeat(32);
+    const choices = [
+      { choice: 'cancel' },
+      { choice: 'browser' },
+      { choice: 'use', credentialId },
+      { choice: 'use', credentialId },
+      { choice: 'save', itemId },
+      { choice: 'save-new' },
+    ];
+    const counted: number[] = [];
+    for (const [i, choice] of choices.entries()) {
+      const { respond } = send({ v: 1, type: 'confirm-choice', id: i, token, ...choice }, CONFIRM);
+      await vi.waitFor(() => {
+        expect(respond).toHaveBeenCalled();
+      });
+      counted.push(d.activity.mock.calls.length);
+    }
+    // Cancel, the browser and a refused use count nothing; an accepted use or save does.
+    expect(counted).toEqual([0, 0, 0, 1, 2, 3]);
   });
 
   it('ends a request the page aborted, on the service worker’s word only (P-03)', async () => {

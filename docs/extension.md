@@ -108,8 +108,8 @@ both archives and both manifest hashes; `docs/build.md` describes how to check a
 
 | Lock | Extension | Web, as before |
 | --- | --- | --- |
-| Auto-lock | 1 to 60 min without activity; activity is an interaction with the session host, the popup, a fill or a choice in the confirmation window, never browsing, and never a passkey request a page makes or a window loading its details (D305) | 1 to 60 min (D151) |
-| Hidden-app lock | the browser as a whole without focus (`windows.onFocusChanged` reports `WINDOW_ID_NONE`) for the set time, immediately to 15 min | the page hidden (D54, D151) |
+| Auto-lock | 1 to 60 min without activity; activity is an interaction with the session host, the popup, a fill or an accepted choice in the confirmation window that uses or saves a passkey, never browsing, never a passkey request a page makes or a window loading its details (D305), and never Cancel or "Another authenticator" in a window a site opened (D333) | 1 to 60 min (D151) |
+| Hidden-app lock | the browser as a whole without focus (`windows.onFocusChanged` reports `WINDOW_ID_NONE`) for the set time, immediately to 15 min; only the focus of a `normal` window ends it, never that of the confirmation window, which a site's request opens with the focus (D333) | the page hidden (D54, D151) |
 | Operating-system lock | at once, when `idle.onStateChanged` reports `locked`; Firefox's `idle` never reports it, so in Firefox there is none and the auto-lock and the hidden-app lock remain (D311) | — |
 | Manual | the popup's Lock button, or the session host's | the app's |
 
@@ -138,6 +138,7 @@ timer.
 | popup | `fill` `{tabId, itemId}` | done, or `locked`, `not-found`, `page`, `no-match`, `no-field`, `no-target` (no sign-in field) or `moved` (§6, D287) |
 | popup | `search` `{query}` | at most 50 Login items outside the trash whose title, user name or URL holds every term: title, user name, item ID (D286) |
 | popup | `copy` `{itemId, field}` | the value, for the popup to write to the clipboard (§6.3) |
+| popup | `copy-written` | done; carries nothing: the popup wrote the copy, and the clear's timer starts again, or the clear runs at once when the vault locked in between (§6.3, D333) |
 | popup, confirmation window, service worker | `lock` | done |
 | popup, confirmation window | `open-host` | answered by the service worker: the session host focused or created (D286) |
 | service worker | `command-fill` `{tabId}` | `filled`, or `popup`: the service worker opens the popup (§6.2) |
@@ -262,7 +263,11 @@ instead, so the app's lock shortcut (D197) keeps its meaning there (D286).
 
 The popup copies a user name, a password or the current TOTP code with `navigator.clipboard
 .writeText`, since the popup has the focus; the `copy` answer starts the clear's timer in the
-session host. The clear after the set time (D54, D151) is timed by the session host, for the
+session host, and `copy-written`, sent once the write succeeded, starts it again from the write;
+when the vault locked between the answer and the write, the lock's clear came first, and
+`copy-written` clears at once (D333). A popup that closes on the lock between its write and
+`copy-written` leaves the copy without a clear, the residue D333 accepts. The clear after the set
+time (D54, D151) is timed by the session host, for the
 popup's copies and its own, and done by a context that can write to the clipboard without the
 focus, as measured (D282): the session host sends `clipboard-clear` to the service worker, which on
 Chrome creates an offscreen document with reason `CLIPBOARD`, writing an empty string through
@@ -291,7 +296,16 @@ session host's views when the switch is off: they are fields of items.
   straight to the original (D283).
 - It serializes the `publicKey` options and sends them to the isolated content script with a
   random request ID. The isolated script forwards them to the service worker with
-  `runtime.sendMessage`.
+  `runtime.sendMessage`. Both apply first the browser's own rules for a WebAuthn call, which the
+  MAIN-world script's replacement skips. The isolated script checks that a frame below the top one
+  holds the Permissions Policy feature of the call (`publickey-credentials-get` or `-create`,
+  through `document.featurePolicy.allowsFeature`, which the page cannot replace in that world); in
+  a browser without `featurePolicy` (Firefox), a frame of another origin than the top one fails.
+  The service worker checks that the page has the focus: `sender.tab.active`, in a window that
+  `windows.get` reports focused; a frame's own `document.hasFocus()` is not the browser's rule,
+  which is the page's focus. On a failure the call goes back to the browser at once, with no
+  window, so a background tab or an undelegated ad frame neither opens a window nor takes the
+  focus (D333).
 - The service worker takes the origin, `frameId` and top frame's origin only from `MessageSender`
   (`sender.origin`, `sender.frameId`, `sender.tab.url`), never from the message, and forwards the
   request to the session host. A message whose sender has no tab, or no `sender.origin`, is
@@ -440,7 +454,9 @@ which gives the page its own error.
    answered. The service worker drops it when its sender has no tab, and otherwise hands
    `{request, tabId, frameId}`, `tabId` and `frameId` from `MessageSender`, to an existing session
    host, creating none. The session host ends the pending request only when all three match, so a
-   page ends no other frame's request (D305).
+   page ends no other frame's request (D305). A cancel that comes while the service worker still
+   forwards that request, the session host loading, is kept for it: the forward stops, or, when the
+   session host took the request meanwhile, the service worker sends the cancel after it (D333).
 
 **Result.**
 

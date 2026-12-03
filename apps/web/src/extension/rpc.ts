@@ -26,6 +26,8 @@ export type Request =
       readonly itemId: string;
       readonly field: Copyable;
     }
+  /** The popup wrote a copy to the clipboard: the clear's timer starts again, or the clear runs. */
+  | { readonly v: 1; readonly type: 'copy-written'; readonly id: number }
   | { readonly v: 1; readonly type: 'lock'; readonly id: number }
   | { readonly v: 1; readonly type: 'matches'; readonly id: number; readonly tabId: number }
   | {
@@ -79,6 +81,7 @@ export const HOST_TYPES = [
   'status',
   'search',
   'copy',
+  'copy-written',
   'lock',
   'matches',
   'fill',
@@ -96,6 +99,7 @@ const TYPES: ReadonlySet<string> = new Set<RequestType | 'passkey-answer'>([
   'status',
   'search',
   'copy',
+  'copy-written',
   'lock',
   'matches',
   'fill',
@@ -116,6 +120,7 @@ const KEYS: Readonly<Record<RequestType | 'passkey-answer', readonly string[]>> 
   status: [],
   search: ['query'],
   copy: ['itemId', 'field'],
+  'copy-written': [],
   lock: [],
   matches: ['tabId'],
   fill: ['tabId', 'itemId'],
@@ -387,6 +392,7 @@ export const HOST_SENDERS: Readonly<Record<HostType, readonly string[]>> = {
   status: [POPUP_PAGE],
   search: [POPUP_PAGE],
   copy: [POPUP_PAGE],
+  'copy-written': [POPUP_PAGE],
   matches: [POPUP_PAGE],
   fill: [POPUP_PAGE],
   lock: [POPUP_PAGE, CONFIRM_PAGE, ...WORKER_PAGES],
