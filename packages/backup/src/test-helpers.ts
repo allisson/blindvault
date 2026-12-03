@@ -5,17 +5,19 @@ import { createHash } from 'node:crypto';
 import { type KdfPort, type KdfRequest, normalizePassword } from '@blindvault/crypto';
 
 import vectorsV1 from '../test-vectors/backup-v1.json' with { type: 'json' };
-import vectors from '../test-vectors/backup-v2.json' with { type: 'json' };
+import vectorsV2 from '../test-vectors/backup-v2.json' with { type: 'json' };
+import vectors from '../test-vectors/backup-v3.json' with { type: 'json' };
 
 import { EXPORT_KDF } from './format';
 
-/** The version-2 vectors, written by this app; `vectorsV1` are still read. */
-export { vectors, vectorsV1 };
+/** The version-3 vectors, written by this app; `vectorsV1` and `vectorsV2` are still read. */
+export { vectors, vectorsV1, vectorsV2 };
 
 /** Each format version's vectors, for the tests that run on both. */
 export const VECTOR_SETS = [
   ['version 1', vectorsV1],
-  ['version 2', vectors],
+  ['version 2', vectorsV2],
+  ['version 3', vectors],
 ] as const;
 
 export type Vectors = (typeof VECTOR_SETS)[number][1];

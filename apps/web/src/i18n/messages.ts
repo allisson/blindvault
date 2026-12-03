@@ -1254,6 +1254,8 @@ const en = {
     recoveryCreated: 'The current Recovery Phrase was created on {date} ({id}).',
     recoveryNoBackup:
       'No backup made on this device opens with the current Recovery Phrase yet: make one in Settings → Backup.',
+    recoveryNotPostQuantum:
+      'This Recovery Phrase was created before BlindVault protected backups against future quantum computers, so the backups it opens lack that protection. Regenerate the Recovery Phrase, then make a new backup.',
     regenSteps: {
       warn: 'Read the warning',
       phrase: 'Write down the new phrase',
@@ -1330,6 +1332,8 @@ const en = {
     backupNotSaved: 'The backup file was not saved. Make the backup again to save it.',
     backupMissing:
       'This backup lacks the attachments of: {titles}. Their files are not on this device yet: sync with a device that holds them, then make a new backup.',
+    backupNotPostQuantum:
+      'This backup is not protected against future quantum computers: the current Recovery Phrase was created before that protection. Regenerate it in Settings → Recovery Phrase, then make a new backup.',
     backupMasterKey:
       'Whoever opens this backup with its export password holds the vault’s Master Key for good. If the export password and a copy of the backup are ever exposed together, the vault must be re-founded.',
     exportPassword: 'Export password',
@@ -2788,6 +2792,8 @@ const ptBR: Messages = {
     recoveryCreated: 'A Frase de Recuperação atual foi criada em {date} ({id}).',
     recoveryNoBackup:
       'Nenhum backup feito neste aparelho abre com a Frase de Recuperação atual ainda: faça um em Configurações → Backup.',
+    recoveryNotPostQuantum:
+      'Esta Frase de Recuperação foi criada antes de o BlindVault proteger os backups contra computadores quânticos futuros, então os backups que ela abre não têm essa proteção. Regenere a Frase de Recuperação e depois faça um novo backup.',
     regenSteps: {
       warn: 'Ler o aviso',
       phrase: 'Anotar a nova frase',
@@ -2864,6 +2870,8 @@ const ptBR: Messages = {
     backupNotSaved: 'O arquivo do backup não foi salvo. Faça o backup de novo para salvá-lo.',
     backupMissing:
       'Este backup não tem os anexos de: {titles}. Os arquivos deles ainda não estão neste aparelho: sincronize com um aparelho que os tenha e faça um novo backup.',
+    backupNotPostQuantum:
+      'Este backup não está protegido contra computadores quânticos futuros: a Frase de Recuperação atual foi criada antes dessa proteção. Regenere-a em Configurações → Frase de Recuperação e depois faça um novo backup.',
     backupMasterKey:
       'Quem abrir este backup com a senha de exportação passa a ter a Chave Mestra do cofre para sempre. Se a senha de exportação e uma cópia do backup forem expostas juntas, o cofre precisará ser refundado.',
     exportPassword: 'Senha de exportação',

@@ -305,6 +305,40 @@ function sortedHex(ids: readonly Uint8Array[]): Uint8Array[] {
 }
 
 /** A backup file's parts as the one file the browser makes of them. */
+/**
+ * Replaces the held envelope, under a later HLC and a new phraseId, with one made before D337 for
+ * the same phrase: its keyslot public key is the X25519 one (D337).
+ */
+function plantEnvelopeBeforeD337(store: MemoryStore, words: string) {
+  const keys = keysOf(store);
+  const phrase = typed(words);
+  const header: RecordHeader = {
+    recordFormatVersion: RECORD_FORMAT_VERSION,
+    recordType: RecordType.recoveryEnvelope,
+    recordId: recoveryEnvelopeRecordId(keys.vaultId),
+    keyEpoch: 1,
+    hlc: hlcAt(T0 + 1000),
+    deleted: false,
+  };
+  store.put({
+    recordType: RecordType.recoveryEnvelope,
+    recordId: header.recordId,
+    envelope: sealRecoveryEnvelope(
+      header,
+      keys.vaultId,
+      keys.vaultKey,
+      phrase.envelopeKey,
+      keys.masterKey,
+      new Map<CborValue, CborValue>([
+        ['keyslotPublicKey', phrase.keyslotPublicKey],
+        ['phraseCreatedAt', T0],
+        ['phraseId', randomId()],
+      ]),
+    ),
+  });
+  phrase.keyring.wipeAll();
+}
+
 function joined(file: BackupFile): Uint8Array {
   const bytes = new Uint8Array(file.parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
@@ -595,10 +629,14 @@ describe('Recovery Envelope (§5.4, D2, D16, D24, D179)', () => {
     expect(verified.vaultKey).toBeDefined();
   });
 
-  it('carries the keyslot public key derived from the phrase, a phraseId and its date', async () => {
+  it('carries the X-Wing keyslot public key of the phrase, a phraseId and its date (D337)', async () => {
     const { session, store, words, clock } = await create();
     const recovery = must(session.recovery);
-    expect(recovery.keyslotPublicKey).toEqual(typed(words).keyslotPublicKey);
+    // An envelope holding both keys would fail verification: the X25519 one is not written.
+    expect(recovery.keyslot).toEqual({
+      kind: 'xwing',
+      publicKey: typed(words).keyslotXWingPublicKey,
+    });
     expect(recovery.phraseId).toHaveLength(16);
     expect(recovery.phraseCreatedAt).toBe(clock.t);
     const again = await unlock(store);
@@ -620,8 +658,9 @@ describe('Recovery Envelope (§5.4, D2, D16, D24, D179)', () => {
     for (const text of phraseTraces(words)) {
       expect(persisted.some((bytes) => contains(bytes, utf8(text)))).toBe(false);
     }
-    const { keyslotPublicKey } = typed(words);
+    const { keyslotXWingPublicKey, keyslotPublicKey } = typed(words);
     // The public key is in the metadata, encrypted: never in the clear.
+    expect(persisted.some((bytes) => contains(bytes, keyslotXWingPublicKey))).toBe(false);
     expect(persisted.some((bytes) => contains(bytes, keyslotPublicKey))).toBe(false);
   });
 
@@ -660,12 +699,12 @@ describe('Check Recovery Phrase (§5.4, D24, D179, D180)', () => {
   function replaceEnvelope(
     store: MemoryStore,
     words: string,
-    over: { masterKey?: SymmetricKey; publicKey?: Uint8Array },
+    over: { masterKey?: SymmetricKey; keyslot?: [string, Uint8Array] },
   ) {
     const keys = keysOf(store);
     const phrase = typed(words);
     const metadata = new Map<CborValue, CborValue>([
-      ['keyslotPublicKey', over.publicKey ?? phrase.keyslotPublicKey],
+      over.keyslot ?? ['keyslotXWingPublicKey', phrase.keyslotXWingPublicKey],
       ['phraseCreatedAt', T0],
       ['phraseId', randomId()],
     ]);
@@ -721,8 +760,25 @@ describe('Check Recovery Phrase (§5.4, D24, D179, D180)', () => {
 
   it('reports an envelope whose keyslot public key the phrase does not derive (D24)', async () => {
     const { store, words } = await create();
-    replaceEnvelope(store, words, { publicKey: typed((await create()).words).keyslotPublicKey });
+    const other = typed((await create()).words);
+    replaceEnvelope(store, words, {
+      keyslot: ['keyslotXWingPublicKey', other.keyslotXWingPublicKey],
+    });
     expect((await unlock(store)).checkRecoveryPhrase(words)).toBe('public-key-mismatch');
+    replaceEnvelope(store, words, { keyslot: ['keyslotPublicKey', other.keyslotPublicKey] });
+    expect((await unlock(store)).checkRecoveryPhrase(words)).toBe('public-key-mismatch');
+  });
+
+  it('checks an envelope made before D337 against the X25519 key of the phrase (D337)', async () => {
+    const { store, words } = await create();
+    plantEnvelopeBeforeD337(store, words);
+    const session = await unlock(store);
+    expect(session.recovery?.keyslot).toEqual({
+      kind: 'x25519',
+      publicKey: typed(words).keyslotPublicKey,
+    });
+    expect(session.checkRecoveryPhrase(words)).toBe('opens');
+    expect(session.checkRecoveryPhrase((await create()).words)).toBe('wrong-phrase');
   });
 
   it('reports an envelope that opens to another Master Key (D180)', async () => {
@@ -840,8 +896,12 @@ describe('backup export (§10, D36, D64, D115, D181)', () => {
     const file = await session.exportBackup({ kek: kek(keyring), method: 'password' });
 
     expect(file.exportedAt).toBe(T0 + 5000);
+    expect(file.recoveryKeyslot).toBe('xwing');
     const { parsed, payload, keyring: opened } = await openWithPhrase(joined(file), words);
-    expect(parsed.header.keyslots.map((k) => k.type)).toEqual(['recovery']);
+    expect(parsed.version).toBe(3);
+    expect(parsed.header.keyslots.map((k) => [k.type, 'kind' in k ? k.kind : ''])).toEqual([
+      ['recovery', 'xwing'],
+    ]);
     expect(parsed.header.phraseId).toEqual(session.recovery?.phraseId);
     expect(parsed.header.phraseCreatedAt).toBe(session.recovery?.phraseCreatedAt);
     expect(payload.vaultId).toEqual(session.vaultId);
@@ -855,6 +915,19 @@ describe('backup export (§10, D36, D64, D115, D181)', () => {
     await expect(openWithPhrase(joined(file), other)).rejects.toThrow(
       expect.objectContaining({ reason: 'wrong-secret' }),
     );
+    opened.wipeAll();
+  });
+
+  it('exports under an X25519 keyslot for an envelope made before D337, and says so (D337)', async () => {
+    const { store, keyring, words } = await create();
+    plantEnvelopeBeforeD337(store, words);
+    const session = await unlock(store);
+    const file = await session.exportBackup({ kek: kek(keyring), method: 'password' });
+    expect(file.recoveryKeyslot).toBe('x25519');
+    const { parsed, keyring: opened } = await openWithPhrase(joined(file), words);
+    expect(parsed.version).toBe(3);
+    expect(parsed.header.keyslots[0]).toMatchObject({ type: 'recovery', kind: 'x25519' });
+    expect(parsed.header.phraseId).toEqual(session.recovery?.phraseId);
     opened.wipeAll();
   });
 
@@ -1135,7 +1208,7 @@ describe('Recovery Phrase regeneration (§5.4, D2, D73, D74, D98, D185)', () => 
     const phrase = newPhrase();
     const recovery = deriveRecoveryKeys(phrase.keyring, phrase.entropy);
     const metadata = new Map<CborValue, CborValue>([
-      ['keyslotPublicKey', recovery.keyslotPublicKey],
+      ['keyslotXWingPublicKey', recovery.keyslotXWingPublicKey],
       ['phraseCreatedAt', hlc.physicalMs],
       ['phraseId', randomId()],
       ...extra,
@@ -1182,6 +1255,20 @@ describe('Recovery Phrase regeneration (§5.4, D2, D73, D74, D98, D185)', () => 
     return idKey(a) === idKey(b);
   }
 
+  it('replaces an envelope made before D337 with an X-Wing one (D337)', async () => {
+    const { store, clock, words } = await create();
+    plantEnvelopeBeforeD337(store, words);
+    const session = await unlock(store, clock);
+    expect(session.recovery?.keyslot.kind).toBe('x25519');
+    clock.t += 5000;
+    const { recovery, words: next } = await regenerate(session);
+    expect(recovery.keyslot).toEqual({
+      kind: 'xwing',
+      publicKey: typed(next).keyslotXWingPublicKey,
+    });
+    expect((await unlock(store, clock)).recovery?.keyslot.kind).toBe('xwing');
+  });
+
   it('replaces only the envelope, in one commit with the new phraseId as the last seen (Gate B)', async () => {
     const { session, store, clock, words } = await create();
     const id = await session.createItem(login());
@@ -1207,7 +1294,10 @@ describe('Recovery Phrase regeneration (§5.4, D2, D73, D74, D98, D185)', () => 
     expect(header.hlc.deviceId).toEqual(session.deviceId);
     expect(recovery.phraseId).not.toEqual(before.phraseId);
     expect(recovery.phraseCreatedAt).toBe(T0 + 5000);
-    expect(recovery.keyslotPublicKey).toEqual(typed(next).keyslotPublicKey);
+    expect(recovery.keyslot).toEqual({
+      kind: 'xwing',
+      publicKey: typed(next).keyslotXWingPublicKey,
+    });
     expect(session.recovery).toEqual(recovery);
     expect(session.lastPhraseId).toEqual(recovery.phraseId);
     expect(session.checkRecoveryPhrase(next)).toBe('opens');
@@ -1715,7 +1805,7 @@ describe('forgotten password reset with the Recovery Phrase (§5.4, §14, D173, 
       recovery.envelopeKey,
       masterKey,
       new Map<CborValue, CborValue>([
-        ['keyslotPublicKey', recovery.keyslotPublicKey],
+        ['keyslotXWingPublicKey', recovery.keyslotXWingPublicKey],
         ['phraseId', randomId()],
         ['phraseCreatedAt', T0],
       ]),
@@ -2270,7 +2360,7 @@ describe('backup merge (§10, D13, D57, D64, D182)', () => {
     const recovery = deriveRecoveryKeys(keyring, generateRecoveryPhrase(keyring).entropy);
     const phraseId = randomId();
     const metadata = new Map<CborValue, CborValue>([
-      ['keyslotPublicKey', recovery.keyslotPublicKey],
+      ['keyslotXWingPublicKey', recovery.keyslotXWingPublicKey],
       ['phraseCreatedAt', T0 + 5000],
       ['phraseId', phraseId],
     ]);
@@ -2338,7 +2428,7 @@ describe('backup merge (§10, D13, D57, D64, D182)', () => {
     const held = must(a.session.recovery);
     const phrase = typed(a.words);
     const metadata = new Map<CborValue, CborValue>([
-      ['keyslotPublicKey', held.keyslotPublicKey],
+      ['keyslotXWingPublicKey', held.keyslot.publicKey],
       ['phraseCreatedAt', held.phraseCreatedAt],
       ['phraseId', held.phraseId],
     ]);
@@ -6327,7 +6417,7 @@ describe('sync transfer (sync-protocol.md §7 to §9, D69, D73, D109, D222)', ()
       phrase.envelopeKey,
       keys.masterKey,
       new Map<CborValue, CborValue>([
-        ['keyslotPublicKey', held.keyslotPublicKey],
+        ['keyslotXWingPublicKey', held.keyslot.publicKey],
         ['phraseCreatedAt', held.phraseCreatedAt],
         ['phraseId', held.phraseId],
       ]),

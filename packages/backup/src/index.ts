@@ -12,6 +12,8 @@ export {
   type ParsedBackup,
   type PasswordKeyslot,
   type RecoveryKeyslot,
+  type X25519RecoveryKeyslot,
+  type XWingRecoveryKeyslot,
   bytesSource,
   encodeHeader,
   openBackup,

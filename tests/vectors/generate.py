@@ -11,6 +11,8 @@ the TypeScript implementation is checked against a second implementation. Inputs
 so the output is deterministic. The X-Wing test vectors of draft-connolly-cfrg-xwing-kem are
 downloaded at a pinned commit and checked against their SHA-256.
 
+The backup vectors are written for formatVersions 1, 2 and 3, the last with the X-Wing recovery keyslot (D337).
+
 Run from the repository root: uv run tests/vectors/generate.py
 """
 
@@ -19,6 +21,7 @@ import hashlib
 import hmac
 import json
 import math
+import os
 import struct
 import unicodedata
 import urllib.request
@@ -33,6 +36,7 @@ OUT = ROOT / "packages/crypto/test-vectors/crypto-v1.json"
 OUT_CONTENT = ROOT / "packages/vault/test-vectors/content-v1.json"
 OUT_BACKUP = ROOT / "packages/backup/test-vectors/backup-v1.json"
 OUT_BACKUP_V2 = ROOT / "packages/backup/test-vectors/backup-v2.json"
+OUT_BACKUP_V3 = ROOT / "packages/backup/test-vectors/backup-v3.json"
 OUT_PAIRING = ROOT / "packages/sync/test-vectors/pairing-v3.json"
 OUT_SYNC = ROOT / "packages/sync/test-vectors/sync-v3.json"
 OUT_BLOB = ROOT / "packages/crypto/test-vectors/blob-v1.json"
@@ -516,7 +520,10 @@ def verify(data: bytes, vault_id: bytes, vault_keys: dict, k_vkwrap: bytes, k_ve
             if not isinstance(content, dict):
                 raise Reject(8, "content not a map")
             if t == RT_RECOVERY_ENVELOPE:
-                ok = (isinstance(content.get("keyslotPublicKey"), bytes) and len(content["keyslotPublicKey"]) == 32
+                has_xwing, has_x25519 = "keyslotXWingPublicKey" in content, "keyslotPublicKey" in content
+                ok = (has_xwing != has_x25519  # exactly one of the two keys (D337)
+                      and (_bv_bytes(content["keyslotXWingPublicKey"], XWING_PK) if has_xwing
+                           else _bv_bytes(content["keyslotPublicKey"], 32))
                       and isinstance(content.get("phraseId"), bytes) and len(content["phraseId"]) == 16
                       and isinstance(content.get("phraseCreatedAt"), int))
                 if not ok:
@@ -1241,7 +1248,7 @@ def content_vectors() -> dict:
 # --- backup-format.md vectors ------------------------------------------------------------------
 
 BV_MAGIC = bytes.fromhex("89425641554c540a")  # \x89BVAULT\n
-BV_VERSION = 2  # the latest; 1 is still read
+BV_VERSION = 3  # the latest; 1 and 2 are still read
 BV_CHUNK = 65536
 BV_ABYTES = 17
 BV_MAX_HEADER = 4096
@@ -1251,6 +1258,7 @@ BV_EXPORT_MEM = 64 * 1024 * 1024
 BV_FILE_KEY = seq(0x10, 32)
 BV_EXPORT_PASSWORD = "correct horse battery staple export"
 BV_EXPORT_SALT = seq(0xF0, 16)
+BV_RECOVERY_LABEL = "bv.bvault.v3.keyslot.recovery"  # X-Wing recovery keyslot, t = 3 (D337)
 BV_EXPORTED_AT = 1_760_000_100_000
 BV_SAFE = 2**53 - 1
 T_MESSAGE = bindings.crypto_secretstream_xchacha20poly1305_TAG_MESSAGE
@@ -1334,8 +1342,12 @@ def bv_parse_header(f: bytes):
     if not isinstance(slots, list) or not 1 <= len(slots) <= 2:
         raise BvReject("malformed", "keyslot count")
     rec = slots[0]
-    if not (isinstance(rec, dict) and set(rec) == {"t", "c"} and rec["t"] == 1 and not isinstance(rec["t"], bool)
-            and _bv_bytes(rec["c"], 80)):
+    t = rec.get("t") if isinstance(rec, dict) else None
+    is_t1 = isinstance(t, int) and not isinstance(t, bool) and t == 1
+    is_t3 = isinstance(t, int) and not isinstance(t, bool) and t == 3 and version >= 3
+    if not ((is_t1 and set(rec) == {"t", "c"} and _bv_bytes(rec["c"], 80))
+            or (is_t3 and set(rec) == {"t", "kem", "n", "c"} and _bv_bytes(rec["kem"], XWING_CT)
+                and _bv_bytes(rec["n"], 24) and _bv_bytes(rec["c"], 48))):
         raise BvReject("malformed", "recovery keyslot")
     if len(slots) == 2:
         pw = slots[1]
@@ -1445,11 +1457,30 @@ def bv_identity(e: bytes):
     return env["t"], env["id"]
 
 
+def bv_open_recovery(slot: dict) -> bytes:
+    """Reference for backup-format.md section 3: the file key of a recovery keyslot opened with the phrase
+    (`inputs.phrase`); raises BvReject('wrong-secret') when it does not open."""
+    recovery_kek = kdf(PHRASE_ENTROPY, 1, "bvrphras")
+    try:
+        if slot["t"] == 1:
+            pk, sk = bindings.crypto_box_seed_keypair(kdf(recovery_kek, 2, "bvrckek_"))
+            return bindings.crypto_box_seal_open(slot["c"], pk, sk)
+        ss = xwing_decaps(slot["kem"], kdf(recovery_kek, 3, "bvrckek_"))
+        k = blake2b(layout(label(BV_RECOVERY_LABEL)), 32, key=ss)
+        return bindings.crypto_aead_xchacha20poly1305_ietf_decrypt(
+            slot["c"], layout(label(BV_RECOVERY_LABEL), slot["kem"]), slot["n"], k)
+    except Exception:
+        raise BvReject("wrong-secret", "the recovery keyslot does not open with the phrase") from None
+
+
 def bv_restore(f: bytes, via: str, key: bytes = BV_FILE_KEY):
     """Reference for backup-format.md section 8 steps 6 to 8 after steps 1 to 5; raises BvReject.
 
     A corrupt-record rejection carries the record it names in `record` (None if it does not decode).
     """
+    if via == "phrase":
+        if bv_open_recovery(bv_parse_header(f)[0]["keyslots"][0]) != key:
+            raise BvReject("wrong-secret", "the recovery keyslot opens another file key")
     m, _, (meta, records, _) = bv_read(f, key)
     if any(bv_newer(e) for e in records):
         raise BvReject("newer-record", "unknown recordFormatVersion or recordType")
@@ -1489,7 +1520,6 @@ def bv_restore(f: bytes, via: str, key: bytes = BV_FILE_KEY):
     if via == "phrase":
         recovery_kek = kdf(PHRASE_ENTROPY, 1, "bvrphras")
         k_envelope = kdf(recovery_kek, 1, "bvrckek_")
-        pk = bindings.crypto_box_seed_keypair(kdf(recovery_kek, 2, "bvrckek_"))[0]
         aad = record_aad(RT_RECOVERY_ENVELOPE, env["id"], env["e"], tuple(env["hlc"]), False, vault_id=meta["vaultId"])
         try:
             mk = bindings.crypto_aead_xchacha20poly1305_ietf_decrypt(env["mk"]["c"], aad, env["mk"]["n"], k_envelope)
@@ -1497,13 +1527,23 @@ def bv_restore(f: bytes, via: str, key: bytes = BV_FILE_KEY):
             mk = None
         if mk != meta["masterKey"]:
             raise BvReject("master-key-mismatch", "Recovery Envelope Master Key")
-        if content["keyslotPublicKey"] != pk:
+        # Step 8: the envelope's keyslot public key is of the keyslot's kind, and the phrase's own.
+        if m["keyslots"][0]["t"] == 3:
+            kind, pk = "keyslotXWingPublicKey", xwing_keypair(kdf(recovery_kek, 3, "bvrckek_"))
+        else:
+            kind, pk = "keyslotPublicKey", bindings.crypto_box_seed_keypair(kdf(recovery_kek, 2, "bvrckek_"))[0]
+        if content.get(kind) != pk:
             raise BvReject("public-key-mismatch", "Recovery Envelope keyslot public key")
     return meta, records
 
 
-def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int, version: int) -> dict:
-    """The vectors of one formatVersion: 1 for backup-v1.json, 2 for backup-v2.json (section 9)."""
+def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int, version: int,
+                   xwing_pk: bytes, x25519_records: list | None = None) -> dict:
+    """The vectors of one formatVersion: 1 for backup-v1.json, 2 for backup-v2.json, 3 for backup-v3.json
+    (section 9). `real_records` hold a Recovery Envelope of the version's own kind: `keyslotPublicKey` in
+    versions 1 and 2, `keyslotXWingPublicKey` in version 3, where `x25519_records` hold the envelope made
+    before D337."""
+    primary = "xwing" if version >= 3 else "x25519"
 
     def vh(hmap=None, **kw) -> bytes:
         kw.setdefault("version", version)
@@ -1515,11 +1555,15 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
     kek = pwhash.argon2id.kdf(32, normalize_password(BV_EXPORT_PASSWORD), BV_EXPORT_SALT,
                               opslimit=BV_EXPORT_OPS, memlimit=BV_EXPORT_MEM)
     pw_aad = layout(label("bv.bvault.v1.keyslot.password"))
-    recovery_slot = {"t": 1, "c": bindings.crypto_box_seal(BV_FILE_KEY, keyslot_pk)}
+    x25519_slot = {"t": 1, "c": bindings.crypto_box_seal(BV_FILE_KEY, keyslot_pk)}
+    kem, ss = xwing_encaps(xwing_pk, os.urandom(64))
+    xwing_slot = {"t": 3, "kem": kem,
+                  **seal(blake2b(layout(label(BV_RECOVERY_LABEL)), 32, key=ss),
+                         layout(label(BV_RECOVERY_LABEL), kem), BV_FILE_KEY, os.urandom(24))}
+    assert bv_open_recovery(xwing_slot) == BV_FILE_KEY and bv_open_recovery(x25519_slot) == BV_FILE_KEY
+    recovery_slot = xwing_slot if primary == "xwing" else x25519_slot
     password_slot = {"t": 2, "salt": BV_EXPORT_SALT, "ops": BV_EXPORT_OPS, "mem": BV_EXPORT_MEM,
                      **seal(kek, pw_aad, BV_FILE_KEY, nonce(0x30))}
-    assert bindings.crypto_box_seal_open(recovery_slot["c"], keyslot_pk, bindings.crypto_box_seed_keypair(
-        kdf(kdf(PHRASE_ENTROPY, 1, "bvrphras"), 2, "bvrckek_"))[1]) == BV_FILE_KEY
     both = [recovery_slot, password_slot]
 
     def hmap(slots, stream_header, **over):
@@ -1590,10 +1634,13 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
         return {"type": "attachment", "value": {"name": "scan.pdf", "size": size, "mediaType": "application/pdf",
                                                 "blobId": blake2b(blob, 32), "key": BLOB_KEY}}
 
-    def env_rec(vault=VAULT_ID, master=MASTER_KEY, env_key=k_envelope, hlc=(1_760_000_000_000, 1, DEVICE_ID), **md):
+    def env_rec(vault=VAULT_ID, master=MASTER_KEY, env_key=k_envelope, hlc=(1_760_000_000_000, 1, DEVICE_ID),
+                keys=None, **md):
+        """`keys` replaces the keyslot public key of the envelope's own kind (the version's primary kind)."""
         rid = blake2b(layout(label("bv.v1.recordid.recovery-envelope"), vault), 16)
         aad = record_aad(RT_RECOVERY_ENVELOPE, rid, KEY_EPOCH, hlc, False, vault_id=vault)
-        metadata = {"keyslotPublicKey": keyslot_pk, "phraseCreatedAt": phrase_created_at, "phraseId": PHRASE_ID, **md}
+        keys = keys or ({"keyslotXWingPublicKey": xwing_pk} if primary == "xwing" else {"keyslotPublicKey": keyslot_pk})
+        metadata = {**keys, "phraseCreatedAt": phrase_created_at, "phraseId": PHRASE_ID, **md}
         rk = bkey()
         return cbor(envelope(RT_RECOVERY_ENVELOPE, rid, KEY_EPOCH, hlc, False,
                              mk=sealed_cbor(seal(env_key, aad, master, bnonce())),
@@ -1668,6 +1715,11 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
     if version >= 2:
         valid_specs.append(("blobs", "blobs cited by an Item and by an Item Version, one cited by no record, one of "
                             "more than one chunk", payload_of(blob_records, blobs), both, blob_records, blobs))
+    if version >= 3:
+        legacy_payload = payload_of(x25519_records)
+        valid_specs.append(("x25519Recovery", "a t = 1 recovery keyslot and a Recovery Envelope made before D337, "
+                            "holding keyslotPublicKey", legacy_payload, [x25519_slot, password_slot], x25519_records,
+                            []))
     files, valid = {}, []
     for name, case, payload, slots, records, file_blobs in valid_specs:
         header, body = seal_file(payload, slots)
@@ -1710,8 +1762,8 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
         ("not-a-backup", "a plaintext JSON export", b'{"version":1,"items":[]}'),
         ("not-a-backup", "formatVersion 0", vh(good, version=0) + tail),
         ("not-a-backup", "wrong magic with formatVersion 2", b"BVAULT\x00\x00" + u16(2) + tail),
-        ("newer-version", "formatVersion 3", vh(good, version=3) + tail),
-        ("newer-version", "formatVersion 3 with an unreadable header", BV_MAGIC + u16(3) + b"\xff" * 20),
+        ("newer-version", "formatVersion 4", vh(good, version=4) + tail),
+        ("newer-version", "formatVersion 4 with an unreadable header", BV_MAGIC + u16(4) + b"\xff" * 20),
         ("malformed", "file ends inside formatVersion", BV_MAGIC + b"\x00"),
         ("malformed", "file ends inside headerLength", BV_MAGIC + u16(version) + b"\x00\x00"),
         ("malformed", "headerLength 0", vh(raw=b"") + tail),
@@ -1733,8 +1785,8 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
         ("malformed", "password keyslot alone", with_slots(password_slot)),
         ("malformed", "two recovery keyslots", with_slots(recovery_slot, recovery_slot)),
         ("malformed", "keyslot type 3", with_slots(recovery_slot, slot(password_slot, t=3))),
-        ("malformed", "recovery keyslot of 79 bytes", with_slots(slot(recovery_slot, c=recovery_slot["c"][:79]))),
-        ("malformed", "recovery keyslot with an extra key", with_slots(slot(recovery_slot, n=bytes(24)))),
+        ("malformed", "recovery keyslot of 79 bytes", with_slots(slot(x25519_slot, c=x25519_slot["c"][:79]))),
+        ("malformed", "recovery keyslot with an extra key", with_slots(slot(x25519_slot, n=bytes(24)))),
         ("malformed", "password keyslot salt of 15 bytes", with_slots(recovery_slot, slot(password_slot, salt=bytes(15)))),
         ("malformed", "password keyslot nonce of 23 bytes", with_slots(recovery_slot, slot(password_slot, n=bytes(23)))),
         ("malformed", "password keyslot wrap of 47 bytes",
@@ -1743,6 +1795,15 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
         ("malformed", "password keyslot mem as text", with_slots(recovery_slot, slot(password_slot, mem="64"))),
         ("malformed", "keyslot type true", with_slots(slot(recovery_slot, t=True))),
     ]
+    if version < 3:
+        reject_header.append(("malformed", f"t = 3 keyslot in a version-{version} file", with_slots(xwing_slot)))
+    else:
+        reject_header += [
+            ("malformed", "two recovery keyslots, t = 3 then t = 1", with_slots(xwing_slot, x25519_slot)),
+            ("malformed", "a t = 3 keyslot with a kem of 1,119 bytes", with_slots(slot(xwing_slot, kem=kem[:-1]))),
+            ("malformed", "a t = 3 keyslot with an extra key", with_slots(slot(xwing_slot, salt=bytes(16)))),
+            ("malformed", "a t = 3 keyslot without n", with_slots(slot(xwing_slot, n=None))),
+        ]
     rh = []
     for reason, case, f in reject_header:
         try:
@@ -1874,6 +1935,29 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
         except BvReject as r:
             assert r.reason == reason, f"{case}: {r}"
         rs.append({"case": case, "reason": reason, **({"edit": f} if isinstance(f, dict) else {"file": b64(f)})})
+    # --- version 3: a recovery keyslot that parses but does not open with the phrase (section 3) ---
+    rrk = []
+    if version >= 3:
+        sealed_rec = sealed_header["keyslots"][0]
+        assert sealed_rec["t"] == 3
+
+        def flipped(key: str) -> bytes:
+            x = bytearray(sealed_rec[key])
+            x[0] ^= 1
+            return vh(sealed_header | {"keyslots": [{**sealed_rec, key: bytes(x)}, *sealed_header["keyslots"][1:]]}) + small_b
+
+        for case, f in (("one byte of the recovery keyslot kem changed", flipped("kem")),
+                        ("one byte of the recovery keyslot c changed", flipped("c"))):
+            _, hb = bv_parse_header(f)
+            assert len(hb) == len(small_h)
+            for via in ("phrase", "password"):  # the phrase fails at the keyslot, the file key at the header
+                try:
+                    bv_restore(f, via)
+                    raise AssertionError(f"accepted: {case} ({via})")
+                except BvReject as r:
+                    assert r.reason == ("wrong-secret" if via == "phrase" else "corrupt"), f"{case} ({via}): {r}"
+            rrk.append({"case": case, "reason": "wrong-secret", "file": b64(f)})
+
     # --- password keyslot parameters, checked before Argon2id (section 4, D78) ---
     def params_accepted(slot) -> bool:
         return 64 * 1024 * 1024 <= slot["mem"] <= 256 * 1024 * 1024 and 2 <= slot["ops"] <= 64
@@ -1900,14 +1984,16 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
     other_entropy = seq(0x70, 32)
     other_kek = kdf(other_entropy, 1, "bvrphras")
     other_pk = bindings.crypto_box_seed_keypair(kdf(other_kek, 2, "bvrckek_"))[0]
+    other_xwing_pk = xwing_keypair(kdf(other_kek, 3, "bvrckek_"))
     env_id = blake2b(layout(label("bv.v1.recordid.recovery-envelope"), VAULT_ID), 16)
     vk_id = strict_decode(vk_rec)["id"]
     tampered = bytearray(it_rec)
     tampered[-1] ^= 1
     garbage = b"\xff\x00\x01"
 
-    def restore_file(records, *, hmap_over=None, **meta_over) -> bytes:
-        header, body = seal_file(bv_payload(meta_of(records, **meta_over), records), both, hmap_over=hmap_over)
+    def restore_file(records, *, hmap_over=None, slots=None, **meta_over) -> bytes:
+        header, body = seal_file(bv_payload(meta_of(records, **meta_over), records), slots or both,
+                                 hmap_over=hmap_over)
         return header + body
 
     reject_restore = [
@@ -1941,9 +2027,21 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
          [vk_rec, env_rec(master=seq(0x01, 32)), it_rec], {}, None),
         (8, "master-key-mismatch", "a Recovery Envelope whose mk is sealed under another phrase",
          [vk_rec, env_rec(env_key=kdf(other_kek, 1, "bvrckek_")), it_rec], {}, None),
-        (8, "public-key-mismatch", "a Recovery Envelope whose keyslotPublicKey is not the phrase's",
-         [vk_rec, env_rec(keyslotPublicKey=other_pk), it_rec], {}, None),
     ]
+    if primary == "x25519":
+        reject_restore.append((8, "public-key-mismatch", "a Recovery Envelope whose keyslotPublicKey is not the phrase's",
+                               [vk_rec, env_rec(keys={"keyslotPublicKey": other_pk}), it_rec], {}, None))
+    else:
+        reject_restore += [
+            (8, "public-key-mismatch", "a Recovery Envelope whose keyslotXWingPublicKey is not the phrase's",
+             [vk_rec, env_rec(keys={"keyslotXWingPublicKey": other_xwing_pk}), it_rec], {}, None),
+            (8, "public-key-mismatch", "a t = 3 keyslot and a Recovery Envelope holding the phrase's keyslotPublicKey",
+             [vk_rec, env_rec(keys={"keyslotPublicKey": keyslot_pk}), it_rec], {}, None),
+            (8, "public-key-mismatch",
+             "a t = 1 keyslot and a Recovery Envelope holding the phrase's keyslotXWingPublicKey",
+             [vk_rec, env_rec(keys={"keyslotXWingPublicKey": xwing_pk}), it_rec],
+             {"slots": [x25519_slot, password_slot]}, None),
+        ]
     rr_out = []
     for step, reason, case, records, over, record in reject_restore:
         f = restore_file(records, **over)
@@ -1981,12 +2079,14 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
         },
         "inputs": {
             "fileKey": h(BV_FILE_KEY), "exportPassword": BV_EXPORT_PASSWORD, "passwordKek": h(kek),
-            "keyslotPublicKey": h(keyslot_pk), "phraseEntropy": h(PHRASE_ENTROPY),
+            "keyslotPublicKey": h(keyslot_pk), **({"keyslotXWingPublicKey": h(xwing_pk)} if version >= 3 else {}),
+            "phraseEntropy": h(PHRASE_ENTROPY),
             "phrase": Mnemonic("english").to_mnemonic(PHRASE_ENTROPY),
         },
         "valid": valid,
         "rejectHeader": rh,
         "rejectStream": rs,
+        **({"rejectRecoveryKeyslot": rrk} if version >= 3 else {}),
         "rejectPasswordKeyslot": rp,
         "rejectRestore": rr_out,
     }
@@ -3385,6 +3485,8 @@ def main() -> None:
     k_envelope = kdf(recovery_kek, 1, "bvrckek_")
     keyslot_seed = kdf(recovery_kek, 2, "bvrckek_")
     keyslot_pk, keyslot_sk = bindings.crypto_box_seed_keypair(keyslot_seed)
+    xwing_seed = kdf(recovery_kek, 3, "bvrckek_")
+    xwing_pk = xwing_keypair(xwing_seed)
     prf_kek = kdf(PRF_OUTPUT, 1, "bvprfkek")
     keystore_kek = kdf(KEYSTORE_SECRET, 1, "bvkskek_")
 
@@ -3427,10 +3529,12 @@ def main() -> None:
             {"parent": "phraseEntropy", "context": "bvrphras", "id": 1, "name": "recoveryKek", "key": h(recovery_kek)},
             {"parent": "recoveryKek", "context": "bvrckek_", "id": 1, "name": "envelope", "key": h(k_envelope)},
             {"parent": "recoveryKek", "context": "bvrckek_", "id": 2, "name": "keyslotSeed", "key": h(keyslot_seed)},
+            {"parent": "recoveryKek", "context": "bvrckek_", "id": 3, "name": "keyslotXWingSeed", "key": h(xwing_seed)},
             {"parent": "prfOutput", "context": "bvprfkek", "id": 1, "name": "prfKek", "key": h(prf_kek)},
             {"parent": "keystoreSecret", "context": "bvkskek_", "id": 1, "name": "keystoreKek", "key": h(keystore_kek)},
         ],
         "keyslotKeyPair": {"seed": h(keyslot_seed), "publicKey": h(keyslot_pk), "secretKey": h(keyslot_sk)},
+        "keyslotXWingKeyPair": {"seed": h(xwing_seed), "publicKey": h(xwing_pk)},
     }
 
     v["xwing"] = xwing_vectors()
@@ -3459,6 +3563,7 @@ def main() -> None:
     v["bip39"] = {
         "entropy": h(PHRASE_ENTROPY), "mnemonic": words, "recoveryKek": h(recovery_kek),
         "envelopeKey": h(k_envelope), "keyslotPublicKey": h(keyslot_pk),
+        "keyslotXWingPublicKey": h(xwing_pk),
         "acceptedInput": typed,
         "rejectedInput": [
             {"case": "bad checksum", "input": bad_checksum},
@@ -3527,6 +3632,17 @@ def main() -> None:
         ct=sealed_cbor(seal(rk_env, env_aad, pad(cbor(metadata)), nonce(8))),
     )
 
+    # The same Recovery Envelope as above for an envelope written after D337: its metadata holds
+    # keyslotXWingPublicKey, not keyslotPublicKey. Own record key and nonces, so it does not repeat `rec_env`.
+    metadata_xwing = {"keyslotXWingPublicKey": xwing_pk, "phraseCreatedAt": 1_760_000_000_000, "phraseId": PHRASE_ID}
+    rk_env_xwing = record_key(3)
+    rec_env_xwing = envelope(
+        RT_RECOVERY_ENVELOPE, env_record_id, KEY_EPOCH, env_hlc, False,
+        mk=sealed_cbor(seal(k_envelope, env_aad, MASTER_KEY, nonce(13))),
+        wk=sealed_cbor(seal(VAULT_KEY, env_aad, rk_env_xwing, nonce(14))),
+        ct=sealed_cbor(seal(rk_env_xwing, env_aad, pad(cbor(metadata_xwing)), nonce(15))),
+    )
+
     def flip_last(sealed):
         c = bytearray(sealed["c"]); c[-1] ^= 1
         return {"n": sealed["n"], "c": bytes(c)}
@@ -3564,6 +3680,10 @@ def main() -> None:
         "recoveryEnvelope": {"recordKey": h(rk_env), "masterKey": h(MASTER_KEY),
                              "hlc": {"physicalMs": env_hlc[0], "counter": env_hlc[1], "deviceId": h(env_hlc[2])},
                              "metadataCbor": h(cbor(metadata)), "aad": h(env_aad), "envelope": h(cbor(rec_env))},
+        "recoveryEnvelopeXWing": {"recordKey": h(rk_env_xwing), "masterKey": h(MASTER_KEY),
+                                  "hlc": {"physicalMs": env_hlc[0], "counter": env_hlc[1], "deviceId": h(env_hlc[2])},
+                                  "metadataCbor": h(cbor(metadata_xwing)), "aad": h(env_aad),
+                                  "envelope": h(cbor(rec_env_xwing))},
         "mustNotOpen": [
             {"case": c, "key": h(key), "aad": h(aad), "n": h(sealed["n"]), "c": h(sealed["c"])}
             for c, key, aad, sealed in must_not_open
@@ -3758,6 +3878,21 @@ def main() -> None:
     add(8, "Recovery Envelope keyslotPublicKey of 31 bytes",
         cbor({**rec_env, "wk": sealed_cbor(seal(VAULT_KEY, env_aad, rk, nonce(next(counter)))),
               "ct": sealed_cbor(seal(rk, env_aad, pad(cbor(bad_meta)), nonce(next(counter))))}))
+    # step 8, D337: the metadata of a Recovery Envelope holds exactly one keyslot public key, of the right
+    # length. Sealed with keys and nonces derived here, so the counter above is not consumed.
+    def env_with_metadata(case: str, md: dict) -> None:
+        tag = b"d337 negative " + case.encode("ascii")
+        rk_n = blake2b(tag + b" record key", 32)
+        add(8, case, cbor({**rec_env,
+                           "wk": sealed_cbor(seal(VAULT_KEY, env_aad, rk_n, blake2b(tag + b" wk", 24))),
+                           "ct": sealed_cbor(seal(rk_n, env_aad, pad(cbor(md)), blake2b(tag + b" ct", 24)))}))
+
+    env_with_metadata("Recovery Envelope with both keyslot public keys", {**metadata, "keyslotXWingPublicKey": xwing_pk})
+    env_with_metadata("Recovery Envelope with neither keyslot public key",
+                      {k: x for k, x in metadata.items() if k != "keyslotPublicKey"})
+    env_with_metadata("Recovery Envelope keyslotXWingPublicKey of 1215 bytes",
+                      {**{k: x for k, x in metadata.items() if k != "keyslotPublicKey"},
+                       "keyslotXWingPublicKey": xwing_pk[:1215]})
     # step 10: derived recordId
     wrong_vk_id = blake2b(layout(label("bv.v1.recordid.vault-key"), u32(2)), 16)
     wrong_vk_aad = record_aad(RT_VAULT_KEY, wrong_vk_id, KEY_EPOCH, vk_hlc, False)
@@ -3805,7 +3940,7 @@ def main() -> None:
 
     # every valid record passes the reference verifier; every negative vector fails at its step
     held = {KEY_EPOCH: VAULT_KEY}
-    for name in ("item", "purgedTombstone", "vaultKeyRecord", "recoveryEnvelope", "itemVersion",
+    for name in ("item", "purgedTombstone", "vaultKeyRecord", "recoveryEnvelope", "recoveryEnvelopeXWing", "itemVersion",
                  "itemWithFutureContent", "identityCollision"):
         verify(bytes.fromhex(v["records"][name]["envelope"]), VAULT_ID, held, k_vkwrap, k_version)
     for n in neg:
@@ -3830,9 +3965,12 @@ def main() -> None:
     }
 
     real = [cbor(vk_env), cbor(rec_env), cbor(item_env)]
-    backup = backup_vectors(real, keyslot_pk, metadata["phraseCreatedAt"], 1)
-    backup_v2 = backup_vectors(real, keyslot_pk, metadata["phraseCreatedAt"], 2)
+    real_xwing = [cbor(vk_env), cbor(rec_env_xwing), cbor(item_env)]
+    backup = backup_vectors(real, keyslot_pk, metadata["phraseCreatedAt"], 1, xwing_pk)
+    backup_v2 = backup_vectors(real, keyslot_pk, metadata["phraseCreatedAt"], 2, xwing_pk)
+    backup_v3 = backup_vectors(real_xwing, keyslot_pk, metadata["phraseCreatedAt"], 3, xwing_pk, real)
     for path, data in ((OUT, v), (OUT_CONTENT, content_vectors()), (OUT_BACKUP, backup), (OUT_BACKUP_V2, backup_v2),
+                       (OUT_BACKUP_V3, backup_v3),
                        (OUT_PAIRING, pairing_vectors()), (OUT_SYNC, sync), (OUT_BLOB, blob_vectors())):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")

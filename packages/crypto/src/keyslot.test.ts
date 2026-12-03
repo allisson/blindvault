@@ -1,8 +1,17 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DecryptionError, EncodingError, KeyWipedError } from './errors';
-import { Keyring, adoptKey, generateKey, keyBytes } from './keys';
-import { PASSWORD_KEYSLOT_AAD, SEALED_KEY_LENGTH, openSealedKey, sealKeyTo } from './keyslot';
+import { Keyring, adoptKey, generateKey, keyBytes, privateKeyBytes } from './keys';
+import {
+  PASSWORD_KEYSLOT_AAD,
+  SEALED_KEY_LENGTH,
+  type XWingSealedKey,
+  openSealedKey,
+  openXWingSealedKey,
+  sealKeyTo,
+  sealKeyToXWing,
+} from './keyslot';
+import { label, layout } from './layout';
 import { deriveRecoveryKeys, generateRecoveryPhrase } from './recovery';
 import { initCrypto, lib } from './sodium';
 import { fromHex, toHex, vectors } from './test-helpers';
@@ -90,5 +99,145 @@ describe('backup keyslots (backup-format.md §3, D16)', () => {
     expect(() =>
       openSealedKey(new Keyring(), keys.keyslotPublicKey, keys.keyslotPrivateKey, sealed),
     ).toThrow(KeyWipedError);
+  });
+});
+
+describe('X-Wing recovery keyslot (backup-format.md §3, D337)', () => {
+  const LABEL = label('bv.bvault.v3.keyslot.recovery');
+
+  it('seals a key to the X-Wing keyslot public key and opens it with the phrase', () => {
+    const keyring = new Keyring();
+    const keys = recoveryPair(keyring);
+    const fileKey = generateKey(keyring);
+    const slot = sealKeyToXWing(keys.keyslotXWingPublicKey, fileKey);
+    expect(slot.kem).toHaveLength(1120);
+    expect(slot.wrap.n).toHaveLength(24);
+    expect(slot.wrap.c).toHaveLength(48);
+    const opened = openXWingSealedKey(keyring, keys.keyslotXWingSecretKey, slot);
+    expect(keyBytes(opened)).toEqual(keyBytes(fileKey));
+    expect(opened).not.toBe(fileKey);
+    // A new encapsulation every time.
+    expect(sealKeyToXWing(keys.keyslotXWingPublicKey, fileKey).kem).not.toEqual(slot.kem);
+  });
+
+  it('follows the construction of §3: K from the shared secret, kem bound as AAD', () => {
+    const keyring = new Keyring();
+    const keys = recoveryPair(keyring);
+    const fileKey = generateKey(keyring);
+    const slot = sealKeyToXWing(keys.keyslotXWingPublicKey, fileKey);
+    const ss = lib().crypto_kem_xwing_dec(slot.kem, privateKeyBytes(keys.keyslotXWingSecretKey));
+    const k = lib().crypto_generichash(32, layout(LABEL), ss);
+    const plaintext = lib().crypto_aead_xchacha20poly1305_ietf_decrypt(
+      null,
+      slot.wrap.c,
+      layout(LABEL, slot.kem),
+      slot.wrap.n,
+      k,
+    );
+    expect(plaintext).toEqual(keyBytes(fileKey));
+    // The shared secret itself is never the key.
+    expect(() =>
+      lib().crypto_aead_xchacha20poly1305_ietf_decrypt(
+        null,
+        slot.wrap.c,
+        layout(LABEL, slot.kem),
+        slot.wrap.n,
+        ss,
+      ),
+    ).toThrow();
+  });
+
+  it('opens with the vector key pair', () => {
+    const keyring = new Keyring();
+    const pair = vectors.kdf.keyslotXWingKeyPair;
+    const fileKey = generateKey(keyring);
+    const slot = sealKeyToXWing(fromHex(pair.publicKey), fileKey);
+    const opened = openXWingSealedKey(keyring, keyring.adoptPrivate(fromHex(pair.seed)), slot);
+    expect(keyBytes(opened)).toEqual(keyBytes(fileKey));
+  });
+
+  it('fails the same way for another phrase, a changed byte or a wrong length', () => {
+    const keyring = new Keyring();
+    const keys = recoveryPair(keyring);
+    const other = recoveryPair(keyring);
+    const slot = sealKeyToXWing(keys.keyslotXWingPublicKey, generateKey(keyring));
+    const flip = (bytes: Uint8Array, at: number) => {
+      const out = bytes.slice();
+      out[at] = (out[at] ?? 0) ^ 1;
+      return out;
+    };
+    const cases: [string, XWingSealedKey][] = [
+      ['a kem byte in the ML-KEM part', { ...slot, kem: flip(slot.kem, 10) }],
+      ['a kem byte in the X25519 part', { ...slot, kem: flip(slot.kem, 1100) }],
+      ['a c byte', { ...slot, wrap: { ...slot.wrap, c: flip(slot.wrap.c, 5) } }],
+      ['an n byte', { ...slot, wrap: { ...slot.wrap, n: flip(slot.wrap.n, 0) } }],
+      ['a kem one byte short', { ...slot, kem: slot.kem.subarray(1) }],
+      ['a c one byte short', { ...slot, wrap: { ...slot.wrap, c: slot.wrap.c.subarray(1) } }],
+      ['an n one byte short', { ...slot, wrap: { ...slot.wrap, n: slot.wrap.n.subarray(1) } }],
+    ];
+    const before = keyring.size;
+    expect(() => openXWingSealedKey(keyring, other.keyslotXWingSecretKey, slot)).toThrow(
+      DecryptionError,
+    );
+    for (const [name, changed] of cases) {
+      expect(() => openXWingSealedKey(keyring, keys.keyslotXWingSecretKey, changed), name).toThrow(
+        DecryptionError,
+      );
+    }
+    expect(keyring.size).toBe(before);
+  });
+
+  it('refuses a wrap that does not hold a 32-byte key', () => {
+    const keyring = new Keyring();
+    const keys = recoveryPair(keyring);
+    const slot = sealKeyToXWing(keys.keyslotXWingPublicKey, generateKey(keyring));
+    const ss = lib().crypto_kem_xwing_dec(slot.kem, privateKeyBytes(keys.keyslotXWingSecretKey));
+    const k = lib().crypto_generichash(32, layout(LABEL), ss);
+    const n = new Uint8Array(24);
+    const c = lib().crypto_aead_xchacha20poly1305_ietf_encrypt(
+      new Uint8Array(31),
+      layout(LABEL, slot.kem),
+      null,
+      n,
+      k,
+    );
+    expect(() =>
+      openXWingSealedKey(keyring, keys.keyslotXWingSecretKey, { kem: slot.kem, wrap: { n, c } }),
+    ).toThrow(DecryptionError);
+  });
+
+  it('refuses a public key that is not an X-Wing key, and wiped keys', () => {
+    const keyring = new Keyring();
+    const keys = recoveryPair(keyring);
+    const fileKey = adoptKey(keyring, new Uint8Array(32).fill(9));
+    expect(() => sealKeyToXWing(keys.keyslotPublicKey, fileKey)).toThrow(EncodingError);
+    expect(() => sealKeyToXWing(keys.keyslotXWingPublicKey.subarray(1), fileKey)).toThrow(
+      EncodingError,
+    );
+    const slot = sealKeyToXWing(keys.keyslotXWingPublicKey, fileKey);
+    const secret = keys.keyslotXWingSecretKey;
+    keyring.wipeAll();
+    expect(() => sealKeyToXWing(keys.keyslotXWingPublicKey, fileKey)).toThrow(KeyWipedError);
+    expect(() => openXWingSealedKey(new Keyring(), secret, slot)).toThrow(KeyWipedError);
+  });
+
+  it('wipes the shared secret once the keyslot is made or opened', () => {
+    const keyring = new Keyring();
+    const keys = recoveryPair(keyring);
+    const fileKey = generateKey(keyring);
+    const sodium = lib();
+    const enc = vi.spyOn(sodium, 'crypto_kem_xwing_enc');
+    const dec = vi.spyOn(sodium, 'crypto_kem_xwing_dec');
+    try {
+      const slot = sealKeyToXWing(keys.keyslotXWingPublicKey, fileKey);
+      openXWingSealedKey(keyring, keys.keyslotXWingSecretKey, slot);
+      const encapsulated = enc.mock.results[0]?.value as { sharedSecret: Uint8Array };
+      const decapsulated = dec.mock.results[0]?.value as Uint8Array;
+      expect(encapsulated.sharedSecret).toEqual(new Uint8Array(32));
+      expect(decapsulated).toEqual(new Uint8Array(32));
+    } finally {
+      enc.mockRestore();
+      dec.mockRestore();
+    }
   });
 });

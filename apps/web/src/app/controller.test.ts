@@ -252,7 +252,10 @@ describe('Recovery Phrase at creation (§5.4, D179)', () => {
     await c.create(PASSWORD, 'Test device');
     const keyring = new Keyring();
     const keys = deriveRecoveryKeys(keyring, parseRecoveryPhrase(keyring, words));
-    expect(must(session(c).recovery).keyslotPublicKey).toEqual(keys.keyslotPublicKey);
+    expect(must(session(c).recovery).keyslot).toEqual({
+      kind: 'xwing',
+      publicKey: keys.keyslotXWingPublicKey,
+    });
   });
 
   it('creates nothing without a phrase', async () => {
@@ -859,7 +862,7 @@ describe('fresh restore (§10, D33, D43, D95, D104)', () => {
     const source = await backup();
     const c = await empty();
     const newer = source.bytes.slice();
-    newer[9] = 3;
+    newer[9] = 4;
     expect(await c.openBackupFile(blobOf(newer))).toEqual({ kind: 'newer-version' });
     const changed = source.bytes.slice();
     // The last header byte, in the cleartext stream header: read unverified, refused once a

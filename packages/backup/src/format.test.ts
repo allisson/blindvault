@@ -96,7 +96,17 @@ function changing(before: Uint8Array, after: Uint8Array): BackupSource {
 }
 
 // Fixed bytes, not randomBytes: the `it.each` tables below are built before `initCrypto`.
-const recovery = (): RecoveryKeyslot => ({ type: 'recovery', sealed: new Uint8Array(80).fill(1) });
+const recovery = (): RecoveryKeyslot => ({
+  type: 'recovery',
+  kind: 'xwing',
+  kem: new Uint8Array(1120).fill(5),
+  wrap: { n: new Uint8Array(24).fill(6), c: new Uint8Array(48).fill(7) },
+});
+const x25519 = (): RecoveryKeyslot => ({
+  type: 'recovery',
+  kind: 'x25519',
+  sealed: new Uint8Array(80).fill(1),
+});
 const password = (): PasswordKeyslot => ({
   type: 'password',
   salt: new Uint8Array(16).fill(2),
@@ -106,9 +116,9 @@ const password = (): PasswordKeyslot => ({
 });
 
 describe('.bvault constants (backup-format.md §2, §4, §6)', () => {
-  it('matches the generator, and writes version 2', () => {
+  it('matches the generator, and writes version 3', () => {
     expect(BACKUP_MAGIC).toEqual(fromHex(vectors.constants.magic));
-    expect(BACKUP_FORMAT_VERSION).toBe(2);
+    expect(BACKUP_FORMAT_VERSION).toBe(3);
     expect(BACKUP_FORMAT_VERSION).toBe(vectors.constants.formatVersion);
     expect(MAX_HEADER_LENGTH).toBe(vectors.constants.maxHeaderLength);
     expect(MIN_BLOB_LENGTH).toBe(vectors.constants.minBlobLength);
@@ -135,7 +145,16 @@ describe.each(VECTOR_SETS)('.bvault %s vectors (backup-format.md §9)', (_, set)
     expect(parsed.header.phraseCreatedAt).toBe(v.header.phraseCreatedAt);
     expect(parsed.header.stream).toEqual(fromHex(v.header.stream));
     const [rec, pw] = v.header.keyslots;
-    expect(parsed.header.keyslots[0]).toEqual({ type: 'recovery', sealed: fromHex(rec?.c ?? '') });
+    expect(parsed.header.keyslots[0]).toEqual(
+      rec && 'kem' in rec
+        ? {
+            type: 'recovery',
+            kind: 'xwing',
+            kem: fromHex(rec.kem),
+            wrap: { n: fromHex(rec.n), c: fromHex(rec.c) },
+          }
+        : { type: 'recovery', kind: 'x25519', sealed: fromHex(rec?.c ?? '') },
+    );
     if (pw && 'salt' in pw) {
       expect(parsed.header.keyslots[1]).toEqual({
         type: 'password',
@@ -151,7 +170,9 @@ describe.each(VECTOR_SETS)('.bvault %s vectors (backup-format.md §9)', (_, set)
     // app writes.
     const encoded = encodeHeader(parsed.header);
     expect(encoded.subarray(10)).toEqual(parsed.headerBytes.subarray(10));
-    expect(version === 2 ? encoded : parsed.headerBytes).toEqual(parsed.headerBytes);
+    expect(version === BACKUP_FORMAT_VERSION ? encoded : parsed.headerBytes).toEqual(
+      parsed.headerBytes,
+    );
 
     const keyring = new Keyring();
     const opened = await openBackup(keyring, fileKey(keyring), parsed);
@@ -292,12 +313,14 @@ describe('sealBackup', () => {
   it.each([
     ['both keyslots', () => [recovery(), password()] as const],
     ['the recovery keyslot only', () => [recovery()] as const],
-  ])('writes a version-2 file that opens again, with %s', async (_, keyslots) => {
+    ['an X25519 recovery keyslot and a password keyslot', () => [x25519(), password()] as const],
+    ['an X25519 recovery keyslot only', () => [x25519()] as const],
+  ])('writes a version-3 file that opens again, with %s', async (_, keyslots) => {
     const records = [randomBytes(300), randomBytes(80_000)];
     const blobs = [sealBlob(randomBytes(10)).blob, sealBlob(randomBytes(70_000)).blob];
     const { keyring, key, header, vaultId, parts } = await sealed(keyslots(), records, blobs);
     const parsed = await parseBackup(concat(parts));
-    expect(parsed.version).toBe(2);
+    expect(parsed.version).toBe(3);
     expect(parsed.header).toEqual({ ...header, stream: parsed.header.stream });
     const opened = await openBackup(keyring, key, parsed);
     expect(opened).toMatchObject({ vaultId, exportedAt: 5 });
@@ -408,10 +431,30 @@ describe('encodeHeader refuses a header a restore would reject', () => {
     ['no keyslot', { ...ok, keyslots: [] }],
     ['password keyslot first', { ...ok, keyslots: [password(), recovery()] }],
     ['two recovery keyslots', { ...ok, keyslots: [recovery(), recovery()] }],
+    ['an X-Wing then an X25519 recovery keyslot', { ...ok, keyslots: [recovery(), x25519()] }],
+    [
+      'an X-Wing kem of 1,119 bytes',
+      { ...ok, keyslots: [{ ...recovery(), kem: new Uint8Array(1119) }] },
+    ],
+    [
+      'an X-Wing wrap of 47 bytes',
+      {
+        ...ok,
+        keyslots: [{ ...recovery(), wrap: { n: new Uint8Array(24), c: new Uint8Array(47) } }],
+      },
+    ],
+    [
+      'an X-Wing nonce of 23 bytes',
+      {
+        ...ok,
+        keyslots: [{ ...recovery(), wrap: { n: new Uint8Array(23), c: new Uint8Array(48) } }],
+      },
+    ],
+    ['a recovery keyslot of no known kind', { ...ok, keyslots: [{ ...x25519(), kind: 'rsa' }] }],
     ['three keyslots', { ...ok, keyslots: [recovery(), password(), password()] }],
     [
       'recovery keyslot of 79 bytes',
-      { ...ok, keyslots: [{ type: 'recovery', sealed: new Uint8Array(79) }] },
+      { ...ok, keyslots: [{ type: 'recovery', kind: 'x25519', sealed: new Uint8Array(79) }] },
     ],
     [
       'password salt of 15 bytes',
@@ -445,10 +488,28 @@ describe('encodeHeader refuses a header a restore would reject', () => {
     expect(await reason(() => encodeHeader(header as BackupHeader))).toBe('malformed');
   });
 
-  it('accepts the valid header, as version 2', () => {
+  it('accepts the valid header, of either recovery keyslot kind, as version 3', async () => {
+    for (const keyslots of [[recovery()], [x25519(), password()]] as const) {
+      const encoded = encodeHeader({ ...ok, keyslots });
+      expect(encoded.subarray(0, 8)).toEqual(BACKUP_MAGIC);
+      expect(encoded.subarray(8, 10)).toEqual(new Uint8Array([0, 3]));
+      expect((await parseBackup(encoded)).header.keyslots).toEqual(keyslots);
+    }
+  });
+
+  it('reads an X-Wing recovery keyslot only in a version-3 file (D337)', async () => {
     const encoded = encodeHeader(ok);
-    expect(encoded.subarray(0, 8)).toEqual(BACKUP_MAGIC);
-    expect(encoded.subarray(8, 10)).toEqual(new Uint8Array([0, 2]));
+    for (const version of [1, 2]) {
+      const older = encoded.slice();
+      older[9] = version;
+      expect(await reason(() => parseBackup(older))).toBe('malformed');
+    }
+    const x = encodeHeader({ ...ok, keyslots: [x25519()] });
+    for (const version of [1, 2]) {
+      const older = x.slice();
+      older[9] = version;
+      expect((await parseBackup(older)).version).toBe(version);
+    }
   });
 });
 

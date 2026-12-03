@@ -21,6 +21,7 @@ import {
   deriveMasterSubkeys,
   deriveRecoveryKeys,
   encodeEnvelope,
+  keyslotPublicKeyOf,
   parseRecoveryPhrase,
   verifyRecord,
 } from '@blindvault/crypto';
@@ -64,6 +65,7 @@ export async function restoreWithPhrase(
     const recovery = deriveRecoveryKeys(scratch, parseRecoveryPhrase(scratch, phrase));
     const fileKey = openRecoveryKeyslot(scratch, parsed.header, recovery);
     scratch.release(recovery.keyslotPrivateKey);
+    scratch.release(recovery.keyslotXWingSecretKey);
     return await validate(keyring, parsed, fileKey, recovery);
   } finally {
     scratch.wipeAll();
@@ -117,16 +119,21 @@ async function validate(
       throw new BackupRejectedError('envelope-mismatch');
     }
 
-    // Step 8: with the phrase, the envelope opens to this Master Key (D43).
+    // Step 8: with the phrase, the envelope opens to this Master Key, and its keyslot public key
+    // is the phrase's, of the recovery keyslot's kind (D43, D337).
     if (recovery) {
+      const keyslot = keyslotPublicKeyOf(envelope.content);
       const check = checkBackupRecoveryEnvelope(
         envelope.bytes,
         opened.vaultId,
         recovery,
         opened.masterKey,
-        envelope.content.get('keyslotPublicKey') as Uint8Array,
+        keyslot,
       );
       if (check !== 'opens') throw new BackupRejectedError(check);
+      if (keyslot.kind !== header.keyslots[0].kind) {
+        throw new BackupRejectedError('public-key-mismatch');
+      }
     }
     return {
       vaultId: opened.vaultId,

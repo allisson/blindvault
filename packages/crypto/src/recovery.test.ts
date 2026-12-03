@@ -102,13 +102,28 @@ describe('Recovery KEK chain (crypto-spec.md §5, D2, D16)', () => {
     );
   });
 
-  it('keeps neither the Recovery KEK nor the keyslot seed', () => {
+  it('derives the X-Wing keyslot key pair from seed 3 of the Recovery KEK (D337)', () => {
+    const keyring = new Keyring();
+    const keys = deriveRecoveryKeys(keyring, adoptKey(keyring, fromHex(bip39.entropy)));
+    const pair = vectors.kdf.keyslotXWingKeyPair;
+    expect(toHex(keys.keyslotXWingPublicKey)).toBe(pair.publicKey);
+    expect(toHex(keys.keyslotXWingPublicKey)).toBe(bip39.keyslotXWingPublicKey);
+    // The secret key is the seed itself.
+    expect(toHex(privateKeyBytes(keys.keyslotXWingSecretKey))).toBe(pair.seed);
+    const seed = vectors.kdf.subkeys.find((k) => k.name === 'keyslotXWingSeed');
+    expect(seed).toMatchObject({ parent: 'recoveryKek', context: 'bvrckek_', id: 3 });
+    expect(seed?.key).toBe(pair.seed);
+  });
+
+  it('keeps neither the Recovery KEK nor the keyslot seeds', () => {
     const keyring = new Keyring();
     const entropy = adoptKey(keyring, fromHex(bip39.entropy));
     const keys = deriveRecoveryKeys(keyring, entropy);
-    // entropy, K_envelope and the keyslot private key; nothing else was added.
-    expect(keyring.size).toBe(3);
+    // entropy, K_envelope and the two keyslot secret keys; nothing else was added.
+    expect(keyring.size).toBe(4);
     keyring.release(keys.keyslotPrivateKey);
+    keyring.release(keys.keyslotXWingSecretKey);
     expect(() => privateKeyBytes(keys.keyslotPrivateKey)).toThrow();
+    expect(() => privateKeyBytes(keys.keyslotXWingSecretKey)).toThrow();
   });
 });

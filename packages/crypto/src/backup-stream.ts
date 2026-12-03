@@ -180,7 +180,7 @@ export interface BackupSource {
 
 /** What the first pass learned of a payload, which the second pass must find again. */
 export interface BackupScan {
-  readonly version: 1 | 2;
+  readonly version: 1 | 2 | 3;
   readonly size: number;
   /** The BLAKE2b-256 of every blob, in the file's order. */
   readonly blobIds: readonly Uint8Array[];
@@ -215,7 +215,7 @@ interface PayloadMeta {
   readonly blobCount: number;
 }
 
-function parseMeta(bytes: Uint8Array, version: 1 | 2): PayloadMeta {
+function parseMeta(bytes: Uint8Array, version: 1 | 2 | 3): PayloadMeta {
   const meta = decodeCbor(bytes);
   const keys = version === 1 ? META_KEYS : ['blobCount', ...META_KEYS];
   if (!(meta instanceof Map) || meta.size !== keys.length || !keys.every((k) => meta.has(k))) {
@@ -401,8 +401,11 @@ class PayloadCursor {
   }
 }
 
-function checkVersion(version: number): asserts version is 1 | 2 {
-  if (version !== 1 && version !== 2) throw new EncodingError('unknown backup format version');
+/** Version 3 has the payload of version 2: only its recovery keyslot differs (D337). */
+function checkVersion(version: number): asserts version is 1 | 2 | 3 {
+  if (version !== 1 && version !== 2 && version !== 3) {
+    throw new EncodingError('unknown backup format version');
+  }
 }
 
 /**
