@@ -16,7 +16,13 @@ import {
   acquireVaultLock,
   databaseName,
 } from '@blindvault/storage';
-import { FUTURE_CLOCK_BOUND_MS, localConfigToCbor, parseLocalConfig } from '@blindvault/vault';
+import {
+  type AttachmentValue,
+  FUTURE_CLOCK_BOUND_MS,
+  type PasskeyValue,
+  localConfigToCbor,
+  parseLocalConfig,
+} from '@blindvault/vault';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,7 +34,30 @@ import {
   type KeystorePort,
   KeystoreUnavailableError,
 } from './keystore';
+import { type ImportRead } from './import';
 import { PasskeyCancelledError, type PasskeyPort, type PasskeyResult } from './passkey';
+
+import BITWARDEN_ZIP from '../../../../tests/fixtures/imports/bitwarden/vaultwarden-web-2026.10.1.zip?inline';
+
+// Every result `readImport` gives the controller, so a test sees what a lock drops.
+const imports = vi.hoisted(() => ({ reads: [] as ImportRead[] }));
+vi.mock('./import', async (actual) => {
+  const real = await actual<typeof import('./import')>();
+  return {
+    ...real,
+    readImport: async (...args: Parameters<typeof real.readImport>) => {
+      const read = await real.readImport(...args);
+      imports.reads.push(read);
+      return read;
+    },
+  };
+});
+
+/** Bitwarden's real zip, with attachments and a passkey (tests/fixtures/imports/bitwarden). */
+function bitwardenZip(): Uint8Array {
+  const base64 = BITWARDEN_ZIP.slice(BITWARDEN_ZIP.indexOf(',') + 1);
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+}
 
 /** Bytes as the `File` a user picks. */
 function blobOf(bytes: Uint8Array): Blob {
@@ -2635,22 +2664,47 @@ describe('device clock gone back (§9.2, D73, D149, D221)', () => {
 });
 
 describe('import (overview §15, D125)', () => {
-  const FILE = new TextEncoder().encode('name,url,username,password\nACME,,alice,p');
+  // A new copy each read: a read wipes the bytes it was given (D332).
+  const file = () => new TextEncoder().encode('name,url,username,password\nACME,,alice,p');
 
   it('reads an import file only while unlocked, and drops it on a lock before it ends (§7)', async () => {
     const c = controller();
     await c.start();
-    expect(await c.readImport('chrome', FILE)).toEqual({ kind: 'locked' });
+    expect(await c.readImport('chrome', file())).toEqual({ kind: 'locked' });
     must(c.newRecoveryPhrase());
     await c.create(PASSWORD, 'Device');
-    expect(await c.readImport('chrome', FILE)).toMatchObject({
+    expect(await c.readImport('chrome', file())).toMatchObject({
       kind: 'ok',
       mapped: { items: [{ item: { title: 'ACME' } }] },
     });
-    const reading = c.readImport('chrome', FILE);
+    const reading = c.readImport('chrome', file());
     c.lock();
     expect(await reading).toEqual({ kind: 'locked' });
-    expect(await c.readImport('chrome', FILE)).toEqual({ kind: 'locked' });
+    expect(await c.readImport('chrome', file())).toEqual({ kind: 'locked' });
+  });
+
+  it('wipes the keys of what a read mapped when a lock ends it (CRYPTO-INV-010, D332)', async () => {
+    const c = controller();
+    await c.start();
+    must(c.newRecoveryPhrase());
+    await c.create(PASSWORD, 'Device');
+    imports.reads.length = 0;
+    const reading = c.readImport('bitwarden', bitwardenZip());
+    c.lock();
+    expect(await reading).toEqual({ kind: 'locked' });
+    const [read] = imports.reads;
+    if (read?.kind !== 'ok') throw new Error('not read');
+    const keys = read.mapped.items.flatMap(({ item }) =>
+      item.fields.flatMap((f) =>
+        f.type === 'attachment'
+          ? [(f.value as AttachmentValue).key]
+          : f.type === 'passkey'
+            ? [(f.value as PasskeyValue).privateKey]
+            : [],
+      ),
+    );
+    expect(keys.length).toBeGreaterThan(0);
+    for (const key of keys) expect(key.every((b) => b === 0)).toBe(true);
   });
 });
 

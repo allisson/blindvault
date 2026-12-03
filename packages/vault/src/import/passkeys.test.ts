@@ -1,4 +1,4 @@
-import { createPasskey, initCrypto } from '@blindvault/crypto';
+import { ITEM_CAP, createPasskey, initCrypto } from '@blindvault/crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { type PasskeyValue, readItem, itemToCbor } from '../item';
@@ -190,6 +190,37 @@ describe('import mapping of passkeys (D321)', () => {
       passkeys: 0,
       lostPasskeys: { counter: 1, 'user-handle': 1, format: 1 },
     });
+  });
+
+  it('loses as format a passkey whose rpId no site can ask for, its key wiped (D332)', async () => {
+    for (const rpId of [
+      'com',
+      'co.uk',
+      'Example.COM',
+      'a b',
+      '192.168.0.1',
+      '[::1]',
+      'localhost',
+      '',
+    ]) {
+      const source = await read({ rpId });
+      expect(await rewritten(source)).toMatchObject({ rpId, kind: 'lost', reason: 'format' });
+      expect(pkcs8(source).every((b) => b === 0)).toBe(true);
+    }
+    for (const rpId of ['webauthn.io', 'login.example.co.uk', 'xn--bcher-kva.example']) {
+      expect(await rewritten(await read({ rpId }))).toMatchObject({ kind: 'rewritten' });
+    }
+  });
+
+  it('wipes the passkey keys of an item above the item cap (D332)', async () => {
+    const parse = await rewritePasskeys({
+      items: [login([await read()], { notes: 'x'.repeat(ITEM_CAP) })],
+      skipped: 0,
+    });
+    const p = parse.items[0]?.passkeys?.[0];
+    if (p?.kind !== 'rewritten') throw new Error('not rewritten');
+    expect(mapImport(parse)).toMatchObject({ items: [], skipped: 1 });
+    expect(p.value.privateKey.every((b) => b === 0)).toBe(true);
   });
 
   it('refuses a passkey that reached it with its source key', () => {

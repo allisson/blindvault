@@ -85,7 +85,7 @@ import { backupFileName, fileSource, recordIdPrefix } from './backup-file';
 import { type BackupReminder, backupReminderOf } from './backup-reminder';
 import { type ClockNotice, WritableTimer, clockNoticeOf } from './clock';
 import { type EraseAdvice, devicesOf, eraseAdvice } from './devices';
-import { type ImportRead, type ImportSource, readImport } from './import';
+import { type ImportRead, type ImportSource, readImport, wipeImport } from './import';
 import {
   KeystoreCancelledError,
   KeystoreInvalidatedError,
@@ -1135,7 +1135,10 @@ export class VaultController {
     if (this.#status.kind !== 'unlocked') return { kind: 'locked' };
     const epoch = this.#epoch;
     const read = await readImport(source, bytes);
-    return epoch === this.#epoch ? read : { kind: 'locked' };
+    if (epoch === this.#epoch) return read;
+    // A lock during the read: what it mapped is dropped with its keys (CRYPTO-INV-010, D332).
+    if (read.kind === 'ok') wipeImport(read.mapped);
+    return { kind: 'locked' };
   }
 
   /**

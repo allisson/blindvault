@@ -32,6 +32,29 @@ export function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
   }
 }
 
+/**
+ * The copies of entries an export's items take, one per citing item (the sealing wipes each). They
+ * count together against the cap of D130, as the entries do: a file cited by many items is refused
+ * as `too-large` rather than copied without bound (D332).
+ */
+export class EntryCopies {
+  #size = 0;
+  readonly #copies: Uint8Array[] = [];
+
+  take(entry: Uint8Array): Uint8Array {
+    this.#size += entry.length;
+    if (this.#size > MAX_ZIP_SIZE) throw new ImportRejectedError('too-large');
+    const copy = entry.slice();
+    this.#copies.push(copy);
+    return copy;
+  }
+
+  /** Wipes every copy taken, for a parse that fails after taking some. */
+  wipe(): void {
+    for (const copy of this.#copies) copy.fill(0);
+  }
+}
+
 /** An entry's text, UTF-8. */
 export function readText(bytes: Uint8Array): string {
   return new TextDecoder().decode(bytes);

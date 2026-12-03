@@ -26,7 +26,7 @@ import {
   text,
   expiry,
 } from './source';
-import { baseName, readText, readZip } from './zip';
+import { EntryCopies, baseName, readText, readZip } from './zip';
 
 const TEMPLATES = new Map([
   ['login', 'login'],
@@ -36,11 +36,15 @@ const TEMPLATES = new Map([
   ['sshKey', 'developer-credential'],
 ]);
 
+/** How deep sections may nest: a file nesting deeper is not an export Proton writes (D332). */
+export const MAX_SECTION_DEPTH = 32;
+
 /** Extra fields, and the fields of the sections that hold them. */
-function extras(list: unknown[]): SourceField[] {
+function extras(list: unknown[], depth = 1): SourceField[] {
+  if (depth > MAX_SECTION_DEPTH) throw new ImportRejectedError('not-this-format');
   return list.flatMap((f: unknown) => {
     if (!isObject(f)) return [];
-    if (Array.isArray(f.sectionFields)) return extras(f.sectionFields);
+    if (Array.isArray(f.sectionFields)) return extras(f.sectionFields, depth + 1);
     const data = object(f.data);
     const value = text(data.content) || text(data.totpUri);
     return text(f.fieldName) ? field(text(f.fieldName), value, undefined, f.type === 'hidden') : [];
@@ -233,6 +237,8 @@ interface Archive {
   readonly dir: string;
   /** The paths an item took. */
   readonly used: Set<string>;
+  /** The copies the items took, bounded together (D332). */
+  readonly copies: EntryCopies;
 }
 
 /** Proton's `sanitizeFileName`: `/` and `\` become `_`, the ends trimmed. */
@@ -254,7 +260,7 @@ function attached(entry: Json, archive: Archive | undefined) {
       continue;
     }
     // A copy each: the sealing wipes it, and two items may list one file.
-    files.push({ name, bytes: content.slice() });
+    files.push({ name, bytes: archive.copies.take(content) });
     archive.used.add(path);
   }
   return {
@@ -315,10 +321,12 @@ function parse(json: string, archive?: Archive): SourceParse {
 /**
  * Proton Pass's zip export: its `data.json` and the files its items list, or a refusal for the
  * encrypted `data.pgp` (D146). Each entry of `files/` that no item lists is named in `unlinked`;
- * every entry is wiped once read, the items holding copies of their files (D327).
+ * every entry is wiped once read, the items holding copies of their files (D327), wiped too when
+ * the parse fails.
  */
 export function parseProtonPassZip(bytes: Uint8Array): SourceParse {
   const entries = readZip(bytes);
+  const copies = new EntryCopies();
   try {
     const named = (name: string) => [...entries.keys()].find((n) => baseName(n) === name);
     if (named('data.pgp') !== undefined) throw new ImportRejectedError('encrypted-export');
@@ -326,12 +334,15 @@ export function parseProtonPassZip(bytes: Uint8Array): SourceParse {
     const data = path === undefined ? undefined : entries.get(path);
     if (path === undefined || data === undefined) throw new ImportRejectedError('not-this-format');
     const dir = `${path.slice(0, path.length - 'data.json'.length)}files/`;
-    const archive = { entries, dir, used: new Set<string>() };
+    const archive = { entries, dir, used: new Set<string>(), copies };
     const parsed = parse(readText(data), archive);
     const unlinked = [...entries.keys()].filter(
       (p) => p.startsWith(dir) && !p.endsWith('/') && !archive.used.has(p),
     );
     return { ...parsed, ...(unlinked.length > 0 ? { unlinked } : {}) };
+  } catch (e) {
+    copies.wipe();
+    throw e;
   } finally {
     for (const content of entries.values()) content.fill(0);
   }

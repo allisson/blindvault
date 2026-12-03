@@ -4,10 +4,29 @@
 import { EncodingError, importPasskeyCoseKey, importPasskeyKey } from '@blindvault/crypto';
 
 import { type PasskeyValue, isValidPasskeyValue, passkeyUserName } from '../item';
+import { registrableDomain } from '../psl/psl';
 import { type SourceParse, type SourcePasskey, wipePasskeyKey } from './source';
+
+/**
+ * Whether a site can ever ask for `rpId` (extension.md §7.2 step 2): a host as a URL serializes it,
+ * lowercase ASCII, no IP address, not a public suffix. Anything else is never offered (D332).
+ */
+export function isImportableRpId(rpId: string): boolean {
+  if (rpId.startsWith('[') || /^[0-9]+(?:\.[0-9]+){3}$/u.test(rpId)) return false;
+  try {
+    if (new URL(`https://${rpId}/`).hostname !== rpId) return false;
+  } catch {
+    return false;
+  }
+  return registrableDomain(rpId) !== null;
+}
 
 async function rewrite(p: Extract<SourcePasskey, { kind: 'read' }>): Promise<SourcePasskey> {
   const named = { rpId: p.rpId, ...(p.userName === undefined ? {} : { userName: p.userName }) };
+  if (!isImportableRpId(p.rpId)) {
+    wipePasskeyKey(p.key);
+    return { ...named, kind: 'lost', reason: 'format' };
+  }
   let privateKey: Uint8Array;
   try {
     const { key } = p;

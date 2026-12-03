@@ -19,7 +19,7 @@ import {
   readJson,
   text,
 } from './source';
-import { readText, readZip } from './zip';
+import { EntryCopies, readText, readZip } from './zip';
 
 const TEMPLATES = new Map([
   ['001', 'login'],
@@ -176,7 +176,13 @@ function cited(details: Json): { name: string; path: string }[] {
  * The item; each file it cites that the zip holds goes in `files` as a copy, its path in `used`,
  * and one the zip does not hold is named in `attachments`.
  */
-function item(o: Json, folder: string[], entries: Map<string, Uint8Array>, used: Set<string>) {
+function item(
+  o: Json,
+  folder: string[],
+  entries: Map<string, Uint8Array>,
+  used: Set<string>,
+  copies: EntryCopies,
+) {
   const uuid = text(o.categoryUuid);
   const template = TEMPLATES.get(uuid);
   const overview = object(o.overview);
@@ -192,8 +198,8 @@ function item(o: Json, folder: string[], entries: Map<string, Uint8Array>, used:
       attachments.push(name);
       continue;
     }
-    // A copy each: the sealing wipes it, and two items may cite one file.
-    files.push({ name, bytes: content.slice() });
+    // A copy each: the sealing wipes it, and two items may cite one file (D332 bounds them).
+    files.push({ name, bytes: copies.take(content) });
     used.add(path);
   }
   const category = CATEGORIES.get(uuid) ?? (uuid ? `1Password category ${uuid}` : '1Password item');
@@ -215,10 +221,11 @@ function item(o: Json, folder: string[], entries: Map<string, Uint8Array>, used:
 /**
  * Parses a 1Password `.1pux` export; an item that is not an object is skipped and counted. Each
  * file of `files/` that no item cites is named in `unlinked` (D325); every entry is wiped once
- * read, the items holding copies of the files they cite.
+ * read, the items holding copies of the files they cite, wiped too when the parse fails.
  */
 export function parseOnePasswordExport(bytes: Uint8Array): SourceParse {
   const entries = readZip(bytes);
+  const copies = new EntryCopies();
   const wipe = () => {
     for (const content of entries.values()) content.fill(0);
   };
@@ -237,7 +244,7 @@ export function parseOnePasswordExport(bytes: Uint8Array): SourceParse {
         const folder = [text(object(vault.attrs).name)].filter(Boolean);
         for (const entry of Array.isArray(vault.items) ? vault.items : []) {
           count++;
-          if (isObject(entry)) items.push(item(entry, folder, entries, used));
+          if (isObject(entry)) items.push(item(entry, folder, entries, used, copies));
         }
       }
     }
@@ -249,6 +256,9 @@ export function parseOnePasswordExport(bytes: Uint8Array): SourceParse {
       skipped: count - items.length,
       ...(unlinked.length > 0 ? { unlinked } : {}),
     };
+  } catch (e) {
+    copies.wipe();
+    throw e;
   } finally {
     wipe();
   }
