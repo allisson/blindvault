@@ -594,6 +594,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] The X-Wing recovery keyslot in a new `.bvault` format version: new envelopes with an X-Wing key, Check Recovery Phrase for both kinds, Settings recommending a regeneration for an envelope from before D337, the frozen backups of earlier versions still restoring (D310)
 - [x] The claim of D337 in the README, the About screen and the store listings, with what it does not cover
 - [x] Release v1.0.0-rc.12 with D337, before the external review
+- [ ] A notice in the extension when the vault holds passkeys and Settings › Passkeys is off, with a button that opens the switch (`extension.md` §7.1: off by default, so a site's passkey request goes to the browser with no sign of BlindVault): where it lives, whether it can be dismissed and its copy in en and pt-BR decided in a new decision first; the permission still requested only on the switch's click, and the switch still off by default
 
 ### Release Gate → v1.0
 
