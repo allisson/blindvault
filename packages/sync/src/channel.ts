@@ -18,15 +18,30 @@ import {
 /** The longest plaintext of one channel message: 65,535 bytes less the 16-byte tag. */
 export const MAX_CHANNEL_MESSAGE_LENGTH = MAX_MESSAGE_LENGTH - 16;
 
+/** A Noise channel, which also tells when the first message from the peer decrypted. */
+export interface NoiseChannel extends Transport {
+  /**
+   * True once a first message from the peer decrypted, false when the channel closed before one
+   * did: the first proof, for a sync's initiator, that the peer holds the handshake's `psk` (D341).
+   */
+  readonly received: Promise<boolean>;
+}
+
 /**
  * Wraps `transport` with the keys of a finished handshake. The channel decrypts each message as it
  * arrives, so the messages that arrived before a remote close stay readable after the keys are
  * wiped.
  */
-export function noiseChannel(transport: Transport, cipher: NoiseTransport): Transport {
+export function noiseChannel(transport: Transport, cipher: NoiseTransport): NoiseChannel {
   const inbox = new Inbox();
+  // Assigned by the promise executor, which runs at once; only its first call counts.
+  let onReceived!: (decrypted: boolean) => void;
+  const received = new Promise<boolean>((resolve) => {
+    onReceived = resolve;
+  });
 
   const finish = (by: ClosedBy): void => {
+    onReceived(false);
     inbox.close(by);
     cipher.wipe();
     transport.close();
@@ -53,6 +68,7 @@ export function noiseChannel(transport: Transport, cipher: NoiseTransport): Tran
         finish('error');
         return;
       }
+      onReceived(true);
     }
   })();
 
@@ -67,6 +83,7 @@ export function noiseChannel(transport: Transport, cipher: NoiseTransport): Tran
       finish('local');
     },
     closed: inbox.closed,
+    received,
     authenticated: () => {
       inbox.unbound();
       transport.authenticated();

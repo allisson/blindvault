@@ -136,8 +136,9 @@ describe('what each side sends (sync-protocol.md §8)', () => {
 });
 
 /**
- * Two sessions after a real `Noise_XKpsk3` over the in-memory link. `bChannel` sends under b's session,
- * for the messages b's protocol would never send.
+ * Two sessions after a real `Noise_XKpsk3` over the in-memory link, and R's first channel message,
+ * which authenticates R to I (§5, D341), read before the sessions start. `bChannel` sends under b's
+ * session, for the messages b's protocol would never send.
  */
 async function sessions(options: MemoryPairOptions = {}) {
   const link = memoryPair(options);
@@ -166,6 +167,8 @@ async function sessions(options: MemoryPairOptions = {}) {
       ...both,
     }),
   ]);
+  await r.channel.send(Uint8Array.of(0));
+  await i.channel.receive();
   return { link, a: new SyncSession(i.channel), b: new SyncSession(r.channel) };
 }
 

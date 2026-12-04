@@ -230,6 +230,64 @@ async function exchanged(net = network()) {
   return { ...f, offer, answer };
 }
 
+/**
+ * I's flow against an R played by the test, which completes `Noise_XKpsk3` and returns its channel
+ * without sending anything on it. `kinds`: every stage I showed.
+ */
+async function playedResponder() {
+  const net = network();
+  const { identities } = devices();
+  const kinds: SyncStage['kind'][] = [];
+  const i: Syncing = new Syncing({
+    port: net.port,
+    sameNetwork: true,
+    stun: { kind: 'default' },
+    grant: {
+      identity: identities.i,
+      vaultId: VAULT,
+      peerPublicKey: identities.r.publicKey,
+      peerDeviceId: identities.r.deviceId,
+      peerName: 'r',
+      peerRetirement: () => Promise.resolve(undefined),
+      mergeOwnRetirement: () => Promise.reject(new Error('unexpected retired')),
+      syncPskKey,
+      ...EMPTY,
+    },
+    role: 'initiator',
+    onChange: () => {
+      kinds.push(i.stage.kind);
+    },
+  });
+  i.begin();
+  const offerText = textOf(await stage(i, 'offer'));
+  const keys = {
+    identity: identities.r,
+    peerPublicKey: identities.i.publicKey,
+    vaultId: VAULT,
+    syncPskKey,
+  };
+  const offer = openReconnection(decodeReconnectionText(offerText), keys, { role: 'initiator' });
+  const link: LinkFields = {
+    ...offer.reconnection,
+    role: 'responder',
+    setup: 'active',
+    fingerprint: new Uint8Array(32).fill(0x30),
+  };
+  const sealed = sealReconnection(link, keys);
+  expect(await i.submit(encodeReconnectionText(sealed.bytes))).toBe('ok');
+  const pair = net.pair();
+  if (!pair) throw new Error('no link');
+  const { channel } = await syncHandshake(pair.b, {
+    role: 'responder',
+    identity: identities.r,
+    peerPublicKey: identities.i.publicKey,
+    syncPskKey,
+    initiator: { message: offer.message, fingerprint: offer.reconnection.fingerprint },
+    responder: { message: sealed.message, fingerprint: link.fingerprint },
+  });
+  return { i, channel, kinds, net };
+}
+
 describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
   it('connects I and R from the two texts, with no STUN server on the same network only', async () => {
     const sent: [string, number][] = [];
@@ -275,6 +333,78 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
     expect(await stage(r, 'failed')).toEqual({ kind: 'failed', reason: 'unverified' });
     expect(await stage(i, 'failed')).toEqual({ kind: 'failed', reason: 'closed' });
     expect(sent).toEqual([1264]);
+  });
+
+  // The psk token is in message 3, which I writes: R proves K_syncPsk to I only with its first
+  // channel message (§5, D341).
+  it('fails as unverified on I too when R refuses message 3, never shown as connected (D341)', async () => {
+    let seen = 0;
+    const sent: number[] = [];
+    const net = network({
+      // A changed byte in I's message 3: R refuses it and closes; I wrote it and saw nothing back.
+      intercept: (_direction, message) => {
+        sent.push(message.length);
+        if (seen++ !== 2) return [message];
+        const t = message.slice();
+        t[t.length - 1] = (t[t.length - 1] ?? 0) ^ 1;
+        return [t];
+      },
+    });
+    const f = flows(net);
+    const kinds: SyncStage['kind'][] = [];
+    let checked = false;
+    const i: Syncing = new Syncing({
+      port: net.port,
+      sameNetwork: true,
+      stun: { kind: 'default' },
+      grant: {
+        ...f.grant('i', 'r'),
+        peerRetirement: () => {
+          checked = true;
+          return Promise.resolve(undefined);
+        },
+      },
+      role: 'initiator',
+      onChange: () => {
+        kinds.push(i.stage.kind);
+      },
+    });
+    i.begin();
+    f.r.begin();
+    expect(await f.r.submit(textOf(await stage(i, 'offer')))).toBe('ok');
+    expect(await i.submit(textOf(await stage(f.r, 'answer')))).toBe('ok');
+    expect(await stage(f.r, 'failed')).toEqual({ kind: 'failed', reason: 'unverified' });
+    expect(await stage(i, 'failed')).toEqual({ kind: 'failed', reason: 'unverified' });
+    // Nothing but the handshake left I, and I never checked the peer nor showed it connected.
+    expect(sent).toEqual([1264, 1168, 64]);
+    expect(kinds).toEqual(['offer', 'connecting', 'failed']);
+    expect(checked).toBe(false);
+  });
+
+  it("keeps I's payload timeout, and shows nothing as connected, until R's first channel message (§12, D341)", async () => {
+    vi.useFakeTimers();
+    const { i, kinds, net } = await playedResponder();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(i.stage.kind).toBe('connecting');
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(i.stage).toEqual({ kind: 'failed', reason: 'expired' });
+    expect(kinds).not.toContain('connected');
+    expect(net.closed).toEqual(['i']);
+  });
+
+  it("fails as unverified when R's link closes before its first channel message (D341)", async () => {
+    const { i, channel, kinds } = await playedResponder();
+    channel.close();
+    expect(await stage(i, 'failed')).toEqual({ kind: 'failed', reason: 'unverified' });
+    expect(kinds).not.toContain('connected');
+  });
+
+  it("shows connected once R's first channel message decrypted (D341)", async () => {
+    const { i, channel } = await playedResponder();
+    const session = new SyncSession(channel);
+    await session.send({ t: 'summary-begin', count: 0 });
+    await stage(i, 'connected');
+    i.end();
   });
 
   it('no longer expires once Noise_XKpsk3 completed (§12)', async () => {
@@ -447,54 +577,9 @@ describe('manual sync flow (sync-protocol.md §3 to §5, D216)', () => {
     ['a second committed (§11.1, D222)', 'committed'],
   ] as const)('fails with protocol-error on %s', async (_case, kind) => {
     // R is played here, so it can send what the flow never sends: a message after Noise_XKpsk3.
-    const net = network();
-    const { identities } = devices();
-    const i = new Syncing({
-      port: net.port,
-      sameNetwork: true,
-      stun: { kind: 'default' },
-      grant: {
-        identity: identities.i,
-        vaultId: VAULT,
-        peerPublicKey: identities.r.publicKey,
-        peerDeviceId: identities.r.deviceId,
-        peerName: 'r',
-        peerRetirement: () => Promise.resolve(undefined),
-        mergeOwnRetirement: () => Promise.reject(new Error('unexpected retired')),
-        syncPskKey,
-        ...EMPTY,
-      },
-      role: 'initiator',
-      onChange: () => undefined,
-    });
-    i.begin();
-    const offerText = textOf(await stage(i, 'offer'));
-    const keys = {
-      identity: identities.r,
-      peerPublicKey: identities.i.publicKey,
-      vaultId: VAULT,
-      syncPskKey,
-    };
-    const offer = openReconnection(decodeReconnectionText(offerText), keys, { role: 'initiator' });
-    const link: LinkFields = {
-      ...offer.reconnection,
-      role: 'responder',
-      setup: 'active',
-      fingerprint: new Uint8Array(32).fill(0x30),
-    };
-    const sealed = sealReconnection(link, keys);
-    expect(await i.submit(encodeReconnectionText(sealed.bytes))).toBe('ok');
-    const pair = net.pair();
-    if (!pair) throw new Error('no link');
-    const { channel } = await syncHandshake(pair.b, {
-      role: 'responder',
-      identity: identities.r,
-      peerPublicKey: identities.i.publicKey,
-      syncPskKey,
-      initiator: { message: offer.message, fingerprint: offer.reconnection.fingerprint },
-      responder: { message: sealed.message, fingerprint: link.fingerprint },
-    });
-    await stage(i, 'connected');
+    const { i, channel } = await playedResponder();
+    // R has sent nothing yet, so I has not authenticated it (§5, D341).
+    expect(i.stage.kind).toBe('connecting');
     const session = new SyncSession(channel);
     if (kind === 'abort') {
       await session.abort('retired-peer');

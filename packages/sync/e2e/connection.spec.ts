@@ -234,9 +234,11 @@ test('two registered devices connect from their reconnection payloads, prove the
   expect(hashA).toMatch(/^[0-9a-f]{128}$/);
   expect(hashA).toBe(hashB);
 
+  // R sends first: its first channel message authenticates it to I, which sends nothing before
+  // (sync-protocol.md §5, D341).
   for (const [from, to, length, seed] of [
-    [a, b, 1, 8],
     [b, a, MAX_CHANNEL_MESSAGE_LENGTH, 9],
+    [a, b, 1, 8],
   ] as const) {
     await from.page.evaluate(([l, s]) => window.harness.channelSend(l, s), [length, seed] as const);
     expect(await to.page.evaluate(() => window.harness.channelReceive())).toEqual(
@@ -268,14 +270,15 @@ test('after Noise_XKpsk3, the sync session carries a summary of 16,384 entries a
     b.page.evaluate(() => window.harness.syncHandshake()),
   ]);
 
-  // About 1 MB in one message: many frames, each a Noise channel message (CRYPTO-INV-009).
-  await a.page.evaluate(() => window.harness.syncSummary(16_384));
-  expect(await b.page.evaluate(() => window.harness.syncReceive())).toBe('summary-begin');
-  expect(await b.page.evaluate(() => window.harness.syncReceive())).toBe('summary:16384:true');
-  expect(await b.page.evaluate(() => window.harness.syncReceive())).toBe('summary-end');
+  // About 1 MB in one message: many frames, each a Noise channel message (CRYPTO-INV-009). R's
+  // summary comes first, as in a sync: I sends nothing before R's first channel message (D341).
+  await b.page.evaluate(() => window.harness.syncSummary(16_384));
+  expect(await a.page.evaluate(() => window.harness.syncReceive())).toBe('summary-begin');
+  expect(await a.page.evaluate(() => window.harness.syncReceive())).toBe('summary:16384:true');
+  expect(await a.page.evaluate(() => window.harness.syncReceive())).toBe('summary-end');
 
-  expect(await b.page.evaluate(() => window.harness.syncAbort('ended'))).toBe('ended:local');
-  expect(await a.page.evaluate(() => window.harness.syncEnded())).toBe('ended:remote');
+  expect(await a.page.evaluate(() => window.harness.syncAbort('ended'))).toBe('ended:local');
+  expect(await b.page.evaluate(() => window.harness.syncEnded())).toBe('ended:remote');
 });
 
 test('a device that does not hold the private key of the picked identity fails Noise_XKpsk3 (D217)', async ({
