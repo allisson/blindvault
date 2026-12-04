@@ -13,6 +13,7 @@ import {
   LocalPurpose,
   MEMLIMIT,
   type MasterSubkeys,
+  type PrivateKey,
   RECORD_FORMAT_VERSION,
   type RecordEnvelope,
   type RecordHeader,
@@ -1787,6 +1788,17 @@ describe('forgotten password reset with the Recovery Phrase (§5.4, §14, D173, 
     return (error as PasswordResetRejectedError).reason;
   }
 
+  /** How many of `handles` `keyring` still holds. Releases them: the session is not used after. */
+  function live(keyring: Keyring, handles: readonly PrivateKey[]): number {
+    let count = 0;
+    for (const handle of handles) {
+      const size = keyring.size;
+      keyring.release(handle);
+      count += size - keyring.size;
+    }
+    return count;
+  }
+
   function hexes(records: readonly { readonly envelope: Uint8Array }[]): string[] {
     return records.map((r) => Buffer.from(r.envelope).toString('hex')).sort();
   }
@@ -1823,7 +1835,10 @@ describe('forgotten password reset with the Recovery Phrase (§5.4, §14, D173, 
     session.lock();
     const commits = store.commits.length;
 
+    const adopted = vi.spyOn(Keyring.prototype, 'adoptPrivate');
     const { session: again, keyring } = await reset(store, words);
+    const resetHandles = adopted.mock.results.map((r) => r.value as PrivateKey);
+    adopted.mockClear();
     expect(again.item(id)?.item?.title).toBe('Only here');
     expect(store.commits).toHaveLength(commits + 1);
     expect(store.commits.at(-1)).toMatchObject({ put: [], delete: [] });
@@ -1834,13 +1849,28 @@ describe('forgotten password reset with the Recovery Phrase (§5.4, §14, D173, 
     expect(after.kek).toMatchObject({ salt: new Uint8Array(16).fill(8), ...PARAMS });
     // The same device: its identity is kept.
     expect(again.deviceId).toEqual(deviceId);
-    // The session keeps no Master Key and no recovery key: only what an unlock holds.
+    // The session keeps no Master Key and no recovery key, the X-Wing keyslot seed included: of
+    // the private keys it adopted, it holds only as many as an unlock does (§5.4, CRYPTO-INV-010).
+    const resetLive = live(keyring, resetHandles);
     again.lock();
     expect(keyring.size).toBe(0);
 
     await expect(unlock(store, new Clock(), 1)).rejects.toThrow(UnlockRejectedError);
-    const unlocked = await unlock(store, new Clock(), 2);
+    adopted.mockClear();
+    const unlockKeyring = new Keyring();
+    const unlocked = await VaultSession.unlock({
+      store,
+      localConfig: parseLocalConfig(store.localConfig),
+      keyring: unlockKeyring,
+      kek: kek(unlockKeyring, 2),
+      method: 'password',
+    });
+    open.push(unlocked);
+    const unlockHandles = adopted.mock.results.map((r) => r.value as PrivateKey);
+    adopted.mockRestore();
     expect(unlocked.item(id)?.item?.title).toBe('Only here');
+    expect(resetHandles.length).toBeGreaterThan(unlockHandles.length);
+    expect(resetLive).toBe(live(unlockKeyring, unlockHandles));
   });
 
   it('refuses a phrase that does not open the held envelope, writing nothing', async () => {
