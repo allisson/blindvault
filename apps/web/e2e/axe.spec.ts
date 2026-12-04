@@ -50,10 +50,6 @@ for (const [layout, width] of WIDTHS) {
       if (await advice.isVisible()) await audit(page, 'the install advice');
       await startScreen(page);
       await audit(page, 'the start');
-      await page.getByTestId('preview-badge').click();
-      await expect(page.getByTestId('preview-banner')).toBeVisible();
-      await audit(page, 'the Preview note');
-      await page.keyboard.press('Escape');
       await button(page, 'About').click();
       await expect(page.getByRole('heading', { name: 'About BlindVault' })).toBeVisible();
       await audit(page, 'About');

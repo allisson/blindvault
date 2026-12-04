@@ -76,10 +76,8 @@ test('shows the phrase once, asks for three of its words, and shows it again on 
       { exact: true },
     ),
   ).toBeVisible();
-  // No copy or download control on the phrase screen: only the Preview badge and the wizard's
-  // Cancel (D253, D254).
+  // No copy or download control on the phrase screen: only the wizard's Cancel (D253, D342).
   await expect(page.getByRole('main').getByRole('button')).toHaveText([
-    'Preview',
     'Cancel',
     'I wrote them down',
   ]);

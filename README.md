@@ -160,11 +160,10 @@ Install the signed APK by hand from a release, or through [Obtainium](https://ob
 which also brings you updates: the app never checks for them itself.
 
 1. In Obtainium, choose Add App and enter `https://github.com/allisson/blindvault`.
-2. Turn on "Include prereleases": until v1.0, every release is a release candidate.
-3. In "Filter APKs by regular expression", enter
+2. In "Filter APKs by regular expression", enter
    `^blindvault-android-[0-9.]+(-rc\.[0-9]+)?\.apk$`. A release also holds an unsigned APK, which is
    for verification only and does not install.
-4. Install. The first install of a release may show Play Protect's "App scan recommended" screen:
+3. Install. The first install of a release may show Play Protect's "App scan recommended" screen:
    scanning sends the APK to Google, which holds no vault data.
 
 To check what you installed, compare the hash in Settings › About with the "Asset manifest SHA-256"

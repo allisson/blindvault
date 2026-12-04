@@ -298,7 +298,7 @@ function countText(m: Messages, n: number): string {
   return n === 1 ? m.shell.noticesOne : format(m.shell.noticesMany, { n: String(n) });
 }
 
-/** The Notices screen: every notice in a card, then the preview build's note (D177, D316). */
+/** The Notices screen: every notice in a card (D316). */
 export function NoticesScreen({
   controller,
   session,
@@ -321,12 +321,6 @@ export function NoticesScreen({
           {n.card}
         </div>
       ))}
-      <p role="note" className="flex gap-2 rounded-card bg-subtle p-4 text-sm text-muted">
-        <span className="flex h-5 shrink-0 items-center">
-          <Icon name="info" />
-        </span>
-        <span>{m.preview.banner}</span>
-      </p>
     </div>
   );
 }

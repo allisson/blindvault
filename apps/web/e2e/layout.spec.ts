@@ -474,7 +474,7 @@ test('opens the tablet drawer over the list, and closes it by Escape, the backdr
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(folders(page)).toBeVisible();
-  // The focus moves into the drawer, to its first control (the Preview badge, ahead of the folders).
+  // The focus moves into the drawer, to its first control.
   await expect(page.locator('#sidebar-drawer').locator(':focus')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(folders(page)).toBeHidden();

@@ -48,7 +48,6 @@ for (const [layout, width] of WIDTHS) {
     await startScreen(page);
     await expect(main).toMatchAriaSnapshot(`
       - text: BlindVault
-      - button "Preview"
       - heading /stays on your devices/ [level=1]
       - paragraph: /no account and no server/
       - list:
@@ -213,9 +212,7 @@ for (const [layout, width] of WIDTHS) {
     await page.keyboard.press('Enter');
     await expect(page.getByText('Wrong password.')).toBeVisible({ timeout: 30_000 });
     await expect(main).toMatchAriaSnapshot(`
-      - text: BlindVault
-      - button "Preview"
-      - text: Locked
+      - text: BlindVault Locked
       - heading "Unlock the vault" [level=1]
       - textbox "Local password" [invalid]
       - alert: Wrong password. Check caps lock and the keyboard layout.
@@ -243,17 +240,6 @@ for (const [layout, width] of WIDTHS) {
     await createVault(page, PASSWORD);
     const main = page.getByRole('main');
     const body = page.locator('body');
-
-    // The Preview badge: a button that expands into the note, in the header, or in the sidebar of a
-    // desktop (D316). A tablet's drawer holds a hidden copy.
-    await page.getByTestId('preview-badge').locator('visible=true').click();
-    await expect(body).toMatchAriaSnapshot(`
-      - ${layout === 'desktop' ? 'complementary' : 'banner'}:
-        - text: BlindVault
-        - button "Preview" [expanded]
-        - note: /^Preview build. vaults and backups made here may not open in a later version/
-    `);
-    await page.keyboard.press('Escape');
 
     // The TOTP ring is left out: the code and the seconds left are read as text (D248).
     await button(page, 'New item').click();
@@ -402,8 +388,7 @@ for (const [layout, width] of WIDTHS) {
     } else {
       await expect(body).toMatchAriaSnapshot(`
         - banner:
-          - text: BlindVault
-          - text: Unlocked
+          - text: BlindVault Unlocked
           - button "New item"
           - button "Lock"
         - main:

@@ -4,7 +4,8 @@ What BlindVault cannot do for you, in plain words. Read this before you trust it
 cannot afford to lose or expose. It states the limits the overview requires user documentation to
 state (overview §3, §5.4, §7, §14, §17, §20); the overview prevails over it.
 
-Until 1.0, every release is a pre-release: treat its vaults as throwaway (D177).
+Releases before 1.0 were pre-releases, whose vaults and backups are throwaway (D177). From v1.0.0, a
+vault and its backups open in every later release (D342).
 
 ## Nobody can recover your vault for you
 

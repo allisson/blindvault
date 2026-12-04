@@ -727,80 +727,10 @@ export function LockState({
 }
 
 /**
- * Vaults and backups of the preview build are throwaway, with no migration owed (D177): a badge
- * beside the app's name whose popover holds the whole text (D254). The browser closes it on Escape
- * or a click outside.
+ * The app's name with its mark (D254, D342). `compact` keeps the name for screen readers only, so a
+ * phone's header fits its actions.
  */
-export function PreviewBadge() {
-  const m = useMessages();
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const popover = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const pop = popover.current;
-    if (!pop) return;
-    // Placed under its button each time it opens, kept inside the viewport.
-    const place = (e: Event) => {
-      const at = button.current?.getBoundingClientRect();
-      if (!at || (e as ToggleEvent).newState !== 'open') return;
-      const width = Math.min(320, document.documentElement.clientWidth - 32);
-      const left = Math.max(
-        16,
-        Math.min(at.left, document.documentElement.clientWidth - 16 - width),
-      );
-      pop.style.top = `${String(at.bottom + 4)}px`;
-      pop.style.left = `${String(left)}px`;
-      pop.style.width = `${String(width)}px`;
-    };
-    const toggle = (e: Event) => {
-      setOpen((e as ToggleEvent).newState === 'open');
-    };
-    pop.addEventListener('beforetoggle', place);
-    pop.addEventListener('toggle', toggle);
-    return () => {
-      pop.removeEventListener('beforetoggle', place);
-      pop.removeEventListener('toggle', toggle);
-    };
-  }, []);
-  return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        popoverTarget={id}
-        aria-expanded={open}
-        className="shrink-0 rounded-full bg-warning-soft px-2 py-1 text-xs font-semibold text-warning-text hover:underline pointer-coarse:min-h-11 pointer-coarse:px-3"
-        data-testid="preview-badge"
-      >
-        {m.preview.badge}
-      </button>
-      <div
-        ref={popover}
-        id={id}
-        popover="auto"
-        role="note"
-        className="fixed inset-auto m-0 rounded-card border border-line bg-warning-soft px-3 py-2 text-sm text-warning-text shadow-raised"
-        data-testid="preview-banner"
-      >
-        {m.preview.banner}
-      </div>
-    </>
-  );
-}
-
-/**
- * The app's name with its mark and the preview badge (D177, D254). `compact` keeps the name for
- * screen readers only, so a phone's header fits its actions.
- */
-export function Brand({
-  compact = false,
-  preview = true,
-}: {
-  readonly compact?: boolean;
-  /** The preview badge, a button: the framed app shows none (D193). */
-  readonly preview?: boolean;
-}) {
+export function Brand({ compact = false }: { readonly compact?: boolean }) {
   const m = useMessages();
   return (
     // The app's name never shrinks: what shares its bar gives way to it (D318).
@@ -813,7 +743,6 @@ export function Brand({
         <Icon name="shield-check" />
       </span>
       <span className={compact ? 'sr-only' : 'font-semibold whitespace-nowrap'}>{m.app.name}</span>
-      {preview ? <PreviewBadge /> : null}
     </div>
   );
 }

@@ -132,22 +132,12 @@ for (const [layout, width] of WIDTHS) {
 }
 
 for (const [layout, width] of WIDTHS) {
-  test(`the Preview badge, the row's Copy, the pills, the "…" menu and Show password work from the keyboard, ${layout} (D245, D246, D254)`, async ({
+  test(`the row's Copy, the pills, the "…" menu and Show password work from the keyboard, ${layout} (D245, D246)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     await createVault(page, PASSWORD);
-
-    // A popover opens with Enter and closes with Esc, handing the focus back to its button.
-    // A tablet's drawer holds a hidden copy of the brand: the visible badge is the header's.
-    const badge = page.getByTestId('preview-badge').locator('visible=true');
-    const note = page.getByTestId('preview-banner').locator('visible=true');
-    await press(page, badge);
-    await expect(note).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(note).toBeHidden();
-    await expect(badge).toBeFocused();
 
     for (const [type, title] of [
       ['Login', 'Harbor'],

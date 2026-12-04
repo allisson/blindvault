@@ -16,7 +16,7 @@ function Failure() {
       <section className="flex w-full max-w-md flex-col gap-4 rounded-card bg-raised p-6 shadow-raised">
         {/* The app's icon with its name, as the start cards show them; static, it needs nothing
             that may have crashed (D318). */}
-        <Brand preview={false} />
+        <Brand />
         <CardMark name="circle-alert" tone="danger" />
         <h1 className="text-title">{m.crash.title}</h1>
         <p className="text-muted">{m.crash.text}</p>

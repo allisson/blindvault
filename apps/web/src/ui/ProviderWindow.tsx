@@ -100,7 +100,7 @@ export function ProviderWindow({
           className="flex min-h-dvh flex-col gap-3 bg-surface p-4 text-fg"
         >
           <header>
-            <Brand preview={false} />
+            <Brand />
           </header>
           <ConfirmRequest
             state={state.state}
@@ -159,7 +159,7 @@ function Password({
   return (
     <main data-testid="provider" className="flex min-h-dvh flex-col gap-3 bg-surface p-4 text-fg">
       <header>
-        <Brand preview={false} />
+        <Brand />
       </header>
       <h1 className="text-title">{m.confirm.passwordTitle}</h1>
       <dl className={FACTS}>

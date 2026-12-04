@@ -185,11 +185,6 @@ const en = {
       'A release that changes the service worker must say so and why in its release notes. Do not unlock the vault until you have verified the release outside the app: compare the served files with its published asset manifest, or rebuild it from source.',
     continue: 'I verified, continue',
   },
-  preview: {
-    badge: 'Preview',
-    banner:
-      'Preview build: vaults and backups made here may not open in a later version, and no migration is planned for them. Do not keep anything here you cannot lose.',
-  },
   origin: {
     shared:
       'This copy of BlindVault runs under a sub-path of a github.io address, which other sites share: they can read and delete its storage. Do not keep anything here; use a copy served from its own address.',
@@ -1721,11 +1716,6 @@ const ptBR: Messages = {
     notes:
       'Uma versão que altera o service worker precisa dizer isso, e por quê, nas notas da versão. Não desbloqueie o cofre antes de verificar a versão fora do app: compare os arquivos servidos com o manifesto de assets publicado, ou recompile a partir do código-fonte.',
     continue: 'Verifiquei, continuar',
-  },
-  preview: {
-    badge: 'Prévia',
-    banner:
-      'Versão de prévia: cofres e backups feitos aqui podem não abrir numa versão futura, e não há migração prevista para eles. Não guarde aqui nada que você não possa perder.',
   },
   origin: {
     shared:
