@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,6 +109,31 @@ class AssetLinksTest {
         val text = statement().toString()
         for (json in listOf("", "not json", "{}", text, "\"x\"", "7", "null", "[", "[{", "]", "{\"a\":[$text]}")) {
             assertFalse(json, bindsApp(json, "org.example.app", listOf(sha)))
+        }
+    }
+
+    @Test
+    fun onlyStrictJsonBinds() {
+        // AD-02: Android's org.json reads each of these as a statement that binds the app (android.md §7.4, §13).
+        val fp = sha.uppercase().chunked(2).joinToString(":")
+        val text = """[{"relation":["$relation"],"target":{"namespace":"android_app","package_name":"org.example.app","sha256_cert_fingerprints":["$fp"]}}]"""
+        assertTrue(bindsApp(text, "org.example.app", listOf(sha)))
+        for (bent in listOf(
+            "$text // x",
+            "# x\n$text",
+            "$text x",
+            "$text]",
+            text.replace("\"", "'"),
+            "[{relation:[\"$relation\"],target:{namespace:android_app,package_name:org.example.app,sha256_cert_fingerprints:[\"$fp\"]}}]",
+            text.replace("\"relation\":", "\"relation\"=>"),
+            text.replace(",\"target\"", ";\"target\""),
+            // A repeated key: Android's keeps the last.
+            text.replace("\"package_name\":", "\"package_name\":\"org.other\",\"package_name\":"),
+            text.replace("\"namespace\":", "\"namespace\":\"web\",\"namespace\":"),
+        )) {
+            assertNotEquals(text, bent)
+            assertFalse(bent, bindsApp(bent, "org.example.app", listOf(sha)))
+            assertEquals(bent, Binding.UNBOUND, bindingOf(200, "application/json", bent, "org.example.app", listOf(sha)))
         }
     }
 

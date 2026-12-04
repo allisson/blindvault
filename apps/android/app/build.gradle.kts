@@ -50,6 +50,7 @@ dependencies {
     implementation("androidx.webkit:webkit:1.18.0")
     implementation("androidx.credentials:credentials:1.6.0")
     testImplementation("junit:junit:4.13.2")
-    // Android's org.json is a stub on the JVM; the tests run the bridge's validation on this one.
+    // Android's org.json is a stub on the JVM; the tests run on this one, which differs from Android's on what
+    // is not JSON. The shell parses JSON from outside only once `isStrictJson` passed it (android.md §13).
     testImplementation("org.json:json:20260814")
 }

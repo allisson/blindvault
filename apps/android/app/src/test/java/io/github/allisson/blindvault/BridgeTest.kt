@@ -100,6 +100,30 @@ class BridgeTest {
         )) dropped(text)
     }
 
+    @Test
+    fun dropsAMessageThatIsNotStrictJson() {
+        // AD-02: Android's org.json reads each of these as `build-info`; the shell reads JSON only (android.md §13).
+        val text = message("build-info")
+        accepted(text)
+        for (bent in listOf(
+            "$text // x",
+            "/* x */$text",
+            "{v:1,id:7,type:\"build-info\"}",
+            "{'v':1,'id':7,'type':'build-info'}",
+            "{\"v\":1,\"id\":7,\"type\":build-info}",
+            "{\"v\"=1,\"id\"=>7,\"type\":\"build-info\"}",
+            "{\"v\":1;\"id\":7;\"type\":\"build-info\"}",
+            "{\"v\":1,\"id\":7,\"type\":\"build-info\",}",
+            "$text x",
+            "$text{}",
+            // A repeated key: Android's keeps the last, Maven's refuses it.
+            "{\"v\":1,\"id\":7,\"type\":\"keystore-status\",\"type\":\"build-info\"}",
+            "{\"v\":1,\"id\":8,\"id\":7,\"type\":\"build-info\"}",
+        )) dropped(bent)
+        // Nested too: a provider-result whose result repeats a key.
+        dropped("{\"v\":1,\"id\":7,\"type\":\"provider-result\",\"result\":{\"kind\":\"browser\",\"kind\":\"cancelled\"}}")
+    }
+
     private val provider = BridgeWindow.PROVIDER
     private val result = JSONObject().put("kind", "cancelled")
 

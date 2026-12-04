@@ -3,10 +3,11 @@
 // type and range; anything else is refused with `invalid`, never acted on. A message without an
 // `id` the window could match is dropped, since no answer would reach a request. Each type comes from
 // the windows the §9 table names: the file types from the main window only, the provider types from
-// the provider window only. Pure Kotlin on org.json, so the JVM tests run it as the app does.
+// the provider window only. Pure Kotlin on org.json. A message is parsed only once `strictObject` has
+// checked it is strict JSON: Android's org.json reads more than JSON and Maven's, which the JVM tests run,
+// differs from it, so without that check the tests would not run the validation as the app does (AD-02).
 package io.github.allisson.blindvault
 
-import org.json.JSONException
 import org.json.JSONObject
 import java.util.Base64
 
@@ -198,11 +199,7 @@ fun base64url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding(
 
 object Bridge {
     fun parse(text: String, from: BridgeWindow): Parsed {
-        val message = try {
-            JSONObject(text)
-        } catch (e: JSONException) {
-            return Parsed.Dropped
-        }
+        val message = strictObject(text) ?: return Parsed.Dropped
         val id = integer(message.opt("id"))
         if (id == null || id < 1 || id > MAX_SAFE_INTEGER) return Parsed.Dropped
         return try {

@@ -1,11 +1,13 @@
 // The credential provider's decisions that need no Android object (android.md §7.3 to §7.7, D301, D303): who
 // asks, what the provider window is told about the request, what it may answer, whether an app is bound to
-// a domain by its `assetlinks.json`, and the response JSON written for Credential Manager. Pure Kotlin on org.json, so the JVM tests run it as the app does. The shell
-// never sees a key: a signed response passes through it toward the caller that asked.
+// a domain by its `assetlinks.json`, and the response JSON written for Credential Manager. Pure Kotlin on org.json:
+// JSON from outside (`requestJson`, an app's `clientDataJSON`, `assetlinks.json`) is parsed only once
+// `strictObject` or `strictArray` has checked it is strict JSON, since Android's org.json reads more than JSON and
+// Maven's, which the JVM tests run, differs from it (AD-02). The shell never sees a key: a signed response passes
+// through it toward the caller that asked.
 package io.github.allisson.blindvault
 
 import org.json.JSONArray
-import org.json.JSONException
 import org.json.JSONObject
 import java.net.URI
 import java.net.URISyntaxException
@@ -208,13 +210,12 @@ fun browsersOnly(allowlist: String): String {
 fun allowlistFor(kind: RequestKind, all: String, browsers: String): String =
     if (kind == RequestKind.PASSWORD) browsers else all
 
-/** The `rpId` a passkey request's `requestJson` names: `rpId` for a get, `rp.id` for a create; `null` without one. */
+/**
+ * The `rpId` a passkey request's `requestJson` names: `rpId` for a get, `rp.id` for a create; `null` without one,
+ * or when `requestJson` is not strict JSON (a repeated key included).
+ */
 fun requestRpId(kind: RequestKind, requestJson: String?): String? {
-    val json = try {
-        JSONObject(requestJson ?: return null)
-    } catch (e: JSONException) {
-        return null
-    }
+    val json = strictObject(requestJson ?: return null) ?: return null
     val rpId = when (kind) {
         RequestKind.GET -> json.opt("rpId")
         RequestKind.CREATE -> json.optJSONObject("rp")?.opt("id")
@@ -256,25 +257,47 @@ private fun signedFor(authenticatorData: String, rpId: String): Boolean {
     return data.copyOfRange(0, hash.size).contentEquals(hash)
 }
 
+/**
+ * `{"fmt": "none", "attStmt": {}, "authData": …}` up to the byte string's head, in the core deterministic CBOR
+ * `packages/crypto/src/webauthn.ts` writes: three keys, sorted, `attStmt` empty.
+ */
+private val ATTESTATION_HEAD = byteArrayOf(
+    0xa3.toByte(),
+    0x63, 0x66, 0x6d, 0x74, 0x64, 0x6e, 0x6f, 0x6e, 0x65, // "fmt": "none"
+    0x67, 0x61, 0x74, 0x74, 0x53, 0x74, 0x6d, 0x74, 0xa0.toByte(), // "attStmt": {}
+    0x68, 0x61, 0x75, 0x74, 0x68, 0x44, 0x61, 0x74, 0x61, // "authData"
+)
+
+/**
+ * Whether `attestationObject` is the window's `none` attestation object over `authenticatorData` (D336): the
+ * one encoding `ATTESTATION_HEAD`, the byte string's head in its shortest form, then the authenticator data,
+ * nothing after. Each value has one deterministic encoding, so equal bytes are that object and nothing else:
+ * no other `fmt` or statement, no other key, order or length form, no trailing byte, and the `authData` a
+ * relying party verifies is the `authenticatorData` checked for its `rpIdHash`.
+ */
+private fun attests(attestationObject: String, authenticatorData: String): Boolean {
+    val att = decodeBase64url(attestationObject, ATTESTATION_OBJECT_BYTES.first, ATTESTATION_OBJECT_BYTES.last) ?: return false
+    val data = decodeBase64url(authenticatorData, AUTHENTICATOR_DATA_BYTES.first, AUTHENTICATOR_DATA_BYTES.last) ?: return false
+    // AUTHENTICATOR_DATA_BYTES starts at 37: a length of one byte (24 to 255) or two (256 to 65535).
+    val head = if (data.size < 256) byteArrayOf(0x58, data.size.toByte()) else byteArrayOf(0x59, (data.size shr 8).toByte(), data.size.toByte())
+    return att.contentEquals(ATTESTATION_HEAD + head + data)
+}
+
 /** `hex`, lowercase, as bytes. */
 private fun hexBytes(hex: String): ByteArray = ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 
 /**
- * Whether an app's `clientDataJSON` is the window's for this request (§7.3, D336): a JSON object with `type`,
- * the request's `challenge` as it names it, and the app's `android:apk-key-hash` origin.
+ * Whether an app's `clientDataJSON` is the window's for this request (§7.3, D336): a strict JSON object with
+ * `type`, the request's `challenge` as it names it, and the app's `android:apk-key-hash` origin, no key repeated.
  */
 private fun clientDataOf(clientDataJson: String, type: String, app: Caller.App, requestJson: String?): Boolean {
     val bytes = decodeBase64url(clientDataJson, CLIENT_DATA_JSON_BYTES.first, CLIENT_DATA_JSON_BYTES.last) ?: return false
     val cert = app.certSha256.singleOrNull() ?: return false
-    return try {
-        val clientData = JSONObject(String(bytes, Charsets.UTF_8))
-        val challenge = JSONObject(requestJson ?: return false).opt("challenge") as? String ?: return false
-        clientData.opt("type") == type &&
-            clientData.opt("challenge") == challenge &&
-            clientData.opt("origin") == "android:apk-key-hash:" + base64url(hexBytes(cert))
-    } catch (e: JSONException) {
-        false
-    }
+    val clientData = strictObject(String(bytes, Charsets.UTF_8)) ?: return false
+    val challenge = strictObject(requestJson ?: return false)?.opt("challenge") as? String ?: return false
+    return clientData.opt("type") == type &&
+        clientData.opt("challenge") == challenge &&
+        clientData.opt("origin") == "android:apk-key-hash:" + base64url(hexBytes(cert))
 }
 
 /**
@@ -282,8 +305,8 @@ private fun clientDataOf(clientDataJson: String, type: String, app: Caller.App, 
  * key, every byte field canonical and bounded, `clientDataJSON` present for an app only. `bound` holds the
  * domains this request got a `bound` answer to `provider-assetlinks` for (§7.4): an app gets a passkey only
  * for the `rpId` its `requestJson` names, when bound, and a password only once a domain is bound. A passkey
- * result is signed for the request's `rpId`, and an app's `clientDataJSON` has the request's type, challenge
- * and the app's origin (D336). A `password` result belongs to a password request, which takes no `created`,
+ * result is signed for the request's `rpId`, a `created` result's attestation object is the `none` one over its
+ * `authenticatorData`, and an app's `clientDataJSON` has the request's type, challenge and the app's origin (D336). A `password` result belongs to a password request, which takes no `created`,
  * `asserted` or `error`. `null` for anything else; the activity then answers `invalid` and ends with a
  * cancellation.
  */
@@ -316,7 +339,7 @@ fun parseCallerAnswer(
                 publicKey = field(result, "publicKey", PUBLIC_KEY_BYTES) ?: return null,
                 publicKeyAlgorithm = integer(result.opt("publicKeyAlgorithm"))?.takeIf { it in ALGORITHMS }?.toInt() ?: return null,
                 clientDataJson = if (app) field(result, CLIENT_DATA_JSON, CLIENT_DATA_JSON_BYTES) ?: return null else null,
-            ).takeIf { signed(it.authenticatorData, it.clientDataJson, "webauthn.create") }
+            ).takeIf { attests(it.attestationObject, it.authenticatorData) && signed(it.authenticatorData, it.clientDataJson, "webauthn.create") }
         }
         "asserted" -> {
             if (kind != RequestKind.GET || !allowed) return null
@@ -390,15 +413,12 @@ private fun strings(value: Any?): List<String> {
  * Whether the `assetlinks.json` text binds the app (§7.4): a statement with the relation
  * `delegate_permission/common.get_login_creds` whose `android_app` target names `packageName` and lists
  * every one of `certSha256` (lowercase hex) among its `sha256_cert_fingerprints`, written with colons or not.
- * Anything that is not a JSON array of such statements binds nothing, and never throws.
+ * Anything that is not a strict JSON array of such statements (`strictArray`: no comment, no single quote, no
+ * repeated key) binds nothing, and never throws.
  */
 fun bindsApp(json: String, packageName: String, certSha256: List<String>): Boolean {
     if (certSha256.isEmpty()) return false
-    val statements = try {
-        JSONArray(json)
-    } catch (e: JSONException) {
-        return false
-    }
+    val statements = strictArray(json) ?: return false
     return (0 until statements.length()).any { i ->
         val statement = statements.opt(i) as? JSONObject ?: return@any false
         val target = statement.opt("target") as? JSONObject ?: return@any false

@@ -334,7 +334,7 @@ the device, at most 16 times per window, and answers:
 | Answer | When |
 | --- | --- |
 | `bound` | `200`, `application/json`, and a statement of the relation for the caller's package and every signer |
-| `unbound` | another status, another media type, JSON that does not parse, or no such statement |
+| `unbound` | another status, another media type, a body that is not strict JSON (§13), or no such statement |
 | `redirect` | a `3xx` |
 | `network` | no answer: DNS, TLS, the time, the size |
 
@@ -401,7 +401,11 @@ answers Credential Manager and finishes the activity:
 
 Bytes are base64url without padding, each bounded. A `created` or `asserted` result is signed for the
 request: the first 32 bytes of `authenticatorData` are the SHA-256 of the `rpId` the request names, or
-of a browser's origin host when it names none; an app's `clientDataJSON` is a JSON object whose `type`
+of a browser's origin host when it names none (a `requestJson` that is not strict JSON, §13, names
+none); a `created` result's `attestationObject` is the `none`
+attestation object over that `authenticatorData`, byte for byte as the window writes it (core
+deterministic CBOR `{fmt: "none", attStmt: {}, authData}`, nothing else), so the `authData` a relying
+party verifies at registration is the one checked; an app's `clientDataJSON` is a strict JSON object (§13) whose `type`
 is `webauthn.create` or `webauthn.get` as the request, whose `challenge` is the request's as it names
 it, and whose `origin` is the app's `android:apk-key-hash` (D336). Anything else is refused as an
 invalid result. The shell writes the response JSON: `id` and
@@ -471,7 +475,7 @@ the apps of §7.4.
   from a closed list per window, every key validated by type and range, an unknown `v`, `type` or key
   refused with an error answer, never acted on. Bytes travel as base64url, except file chunks
   (base64, §6.2). The listener's JavaScript object is `blindvaultShell`; each message is the JSON
-  text of one object.
+  text of one object, dropped unless it is strict JSON (§13).
 - **Answers.** `{v: 1, id, ok: true, ...}` with the request's `id`, or `{v: 1, id, ok: false, error}`
   with `error` one of `invalid` (the request was refused), `cancelled`, `invalidated`, `unavailable`
   or `failed` (the shell could not do it). The window takes an answer only for a request it has
@@ -568,6 +572,14 @@ layout beyond the app's own responsive one.
 - **Kotlin, on the JVM.** The bridge's validation (every type, unknown `v`, `type` and key, a
   provider type outside a request), the allowlist's parsing and matching, `assetlinks.json`'s parsing
   and binding (relation, package, every signer, redirect, size), and `android:apk-key-hash`.
+- **Strict JSON** (AD-02). On the device org.json is Android's, whose parser reads more than JSON:
+  comments, single-quoted and unquoted strings, `=` or `=>` after a key, `;` between members, text
+  after the value, and a repeated key, whose last value wins. The JVM tests run Maven's org.json,
+  since Android's is a stub there, and it differs. So the shell parses JSON from outside (a bridge
+  message, a passkey request's `requestJson`, an app's `clientDataJSON`, `assetlinks.json`) only once
+  its own check found RFC 8259 text with no repeated key in any object, nested at most 32 deep; both
+  parsers read the strings and whole numbers the shell takes from such text the same way. Anything else is what does not parse: a message dropped, no
+  `rpId`, a result refused, an app unbound. The tests feed it what Android's parser would take.
 - **Vitest, in `apps/android`.** `build/assets.ts`: the APK's asset manifest and the `versionCode`.
 - **Vitest, in `apps/web`.** The Android platform port: lock signals, clipboard, file saving, the
   Keystore KEK's setup, unlock, failures and removal against a fake shell; the provider window's
