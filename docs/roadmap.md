@@ -596,14 +596,19 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Release v1.0.0-rc.12 with D337, before the external review
 - [x] A notice in the extension when the vault holds passkeys and Settings › Passkeys is off, with a button that opens the switch (`extension.md` §7.1: off by default, so a site's passkey request goes to the browser with no sign of BlindVault): where it lives, whether it can be dismissed and its copy in en and pt-BR decided in a new decision first; the permission still requested only on the switch's click, and the switch still off by default. Decided in D338: in the vault's notices, with "Not now" until the next lock, and one line in the passkey's card
 - [x] Release v1.0.0-rc.13 with the notice of D338, before the external review
+- [x] v1.0 without waiting for an independent review: decided in D339 (issue #167 stays open for one after v1)
+- [ ] Fourth internal review of the whole app at v1.0.0-rc.13 (#167, D339): findings PQ-01 to AD-02 resolved and recorded in `review-brief.md`; the post-quantum claim's exclusions of D340 in the README, the About screen and the store listings
 
 ### Release Gate → v1.0
 
-- [ ] External cryptographic and protocol review of the whole app (the PWA, attachments, the extension, stored passkeys and the Android app) complete, findings resolved (D276)
+- [ ] Cryptographic and protocol review of the whole app (the PWA, attachments, the extension, stored passkeys and the Android app) complete, findings resolved: internal, at v1.0.0-rc.13, not independent (D276, D339)
 - [x] Every invariant in `security-invariants.md` has an associated passing test, the new ones included
 - [x] Reproducible build validated on the release candidate for the PWA, the extension and the APK (v1.0.0-rc.4, `build.md`)
 - [x] `threat-model.md`: the planned entries of attachments, the extension and Android reviewed against what was implemented
-- [ ] A `.bvault` exported by the published v1.0.0 app frozen in `tests/fixtures/backups`, with its manifest, restored by `tests/frozen-backups.test.ts` with the phrase and the export password (D310); one of v1.0.0-rc.4 too
+
+### After the v1.0.0 release
+
+- [ ] A `.bvault` exported by the published v1.0.0 app frozen in `tests/fixtures/backups`, with its manifest, restored by `tests/frozen-backups.test.ts` with the phrase and the export password (D310); one of v1.0.0-rc.4 too. Out of the Release Gate, since it needs the published v1.0.0 (D339)
 
 ---
 
