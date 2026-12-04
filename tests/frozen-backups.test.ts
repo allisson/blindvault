@@ -43,6 +43,7 @@ interface Manifest {
 const FROZEN: Readonly<Record<string, string>> = {
   'v1.0.0-rc.4': 'e6c30881703b8bd9732e9a1018cf6d5483a5c9cba2e60441046c3a867fa4afae',
   'v1.0.0-rc.12': '1ebe8a5f403e534ded3a1a3b733682c0912d92e62f7ff0ab0b68ee71dfb1f375',
+  'v1.0.0': 'f53bacb827a09a71fcc9ee39b591e3587e76bd9484a9816fd5692faaa798aa1c',
 };
 
 const fixtures = Object.keys(FROZEN).sort();

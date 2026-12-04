@@ -610,7 +610,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ### After the v1.0.0 release
 
-- [ ] A `.bvault` exported by the published v1.0.0 app frozen in `tests/fixtures/backups`, with its manifest, restored by `tests/frozen-backups.test.ts` with the phrase and the export password (D310); one of v1.0.0-rc.4 too. Out of the Release Gate, since it needs the published v1.0.0 (D339)
+- [x] A `.bvault` exported by the published v1.0.0 app frozen in `tests/fixtures/backups`, with its manifest, restored by `tests/frozen-backups.test.ts` with the phrase and the export password (D310); one of v1.0.0-rc.4 too. Out of the Release Gate, since it needs the published v1.0.0 (D339)
 
 ---
 

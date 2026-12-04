@@ -46,3 +46,14 @@ drives the published Chrome package of the release, its hashes checked against
 `asset-manifest-chrome.txt` and its build provenance attestation verified. The same vault content
 and the same two departures as rc.4: rc.12 still has no "delete permanently", so the clock trick
 stays, and the vault, its phrase and its device are dated 31 days before the export.
+
+## v1.0.0
+
+The first build that is not a pre-release (D342), and the oldest D310 commits to support. Made by
+`v1.0.0.playwright.js`, rc.12's script with only its names and the seed of the attachment's bytes
+changed, driving the published Chrome package of the release, its build provenance attestation
+verified and every file checked against `asset-manifest-chrome.txt`. The same vault content and the
+same two departures as rc.4: v1.0.0 still has no "delete permanently", so the clock trick stays,
+and the vault, its phrase and its device are dated 31 days before the export. Its summary differs
+from rc.12's only in the attachment's SHA-256 and the two passkeys, each checked against what the
+script wrote: the attachment's bytes, and the credential IDs the site received.
