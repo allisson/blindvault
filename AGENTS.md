@@ -36,7 +36,7 @@ Rules for using it:
 
 ## Current phase
 
-Release — v1.0, after the New UX Gate of Phase 11. Update this line when a gate passes.
+Release — v1.0, after the Release Gate: the v1.0.0 release, then the tasks after it. Update this line when a gate passes.
 
 ## Repository layout
 
