@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -419,6 +420,51 @@ class ProviderTest {
         refused(asserted(app = true).put("clientDataJSON", b64url("[1]".toByteArray())), RequestKind.GET, app)
         // A request whose challenge is missing has nothing to match.
         refused(asserted(app = true), RequestKind.GET, app, json = JSONObject().put("rpId", "example.com").toString())
+    }
+
+    @Test
+    fun readsOnlyStrictJsonFromTheCallerAndTheWindow() {
+        // AD-02: Android's org.json reads each of these as the window's clientDataJSON or the request's rpId;
+        // the shell reads JSON only (android.md §7.7, §13).
+        val json = """{"type":"webauthn.get","challenge":"AA","origin":"$appOrigin"}"""
+        assertNotNull(parse(asserted(app = true).put("clientDataJSON", b64url(json.toByteArray())), RequestKind.GET, app))
+        for (bent in listOf(
+            "$json // x",
+            "$json x",
+            "$json{}",
+            json.replace("\"", "'"),
+            json.replace("\"type\"", "type"),
+            json.replace("\"type\":", "\"type\"=>"),
+            json.replace(",\"challenge\"", ";\"challenge\""),
+            // A repeated key: Android's keeps the last.
+            json.replace("\"origin\":", "\"origin\":\"https://evil.example\",\"origin\":"),
+            json.replace("\"type\":", "\"type\":\"webauthn.create\",\"type\":"),
+        )) {
+            assertNotEquals(json, bent)
+            refused(asserted(app = true).put("clientDataJSON", b64url(bent.toByteArray())), RequestKind.GET, app)
+        }
+        val get = """{"challenge":"AA","rpId":"example.com"}"""
+        val create = """{"challenge":"AA","rp":{"id":"example.com"}}"""
+        assertNotNull(parse(asserted(app = true), RequestKind.GET, app, json = get))
+        assertNotNull(parse(created(app = true), RequestKind.CREATE, app, json = create))
+        for (bent in listOf(
+            "$get // x",
+            get.replace("\"", "'"),
+            get.replace("\"rpId\":", "\"rpId\"="),
+            get.replace("\"rpId\":", "\"rpId\":\"other.com\",\"rpId\":"),
+            get.replace("\"challenge\":", "\"challenge\":\"AQ\",\"challenge\":"),
+        )) {
+            assertNotEquals(get, bent)
+            assertNull(bent, requestRpId(RequestKind.GET, bent))
+            refused(asserted(app = true), RequestKind.GET, app, json = bent)
+        }
+        for (bent in listOf("$create x", create.replace("\"id\":", "id:"), create.replace("\"rp\":", "\"rp\":{},\"rp\":"))) {
+            assertNotEquals(create, bent)
+            assertNull(bent, requestRpId(RequestKind.CREATE, bent))
+            refused(created(app = true), RequestKind.CREATE, app, json = bent)
+        }
+        assertEquals("example.com", requestRpId(RequestKind.GET, get))
+        assertEquals("example.com", requestRpId(RequestKind.CREATE, create))
     }
 
     @Test
