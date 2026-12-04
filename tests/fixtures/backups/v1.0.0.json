@@ -1,0 +1,514 @@
+{
+  "build": "v1.0.0",
+  "phrase": "carpet rose gesture pact vast point liberty wolf loop left stable fetch sentence nature adult tourist unique bicycle farm secret stable candy citizen repeat",
+  "exportPassword": "orchid-ember-saddle-quiver-mosaic-7391",
+  "summary": {
+    "items": [
+      {
+        "title": "Ana Lima",
+        "templateId": "identity",
+        "inTrash": false,
+        "fields": ["text", "text", "date", "email", "phone", "long-text"],
+        "versions": 0,
+        "values": {
+          "title": "Ana Lima",
+          "tags": [],
+          "notes": null,
+          "fields": [
+            {
+              "type": "text",
+              "label": null,
+              "role": "firstName",
+              "value": "Ana"
+            },
+            {
+              "type": "text",
+              "label": null,
+              "role": "lastName",
+              "value": "Lima"
+            },
+            {
+              "type": "date",
+              "label": null,
+              "role": "birthDate",
+              "value": "1988-03-14"
+            },
+            {
+              "type": "email",
+              "label": null,
+              "role": "email",
+              "value": "ana.lima@example.com"
+            },
+            {
+              "type": "phone",
+              "label": null,
+              "role": "phone",
+              "value": "+55 11 5555-0100"
+            },
+            {
+              "type": "long-text",
+              "label": null,
+              "role": "address",
+              "value": "Rua Exemplo, 100\nSão Paulo"
+            }
+          ]
+        },
+        "history": []
+      },
+      {
+        "title": "Client contract",
+        "templateId": "secure-note",
+        "inTrash": false,
+        "fields": ["attachment"],
+        "versions": 0,
+        "values": {
+          "title": "Client contract",
+          "tags": [],
+          "notes": null,
+          "fields": [
+            {
+              "type": "attachment",
+              "label": null,
+              "role": null,
+              "value": {
+                "name": "contract-scan.bin",
+                "size": 204800,
+                "mediaType": "application/octet-stream",
+                "sha256": "13c79b8eff64243e972e3084c9341942b23fddff3b0f5b17a1ef55db1b8118b8"
+              }
+            }
+          ]
+        },
+        "history": []
+      },
+      {
+        "title": "Cold wallet",
+        "templateId": "crypto-wallet",
+        "inTrash": false,
+        "fields": ["text", "text", "seed-phrase", "secret", "text", "text"],
+        "versions": 0,
+        "values": {
+          "title": "Cold wallet",
+          "tags": [],
+          "notes": null,
+          "fields": [
+            {
+              "type": "text",
+              "label": null,
+              "role": "walletName",
+              "value": "Cold storage"
+            },
+            {
+              "type": "text",
+              "label": null,
+              "role": "network",
+              "value": "Bitcoin"
+            },
+            {
+              "type": "seed-phrase",
+              "label": null,
+              "role": "seedPhrase",
+              "value": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+            },
+            {
+              "type": "secret",
+              "label": null,
+              "role": "passphrase",
+              "value": "Lantern-Quiver-2290"
+            },
+            {
+              "type": "text",
+              "label": null,
+              "role": "derivationPath",
+              "value": "m/84'/0'/0'"
+            },
+            {
+              "type": "text",
+              "label": null,
+              "role": "address",
+              "value": "bc1qexampleaddress0000000000000000000000"
+            }
+          ]
+        },
+        "history": []
+      },
+      {
+        "title": "Example API key",
+        "templateId": "developer-credential",
+        "inTrash": false,
+        "fields": ["text", "url", "text", "secret"],
+        "versions": 0,
+        "values": {
+          "title": "Example API key",
+          "tags": [],
+          "notes": null,
+          "fields": [
+            {
+              "type": "text",
+              "label": null,
+              "role": "provider",
+              "value": "Example Cloud"
+            },
+            {
+              "type": "url",
+              "label": null,
+              "role": "baseUrl",
+              "value": "https://api.example.dev"
+            },
+            {
+              "type": "text",
+              "label": null,
+              "role": "keyId",
+              "value": "AKEXAMPLE0001"
+            },
+            {
+              "type": "secret",
+              "label": null,
+              "role": "secret",
+              "value": "sk_example_6f1e2d3c4b5a69788796a5b4c3d2e1f0"
+            }
+          ]
+        },
+        "history": []
+      },
+      {
+        "title": "Garage door code",
+        "templateId": "secure-note",
+        "inTrash": false,
+        "fields": [],
+        "versions": 0,
+        "values": {
+          "title": "Garage door code",
+          "tags": [],
+          "notes": null,
+          "fields": []
+        },
+        "history": []
+      },
+      {
+        "title": "Harbor Credit Union",
+        "templateId": "login",
+        "inTrash": false,
+        "fields": ["text", "secret", "url"],
+        "versions": 2,
+        "values": {
+          "title": "Harbor Credit Union",
+          "tags": ["bank", "family"],
+          "notes": null,
+          "fields": [
+            {
+              "type": "text",
+              "label": null,
+              "role": "username",
+              "value": "ana.lima.0042"
+            },
+            {
+              "type": "secret",
+              "label": null,
+              "role": "password",
+              "value": "Granite-Tulip-9917-Orbit"
+            },
+            {
+              "type": "url",
+              "label": null,
+              "role": "url",
+              "value": "https://harbor.example"
+            }
+          ]
+        },
+        "history": [
+          {
+            "title": "Harbor Credit Union",
+            "tags": ["bank", "family"],
+            "notes": null,
+            "fields": [
+              {
+                "type": "text",
+                "label": null,
+                "role": "username",
+                "value": "ana.lima.0042"
+              },
+              {
+                "type": "secret",
+                "label": null,
+                "role": "password",
+                "value": "Tulip-Orbit-5528-Granite"
+              },
+              {
+                "type": "url",
+                "label": null,
+                "role": "url",
+                "value": "https://harbor.example"
+              }
+            ]
+          },
+          {
+            "title": "Harbor Credit Union",
+            "tags": ["bank", "family"],
+            "notes": null,
+            "fields": [
+              {
+                "type": "text",
+                "label": null,
+                "role": "username",
+                "value": "ana.lima.7731"
+              },
+              {
+                "type": "secret",
+                "label": null,
+                "role": "password",
+                "value": "Tulip-Orbit-5528-Granite"
+              },
+              {
+                "type": "url",
+                "label": null,
+                "role": "url",
+                "value": "https://harbor.example"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Passport",
+        "templateId": "document",
+        "inTrash": false,
+        "fields": ["text", "text", "text", "text", "date", "date"],
+        "versions": 0,
+        "values": {
+          "title": "Passport",
+          "tags": [],
+          "notes": null,
+          "fields": [
+            {
+              "type": "text",
+              "label": null,
+              "role": "documentType",
+              "value": "Passport"
+            },
+            {
+              "type": "text",
+              "label": null,
+              "role": "number",
+              "value": "XY123456"
+            },
+            {
+              "type": "text",
+              "label": null,
+              "role": "fullName",
+              "value": "Ana Lima"
+            },
+            {
+              "type": "text",
+              "label": null,
+              "role": "issuer",
+              "value": "Example Republic"
+            },
+            {
+              "type": "date",
+              "label": null,
+              "role": "issueDate",
+              "value": "2020-01-15"
+            },
+            {
+              "type": "date",
+              "label": null,
+              "role": "expiryDate",
+              "value": "2030-01-14"
+            }
+          ]
+        },
+        "history": []
+      },
+      {
+        "title": "Retired mail account",
+        "templateId": "login",
+        "inTrash": true,
+        "fields": ["text", "secret", "url"],
+        "versions": 1,
+        "values": {
+          "title": "Retired mail account",
+          "tags": [],
+          "notes": null,
+          "fields": [
+            {
+              "type": "text",
+              "label": null,
+              "role": "username",
+              "value": "ana.old@example.net"
+            },
+            {
+              "type": "secret",
+              "label": null,
+              "role": "password",
+              "value": "Moss-Harbor-3318-Velvet"
+            },
+            {
+              "type": "url",
+              "label": null,
+              "role": "url",
+              "value": "https://mail.example.net"
+            }
+          ]
+        },
+        "history": [
+          {
+            "title": "Retired mail account",
+            "tags": [],
+            "notes": null,
+            "fields": [
+              {
+                "type": "text",
+                "label": null,
+                "role": "username",
+                "value": "ana.old@example.net"
+              },
+              {
+                "type": "secret",
+                "label": null,
+                "role": "password",
+                "value": "Moss-Harbor-3318-Velvet"
+              },
+              {
+                "type": "url",
+                "label": null,
+                "role": "url",
+                "value": "https://mail.example.net"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Site Test",
+        "templateId": "login",
+        "inTrash": false,
+        "fields": ["text", "url", "passkey"],
+        "versions": 0,
+        "values": {
+          "title": "Site Test",
+          "tags": [],
+          "notes": null,
+          "fields": [
+            {
+              "type": "text",
+              "label": null,
+              "role": "username",
+              "value": "es256@site.test"
+            },
+            {
+              "type": "url",
+              "label": null,
+              "role": "url",
+              "value": "https://site.test"
+            },
+            {
+              "type": "passkey",
+              "label": null,
+              "role": null,
+              "value": {
+                "rpId": "site.test",
+                "userName": "es256@site.test",
+                "userHandle": "0b",
+                "credentialId": "951c5cbcbfc1a25b4d77002c26af0891",
+                "privateKeySha256": "b73928d6ce404624450e1ad666e20197d96a5d16c52055ab5c2da514ccee846d",
+                "createdAt": 1796396689812
+              }
+            }
+          ]
+        },
+        "history": []
+      },
+      {
+        "title": "Site Test",
+        "templateId": "login",
+        "inTrash": false,
+        "fields": ["text", "url", "passkey"],
+        "versions": 0,
+        "values": {
+          "title": "Site Test",
+          "tags": [],
+          "notes": null,
+          "fields": [
+            {
+              "type": "text",
+              "label": null,
+              "role": "username",
+              "value": "eddsa@site.test"
+            },
+            {
+              "type": "url",
+              "label": null,
+              "role": "url",
+              "value": "https://site.test"
+            },
+            {
+              "type": "passkey",
+              "label": null,
+              "role": null,
+              "value": {
+                "rpId": "site.test",
+                "userName": "eddsa@site.test",
+                "userHandle": "0c",
+                "credentialId": "edf40d1e40b8db7ab184e72c8f368c82",
+                "privateKeySha256": "9df4d0c83d77c0318cedd1dece8bc7b4ffe18a131e494e2f5dd937e5758ecaa2",
+                "createdAt": 1796396690843
+              }
+            }
+          ]
+        },
+        "history": []
+      },
+      {
+        "title": "Visa Harbor",
+        "templateId": "card",
+        "inTrash": false,
+        "fields": ["text", "secret", "date", "secret", "secret"],
+        "versions": 0,
+        "values": {
+          "title": "Visa Harbor",
+          "tags": [],
+          "notes": null,
+          "fields": [
+            {
+              "type": "text",
+              "label": null,
+              "role": "cardholder",
+              "value": "Ana Lima"
+            },
+            {
+              "type": "secret",
+              "label": null,
+              "role": "number",
+              "value": "4111111111111111"
+            },
+            {
+              "type": "date",
+              "label": null,
+              "role": "expiry",
+              "value": "2029-05"
+            },
+            {
+              "type": "secret",
+              "label": null,
+              "role": "cvv",
+              "value": "123"
+            },
+            {
+              "type": "secret",
+              "label": null,
+              "role": "pin",
+              "value": "4821"
+            }
+          ]
+        },
+        "history": []
+      }
+    ],
+    "folders": ["Clients", "Work"],
+    "devices": 1,
+    "records": 20,
+    "blobs": 1,
+    "missing": 0
+  }
+}
