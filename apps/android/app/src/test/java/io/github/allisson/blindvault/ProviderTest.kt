@@ -41,10 +41,27 @@ class ProviderTest {
         return b64url((if (length == null) json else json.padEnd(length)).toByteArray(Charsets.UTF_8))
     }
 
+    private fun hex(text: String) = ByteArray(text.length / 2) { text.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+
+    private fun bytesOf(b64: String) = Base64.getUrlDecoder().decode(b64)
+
+    /** `{"fmt": "none", "attStmt": {}, "authData": h'…'}` before the byte string's head, as `webauthn.ts` writes it. */
+    private val attestationHead = hex("a363666d74646e6f6e656761747453746d74a06861757468446174")
+
+    /** The CBOR byte string of `data`, its length in the shortest form, or in `head` when given. */
+    private fun bstr(data: ByteArray, head: ByteArray? = null) = (head ?: when {
+        data.size < 24 -> byteArrayOf((0x40 + data.size).toByte())
+        data.size < 256 -> byteArrayOf(0x58, data.size.toByte())
+        else -> byteArrayOf(0x59, (data.size shr 8).toByte(), data.size.toByte())
+    }) + data
+
+    /** The `none` attestation object over the authenticator data `authData` (base64url), D336. */
+    private fun attestation(authData: String) = b64url(attestationHead + hex("61") + bstr(bytesOf(authData)))
+
     private fun created(app: Boolean = false) = JSONObject()
         .put("kind", "created")
         .put("id", field(32))
-        .put("attestationObject", field(120, 2))
+        .put("attestationObject", attestation(authData(100)))
         .put("authenticatorData", authData(100))
         .put("publicKey", field(91, 4))
         .put("publicKeyAlgorithm", -7)
@@ -253,7 +270,7 @@ class ProviderTest {
     fun acceptsACreatedAndAnAssertedResult() {
         val c = parse(created(), RequestKind.CREATE, browser) as CallerAnswer.Created
         assertEquals(field(32), c.id)
-        assertEquals(field(120, 2), c.attestationObject)
+        assertEquals(attestation(authData(100)), c.attestationObject)
         assertEquals(authData(100), c.authenticatorData)
         assertEquals(field(91, 4), c.publicKey)
         assertEquals(-7, c.publicKeyAlgorithm)
@@ -376,9 +393,9 @@ class ProviderTest {
     @Test
     fun aPasskeyResultMustBeSignedForTheRequestsRpId() {
         // AN-1, D336: the authenticator data's rpIdHash is SHA-256 of the rpId the request names.
-        refused(created(app = true).put("authenticatorData", authData(100, "bank.example")), RequestKind.CREATE, app)
+        refused(created(app = true).withAuthData(authData(100, "bank.example")), RequestKind.CREATE, app)
         refused(asserted(app = true).put("authenticatorData", authData(37, "bank.example")), RequestKind.GET, app)
-        refused(created().put("authenticatorData", authData(100, "bank.example")), RequestKind.CREATE, browser)
+        refused(created().withAuthData(authData(100, "bank.example")), RequestKind.CREATE, browser)
         refused(asserted().put("authenticatorData", authData(37, "bank.example")), RequestKind.GET, browser)
         // The rpId as the request names it, not lowercased.
         refused(asserted().put("authenticatorData", authData(37, "Example.com")), RequestKind.GET, browser)
@@ -445,7 +462,6 @@ class ProviderTest {
             "userHandle" to (1..64),
             "signature" to (1..80),
             "authenticatorData" to (37..1024),
-            "attestationObject" to (1..2048),
             "publicKey" to (1..512),
             "clientDataJSON" to (1..4096),
         )
@@ -464,14 +480,79 @@ class ProviderTest {
                         else -> field(n)
                     }
                 }
+                // A created result's attestation object carries its authenticator data (D336): both change together.
+                val with = { n: Int ->
+                    val result = base()
+                    if (key == "authenticatorData" && result.has("attestationObject")) result.withAuthData(sized(n)) else result.put(key, sized(n))
+                }
                 // No JSON object fits in one byte: the smallest clientDataJSON is refused by its content.
-                if (key != "clientDataJSON") assertNotNull("$key min", parse(base().put(key, sized(range.first)), kind, caller))
-                assertNotNull("$key max", parse(base().put(key, sized(range.last)), kind, caller))
-                refused(base().put(key, sized(range.last + 1)), kind, caller)
-                if (range.first > 1) refused(base().put(key, sized(range.first - 1)), kind, caller)
+                if (key != "clientDataJSON") assertNotNull("$key min", parse(with(range.first), kind, caller))
+                assertNotNull("$key max", parse(with(range.last), kind, caller))
+                refused(with(range.last + 1), kind, caller)
+                if (range.first > 1) refused(with(range.first - 1), kind, caller)
                 refused(base().put(key, ""), kind, caller)
             }
         }
+    }
+
+    @Test
+    fun boundsTheAttestationObject() {
+        // Its own bound, 1 to 2048 bytes, before its content: the smallest and largest it can be are those of
+        // the authenticator data it carries.
+        refused(created().put("attestationObject", field(2049)), RequestKind.CREATE, browser)
+        refused(created().put("attestationObject", ""), RequestKind.CREATE, browser)
+        assertNotNull(parse(created().withAuthData(authData(37)), RequestKind.CREATE, browser))
+        assertNotNull(parse(created().withAuthData(authData(255)), RequestKind.CREATE, browser))
+        assertNotNull(parse(created().withAuthData(authData(256)), RequestKind.CREATE, browser))
+        assertNotNull(parse(created().withAuthData(authData(1024)), RequestKind.CREATE, browser))
+    }
+
+    @Test
+    fun acceptsTheAttestationObjectThePasskeyCodeWrites() {
+        // `createPasskey("example.com", "EdDSA")` of packages/crypto/src/webauthn.ts, as it wrote them.
+        val authenticatorData = "a379a6f6eeafb9a55e378c118034e2751e682fab9f2d30ab13d2125586ce19475d00000000000000000000000000000000000000000010ba4af9545600aa9de9805e135f37e1d1a40101032720062158203f28bbf1018d0c009eabfb861e70bb37e818319f3c69a1ff91c78e9bc798f5c6"
+        val attestationObject = "a363666d74646e6f6e656761747453746d74a06861757468446174615871$authenticatorData"
+        val result = created().put("authenticatorData", b64url(hex(authenticatorData))).put("attestationObject", b64url(hex(attestationObject)))
+        assertNotNull(parse(result, RequestKind.CREATE, browser))
+    }
+
+    @Test
+    fun theAttestationObjectMustCarryTheAuthenticatorData() {
+        // AD-01, D336: a relying party verifies the authData inside the attestation object at registration.
+        val data = bytesOf(authData(100))
+        val other = bytesOf(authData(100, "bank.example"))
+        val tail = hex("61") + bstr(data)
+        fun refusedAttestation(bytes: ByteArray) {
+            for ((caller, result) in listOf(browser to created(), app to created(app = true))) {
+                refused(result.put("attestationObject", b64url(bytes)), RequestKind.CREATE, caller)
+            }
+        }
+        // Another authData: another rpIdHash, another byte, shorter, longer.
+        refusedAttestation(attestationHead + hex("61") + bstr(other))
+        refusedAttestation(attestationHead + hex("61") + bstr(data.copyOf(99) + byteArrayOf(9)))
+        refusedAttestation(attestationHead + hex("61") + bstr(data.copyOf(99)))
+        refusedAttestation(attestationHead + hex("61") + bstr(data + byteArrayOf(3)))
+        // Not CBOR, or not the attestation object: the old fixture, an empty map, the authData alone.
+        refusedAttestation(ByteArray(120) { 2 })
+        refusedAttestation(hex("a0"))
+        refusedAttestation(data)
+        // Trailing bytes, a length that is not the shortest, an indefinite length.
+        refusedAttestation(attestationHead + tail + byteArrayOf(0))
+        refusedAttestation(attestationHead + hex("61") + bstr(data, hex("590064")))
+        refusedAttestation(attestationHead + hex("61") + hex("5f") + bstr(data) + hex("ff"))
+        refusedAttestation(hex("bf63666d74646e6f6e656761747453746d74a06861757468446174") + tail + hex("ff"))
+        // Another fmt, a statement, another key order, another or an extra key.
+        refusedAttestation(hex("a363666d74667061636b65646761747453746d74a06861757468446174") + tail)
+        refusedAttestation(hex("a363666d74646e6f6e656761747453746d74a1616101") + hex("6861757468446174") + tail)
+        refusedAttestation(hex("a3" + "6761747453746d74a0" + "63666d74646e6f6e65" + "686175746844617461") + bstr(data))
+        refusedAttestation(hex("a3" + "686175746844617461") + bstr(data) + hex("63666d74646e6f6e65" + "6761747453746d74a0"))
+        refusedAttestation(hex("a463666d74646e6f6e656761747453746d74a06861757468446174") + tail + hex("6165f5"))
+        refusedAttestation(hex("a363666d74646e6f6e656761747453746d74a06861757468446174") + hex("62") + bstr(data))
+        // The text string authData in place of the byte string.
+        refusedAttestation(attestationHead + hex("61") + hex("7864") + data)
+        // The same object over the right data is accepted, for both callers.
+        assertNotNull(parse(created(), RequestKind.CREATE, browser))
+        assertNotNull(parse(created(app = true), RequestKind.CREATE, app))
     }
 
     @Test
@@ -550,7 +631,7 @@ class ProviderTest {
             .put(
                 "response",
                 JSONObject()
-                    .put("attestationObject", field(120, 2))
+                    .put("attestationObject", attestation(authData(100)))
                     .put("authenticatorData", authData(100))
                     .put("transports", JSONArray(listOf("internal", "hybrid")))
                     .put("publicKey", field(91, 4))
@@ -628,4 +709,7 @@ class ProviderTest {
         assertEquals(listOf("get", "create", "password"), RequestKind.entries.map { it.wire })
         assertEquals(listOf("NotAllowedError", "InvalidStateError"), DomError.entries.map { it.wire })
     }
+
+    /** The result with `authenticatorData` and an attestation object over it, so only the data changes. */
+    private fun JSONObject.withAuthData(data: String) = put("authenticatorData", data).put("attestationObject", attestation(data))
 }

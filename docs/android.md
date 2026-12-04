@@ -401,7 +401,10 @@ answers Credential Manager and finishes the activity:
 
 Bytes are base64url without padding, each bounded. A `created` or `asserted` result is signed for the
 request: the first 32 bytes of `authenticatorData` are the SHA-256 of the `rpId` the request names, or
-of a browser's origin host when it names none; an app's `clientDataJSON` is a JSON object whose `type`
+of a browser's origin host when it names none; a `created` result's `attestationObject` is the `none`
+attestation object over that `authenticatorData`, byte for byte as the window writes it (core
+deterministic CBOR `{fmt: "none", attStmt: {}, authData}`, nothing else), so the `authData` a relying
+party verifies at registration is the one checked; an app's `clientDataJSON` is a JSON object whose `type`
 is `webauthn.create` or `webauthn.get` as the request, whose `challenge` is the request's as it names
 it, and whose `origin` is the app's `android:apk-key-hash` (D336). Anything else is refused as an
 invalid result. The shell writes the response JSON: `id` and

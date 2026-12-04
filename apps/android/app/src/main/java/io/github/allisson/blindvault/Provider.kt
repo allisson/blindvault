@@ -256,6 +256,32 @@ private fun signedFor(authenticatorData: String, rpId: String): Boolean {
     return data.copyOfRange(0, hash.size).contentEquals(hash)
 }
 
+/**
+ * `{"fmt": "none", "attStmt": {}, "authData": …}` up to the byte string's head, in the core deterministic CBOR
+ * `packages/crypto/src/webauthn.ts` writes: three keys, sorted, `attStmt` empty.
+ */
+private val ATTESTATION_HEAD = byteArrayOf(
+    0xa3.toByte(),
+    0x63, 0x66, 0x6d, 0x74, 0x64, 0x6e, 0x6f, 0x6e, 0x65, // "fmt": "none"
+    0x67, 0x61, 0x74, 0x74, 0x53, 0x74, 0x6d, 0x74, 0xa0.toByte(), // "attStmt": {}
+    0x68, 0x61, 0x75, 0x74, 0x68, 0x44, 0x61, 0x74, 0x61, // "authData"
+)
+
+/**
+ * Whether `attestationObject` is the window's `none` attestation object over `authenticatorData` (D336): the
+ * one encoding `ATTESTATION_HEAD`, the byte string's head in its shortest form, then the authenticator data,
+ * nothing after. Each value has one deterministic encoding, so equal bytes are that object and nothing else:
+ * no other `fmt` or statement, no other key, order or length form, no trailing byte, and the `authData` a
+ * relying party verifies is the `authenticatorData` checked for its `rpIdHash`.
+ */
+private fun attests(attestationObject: String, authenticatorData: String): Boolean {
+    val att = decodeBase64url(attestationObject, ATTESTATION_OBJECT_BYTES.first, ATTESTATION_OBJECT_BYTES.last) ?: return false
+    val data = decodeBase64url(authenticatorData, AUTHENTICATOR_DATA_BYTES.first, AUTHENTICATOR_DATA_BYTES.last) ?: return false
+    // AUTHENTICATOR_DATA_BYTES starts at 37: a length of one byte (24 to 255) or two (256 to 65535).
+    val head = if (data.size < 256) byteArrayOf(0x58, data.size.toByte()) else byteArrayOf(0x59, (data.size shr 8).toByte(), data.size.toByte())
+    return att.contentEquals(ATTESTATION_HEAD + head + data)
+}
+
 /** `hex`, lowercase, as bytes. */
 private fun hexBytes(hex: String): ByteArray = ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
 
@@ -282,8 +308,8 @@ private fun clientDataOf(clientDataJson: String, type: String, app: Caller.App, 
  * key, every byte field canonical and bounded, `clientDataJSON` present for an app only. `bound` holds the
  * domains this request got a `bound` answer to `provider-assetlinks` for (§7.4): an app gets a passkey only
  * for the `rpId` its `requestJson` names, when bound, and a password only once a domain is bound. A passkey
- * result is signed for the request's `rpId`, and an app's `clientDataJSON` has the request's type, challenge
- * and the app's origin (D336). A `password` result belongs to a password request, which takes no `created`,
+ * result is signed for the request's `rpId`, a `created` result's attestation object is the `none` one over its
+ * `authenticatorData`, and an app's `clientDataJSON` has the request's type, challenge and the app's origin (D336). A `password` result belongs to a password request, which takes no `created`,
  * `asserted` or `error`. `null` for anything else; the activity then answers `invalid` and ends with a
  * cancellation.
  */
@@ -316,7 +342,7 @@ fun parseCallerAnswer(
                 publicKey = field(result, "publicKey", PUBLIC_KEY_BYTES) ?: return null,
                 publicKeyAlgorithm = integer(result.opt("publicKeyAlgorithm"))?.takeIf { it in ALGORITHMS }?.toInt() ?: return null,
                 clientDataJson = if (app) field(result, CLIENT_DATA_JSON, CLIENT_DATA_JSON_BYTES) ?: return null else null,
-            ).takeIf { signed(it.authenticatorData, it.clientDataJson, "webauthn.create") }
+            ).takeIf { attests(it.attestationObject, it.authenticatorData) && signed(it.authenticatorData, it.clientDataJson, "webauthn.create") }
         }
         "asserted" -> {
             if (kind != RequestKind.GET || !allowed) return null
