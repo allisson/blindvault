@@ -1505,6 +1505,7 @@ export class VaultSession {
       const recovery = deriveRecoveryKeys(keyring, entropy);
       keyring.release(entropy);
       keyring.release(recovery.keyslotPrivateKey);
+      keyring.release(recovery.keyslotXWingSecretKey);
       let masterKey: SymmetricKey;
       try {
         masterKey = openRecoveryEnvelope(keyring, held.envelope, vaultId, recovery.envelopeKey);

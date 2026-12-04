@@ -95,8 +95,9 @@ export function sealKeyToXWing(publicKey: Uint8Array, key: SymmetricKey): XWingS
 
 /**
  * Opens an X-Wing keyslot into a new handle of `keyring`. Every failure, another key pair, a changed
- * byte of `kem` or of the wrap (an altered `kem` decapsulates to an unrelated secret), a wrong
- * length, is the same `DecryptionError`. The shared secret and `K` are wiped before returning.
+ * byte of `kem` or of the wrap (an altered `kem` decapsulates to an unrelated secret), a `kem` whose
+ * X25519 part libsodium refuses (a low-order point), a wrong length, is the same `DecryptionError`.
+ * The shared secret and `K` are wiped before returning.
  */
 export function openXWingSealedKey(
   keyring: Keyring,
@@ -105,7 +106,12 @@ export function openXWingSealedKey(
 ): SymmetricKey {
   privateKeyBytes(secretKey);
   if (sealed.kem.length !== XWING_CIPHERTEXT_LENGTH) throw new DecryptionError();
-  const sharedSecret = xwingDecapsulate(sealed.kem, secretKey);
+  let sharedSecret: Uint8Array;
+  try {
+    sharedSecret = xwingDecapsulate(sealed.kem, secretKey);
+  } catch {
+    throw new DecryptionError();
+  }
   const scratch = new Keyring();
   try {
     const kek = xwingKeyslotKey(scratch, sharedSecret);

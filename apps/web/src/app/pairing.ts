@@ -399,6 +399,8 @@ export class Inviting extends Flow {
   readonly #grant: PairingGrant;
   readonly #readmit: boolean;
   #nonce: Uint8Array | undefined;
+  /** The pairing secret drawn with the nonce: the payload shows it, and `release()` wipes it. */
+  #secret: Uint8Array | undefined;
   #initiator: Initiator | undefined;
   #taken = false;
 
@@ -412,6 +414,7 @@ export class Inviting extends Flow {
   async begin(): Promise<void> {
     const drawn = pairingNonce();
     this.#nonce = drawn.nonce;
+    this.#secret = drawn.secret;
     try {
       const initiator = await this.port.startInitiator(
         {
@@ -507,6 +510,8 @@ export class Inviting extends Flow {
   protected release(): void {
     this.#nonce?.fill(0);
     this.#nonce = undefined;
+    this.#secret?.fill(0);
+    this.#secret = undefined;
     this.#grant.wipe();
   }
 }
@@ -635,6 +640,8 @@ export interface ReadmitFlowOptions extends FlowOptions {
 export class Readmitting extends Flow {
   readonly #options: ReadmitFlowOptions;
   #nonce: Uint8Array | undefined;
+  /** The pairing secret drawn with the nonce: the payload shows it, and `release()` wipes it. */
+  #secret: Uint8Array | undefined;
   #initiator: Initiator | undefined;
   #taken = false;
 
@@ -652,6 +659,7 @@ export class Readmitting extends Flow {
     if (this.#options.role !== 'initiator') return;
     const drawn = pairingNonce();
     this.#nonce = drawn.nonce;
+    this.#secret = drawn.secret;
     try {
       const initiator = await this.port.startInitiator(
         {
@@ -823,5 +831,7 @@ export class Readmitting extends Flow {
   protected release(): void {
     this.#nonce?.fill(0);
     this.#nonce = undefined;
+    this.#secret?.fill(0);
+    this.#secret = undefined;
   }
 }

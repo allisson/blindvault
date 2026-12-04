@@ -81,7 +81,9 @@ c         = seal(K, layout("bv.bvault.v3.keyslot.recovery", kem), fileKey)
 On restore the phrase derives the X-Wing keyslot key pair from the X-Wing keyslot seed
 (`crypto-spec.md` §5), `crypto_kem_xwing_dec(kem)` gives `ss`, and `K` opens `c`; the secret key,
 `ss` and `K` are wiped right after. An altered `kem` decapsulates to an unrelated `ss`, so it fails
-as a `c` that does not open, like a wrong phrase (`wrong-secret`). `ss` is never used as a key
+as a `c` that does not open, like a wrong phrase (`wrong-secret`); a `kem` whose X25519 part is a
+low-order point, which libsodium refuses at decapsulation (`crypto-spec.md` §2), is the same
+`wrong-secret`. `ss` is never used as a key
 itself, and `kem` is bound as additional data, so the wrap cannot be moved to another
 encapsulation.
 
@@ -349,7 +351,9 @@ valid file, and `inputs.passwordKek` is the KEK PyNaCl derived at the export par
 `rejectPasswordKeyslot` holds password keyslots whose parameters are outside the accepted range,
 refused before Argon2id runs while the recovery keyslot of the same file still opens.
 `rejectRecoveryKeyslot`, in version 3, holds files whose X-Wing recovery keyslot has a `kem` or `c`
-byte changed: they parse, and the phrase opens neither (`wrong-secret`).
+byte changed, or a `kem` whose X25519 part is a low-order point (all zero, and 1), which libsodium
+refuses at decapsulation (`crypto-spec.md` §2): they parse, and the phrase opens none of them
+(`wrong-secret`).
 Every record of a valid file is a real record of the vectors' vault, which steps 6 to 8 accept:
 the Vault Key record, the Recovery Envelope, and Items (the large ones make the payloads of more
 than one chunk). `rejectRestore` holds the files of the last item above, each with its step and

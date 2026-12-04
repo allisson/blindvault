@@ -11,7 +11,7 @@ import { mergeError } from './MergeBackup';
 import { rejectedText } from './Pairing';
 import { rejectedNames } from './RefoundVault';
 import { resetError } from './ResetPassword';
-import { kept, openingError, restoreError } from './RestoreVault';
+import { kept, openingError, restoreError, settledOpening } from './RestoreVault';
 import { exportError, incompleteBackupPeers, phraseResult } from './Settings';
 
 const m = MESSAGES.en;
@@ -174,6 +174,18 @@ describe('an Argon2id the device cannot run (R-10)', () => {
     );
     expect(exportError(m, { kind: 'kdf-failed' })).toBe(
       'This device could not derive a key, perhaps for lack of memory. Close other tabs and apps, then try again.',
+    );
+  });
+});
+
+describe('an opening that rejects with an error the controller does not map (CR-01)', () => {
+  it('settles as undefined, so the form leaves "Opening…" and says why', async () => {
+    expect(await settledOpening(Promise.reject(new Error('invalid usage')))).toBeUndefined();
+    expect(await settledOpening(Promise.resolve({ kind: 'wrong-secret' }))).toEqual({
+      kind: 'wrong-secret',
+    });
+    expect(m.restore.openFailed).toBe(
+      'The backup could not be opened because of an unexpected error. Try again.',
     );
   });
 });

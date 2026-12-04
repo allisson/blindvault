@@ -414,7 +414,10 @@ every project through the references in the root `tsconfig.json`.
   the 32-byte shared secret, which the caller wipes; `xwingDecapsulate` gives an unrelated secret for
   an altered ciphertext, with no error. A seed, public key or ciphertext of another length, and a
   public key libsodium refuses, throw `EncodingError`. `_enc_deterministic` is called only by
-  tests. `xwing.test.ts` reproduces the draft's vectors and those of the independent Python X-Wing
+  tests. The package API exports only `generateXWingKeyPair` and the keyslot and handshake
+  constructions built on X-Wing: `xwingEncapsulate`, `xwingDecapsulate` and `xwingKeyPairFromSeed`,
+  which hand a shared secret or a seed over as bytes, are exported only by
+  `@blindvault/crypto/testing` (CR-02). `xwing.test.ts` reproduces the draft's vectors and those of the independent Python X-Wing
   of `tests/vectors/generate.py`.
 - **Pairing messages, nonces and SAS (Phase 4, D199, D201).** `packages/crypto/src/transcripts.ts`
   draws the initiator's nonce with its commitment (`pairingNonce`), checks a revealed nonce with

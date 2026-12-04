@@ -307,6 +307,7 @@ export class HybridHandshake {
   readonly #derivePsk: (sharedSecret: Uint8Array) => Uint8Array;
   readonly #kem: HybridKem;
   readonly #expectedRemote: Uint8Array | null;
+  readonly #pskSecret: Uint8Array | null;
   readonly #keyring = new Keyring();
   #secretKey: PrivateKey | null = null;
   #peerPublicKey: Uint8Array | null = null;
@@ -322,8 +323,11 @@ export class HybridHandshake {
     derivePsk: (sharedSecret: Uint8Array) => Uint8Array;
     kem: HybridKem;
     expectedRemote: Uint8Array | null;
+    /** The handshake's own copy of a secret `derivePsk` reads: wiped once the psk is set, or on destroy. */
+    pskSecret?: Uint8Array;
   }) {
     this.#noise = options.noise;
+    this.#pskSecret = options.pskSecret ?? null;
     this.#lengths = HYBRID_MESSAGE_LENGTHS[options.pattern];
     this.#initiator = options.initiator;
     this.#derivePsk = options.derivePsk;
@@ -380,10 +384,18 @@ export class HybridHandshake {
     }
   }
 
-  /** Wipes the handshake state, the X-Wing secret key, and the transport keys if not finished. */
+  /**
+   * Wipes the handshake state, the X-Wing secret key, the copy of the psk's secret, and the transport
+   * keys if not finished.
+   */
   destroy(): void {
     this.#noise.destroy();
     this.#keyring.wipeAll();
+    this.#wipePskSecret();
+  }
+
+  #wipePskSecret(): void {
+    if (this.#pskSecret) lib().memzero(this.#pskSecret);
   }
 
   /** Initiator writes messages 1 and 3, responder message 2; anything else fails. */
@@ -410,6 +422,7 @@ export class HybridHandshake {
       }
     } finally {
       lib().memzero(sharedSecret);
+      this.#wipePskSecret();
     }
   }
 
@@ -450,8 +463,9 @@ function peerKey(publicKey: Uint8Array): Uint8Array {
 /**
  * The pairing handshake (`pairing-protocol.md` §5, D337): `Noise_XXpsk3_25519_ChaChaPoly_BLAKE2b`
  * with the device identity as the static key and the X-Wing exchange in its payloads, its psk keyed
- * by the pairing secret of the initiator's payload. The handshake copies the private key into its
- * own state and wipes the copy when it finishes or fails.
+ * by the pairing secret of the initiator's payload. The handshake copies the private key and the
+ * pairing secret into its own state, and wipes the copies when it finishes or fails (the secret as
+ * soon as the psk is set); the caller's are the caller's to wipe.
  */
 export function startNoiseXX(
   options: {
@@ -463,23 +477,26 @@ export function startNoiseXX(
   },
   testing: HybridTesting = {},
 ): HybridHandshake {
+  if (options.pairingSecret.length !== 32) throw new EncodingError('a pairing secret is 32 bytes');
+  const noise = startNoise(
+    {
+      pattern: 'XXpsk3',
+      initiator: options.initiator,
+      prologue: options.prologue,
+      staticKey: staticKeyOf(options.identity),
+    },
+    testing.noise,
+  );
+  // Copied once nothing else can throw: the handshake owns the copy and wipes it.
   const secret = options.pairingSecret.slice();
-  if (secret.length !== 32) throw new EncodingError('a pairing secret is 32 bytes');
   return new HybridHandshake({
-    noise: startNoise(
-      {
-        pattern: 'XXpsk3',
-        initiator: options.initiator,
-        prologue: options.prologue,
-        staticKey: staticKeyOf(options.identity),
-      },
-      testing.noise,
-    ),
+    noise,
     pattern: 'XXpsk3',
     initiator: options.initiator,
     derivePsk: (sharedSecret) => pairingPsk(secret, sharedSecret),
     kem: testing.kem ?? RANDOM_KEM,
     expectedRemote: null,
+    pskSecret: secret,
   });
 }
 

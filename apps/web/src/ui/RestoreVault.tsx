@@ -117,6 +117,7 @@ export function ChooseFile({
   const { messages: m } = useLanguage();
   const [file, setFile] = useState<File>();
   const [reading, setReading] = useState(false);
+  const [failed, setFailed] = useState(false);
   return (
     <>
       <p className="text-sm">{m.restore.intro}</p>
@@ -125,9 +126,12 @@ export function ChooseFile({
         accept=".bvault"
         file={file}
         disabled={reading}
-        error={error}
+        error={failed ? m.restore.openFailed : error}
         testId="restore-file"
-        onFile={setFile}
+        onFile={(chosen) => {
+          setFailed(false);
+          setFile(chosen);
+        }}
       />
       <WizardActions>
         <Button
@@ -137,10 +141,18 @@ export function ChooseFile({
           onClick={() => {
             if (!file) return;
             setReading(true);
-            void controller.openBackupFile(file).then((check) => {
-              setReading(false);
-              onFile(check);
-            });
+            setFailed(false);
+            void controller.openBackupFile(file).then(
+              (check) => {
+                setReading(false);
+                onFile(check);
+              },
+              () => {
+                // An error the controller does not map: the form is usable again (CR-01).
+                setReading(false);
+                setFailed(true);
+              },
+            );
           }}
         >
           {m.wizard.continue}
@@ -182,8 +194,13 @@ export function OpenBackup({
             : ({ kind: 'password', password: secret } as const);
         // The secret leaves the field at once, whatever the result.
         setSecret('');
-        void controller.openBackup(typed).then((opening) => {
+        void settledOpening(controller.openBackup(typed)).then((opening) => {
           setOpening(false);
+          if (!opening) {
+            // An error the controller does not map: the form is usable again, the file kept.
+            setError(m.restore.openFailed);
+            return;
+          }
           if (opening.kind === 'ok') {
             onOpened(opening.exportedAt);
             return;
@@ -359,6 +376,20 @@ export function fileError(m: Messages, check: BackupFileCheck): string | undefin
       return m.restore.newerVersion;
     case 'malformed':
       return m.restore.malformed;
+  }
+}
+
+/**
+ * The opening once settled, or `undefined` when it rejected with an error the controller does not
+ * map, so the form never waits on it forever (CR-01).
+ */
+export async function settledOpening(
+  opening: Promise<BackupOpening>,
+): Promise<BackupOpening | undefined> {
+  try {
+    return await opening;
+  } catch {
+    return undefined;
   }
 }
 

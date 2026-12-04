@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import noiseVectors from '../test-vectors/noise-v1.json' with { type: 'json' };
 import { DecryptionError, EncodingError, KeyWipedError } from './errors';
@@ -471,6 +471,47 @@ describe('Noise_XXpsk3 with device identities, the pairing handshake (D337)', ()
     expect(toHex(initiator.handshakeHash)).toBe(toHex(responder.handshakeHash));
     expect(toHex(initiator.remoteStaticKey)).toBe(toHex(b.publicKey));
     expect(toHex(responder.remoteStaticKey)).toBe(toHex(a.publicKey));
+  });
+
+  it('wipes its copy of the pairing secret once the psk is set, and on destroy or failure (PQ-04)', () => {
+    const { a, b } = identities();
+    /** Starts a side, returning the copy of the pairing secret the handshake keeps. */
+    const start = (initiator: boolean) => {
+      const secret = pairingSecret.slice();
+      const copies = vi.spyOn(secret, 'slice');
+      const handshake = startNoiseXX({
+        initiator,
+        prologue,
+        identity: initiator ? a : b,
+        pairingSecret: secret,
+      });
+      const copy = copies.mock.results[0]?.value as Uint8Array;
+      expect(lib().is_zero(copy)).toBe(false);
+      return { handshake, copy, secret };
+    };
+    // A finished handshake: each side wipes its copy once it has set the psk, at message 2.
+    const i = start(true);
+    const r = start(false);
+    r.handshake.readMessage(i.handshake.writeMessage());
+    expect(lib().is_zero(r.copy)).toBe(false);
+    i.handshake.readMessage(r.handshake.writeMessage());
+    expect(lib().is_zero(r.copy)).toBe(true);
+    expect(lib().is_zero(i.copy)).toBe(true);
+    r.handshake.readMessage(i.handshake.writeMessage());
+    done(i.handshake);
+    // The caller's secret is the caller's to wipe.
+    expect(toHex(i.secret)).toBe(toHex(pairingSecret));
+    // Destroyed before the psk.
+    const destroyed = start(true);
+    destroyed.handshake.writeMessage();
+    destroyed.handshake.destroy();
+    expect(lib().is_zero(destroyed.copy)).toBe(true);
+    // Failed before the psk.
+    const failed = start(false);
+    expect(() => {
+      failed.handshake.readMessage(new Uint8Array(10));
+    }).toThrow(NoiseError);
+    expect(lib().is_zero(failed.copy)).toBe(true);
   });
 
   it('gives a new handshake hash to every session between the same devices', () => {

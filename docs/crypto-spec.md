@@ -48,11 +48,16 @@ seed, expanded with SHAKE256 at each use. It is never used without the rest of t
 constructions below: no secret rests on ML-KEM alone. Measured on the pinned build (D337):
 
 - `_enc` refuses a public key whose ML-KEM part fails the modulus check of FIPS 203 or whose X25519
-  part is all zeros, and every call refuses a key or ciphertext of another length. A public key or
-  ciphertext of the wrong length is still refused here before the call.
-- `_dec` of an altered ciphertext returns an unrelated shared secret (implicit rejection). A failure
-  therefore shows later, as a handshake or AEAD that does not authenticate, never as a distinct
-  error that would reveal which part failed.
+  part is a low-order point, and every call refuses a key or ciphertext of another length. A public
+  key or ciphertext of the wrong length is still refused here before the call. A low-order point is
+  any X25519 part whose product is all zeros, not only the all-zero one: 0, 1, the points of order 8,
+  p − 1, and their non-canonical forms (p, p + 1).
+- `_dec` of an altered ciphertext returns an unrelated shared secret (implicit rejection), except an
+  X25519 part that is a low-order point, which it refuses as `_enc` does. The callers map that
+  refusal to the failure of a secret that does not authenticate: `DecryptionError` for a keyslot
+  (`wrong-secret` in a backup), `NoiseError` for a handshake. A failure therefore shows as a
+  handshake or AEAD that does not authenticate, never as a distinct error that would reveal which
+  part failed.
 
 `crypto_kdf_derive_from_key(n, id, ctx, key)` is, by libsodium's definition,
 `BLAKE2b(message = "", key = key, outlen = n, salt = u64le(id) ‖ 0^8, personal = ctx ‖ 0^8)`.
@@ -128,7 +133,7 @@ a derivation takes a new context, not a new ID.
 | `bvmaster` | Master Key | 3 | `K_readmission` | re-admission key-confirmation MAC (section 13) |
 | `bvmaster` | Master Key | 4 | `K_localConfig` | encrypted part of Local Config (section 12) |
 | `bvmaster` | Master Key | 5 | `K_syncPsk` | keys the `psk` of `Noise_XKpsk3` and `Noise_Kpsk0` (section 13, D337) |
-| `bvrphras` | phrase entropy | 1 | Recovery KEK | parent of the next two rows (§5.4) |
+| `bvrphras` | phrase entropy | 1 | Recovery KEK | parent of the next three rows (§5.4) |
 | `bvrckek_` | Recovery KEK | 1 | `K_envelope` | wraps the Master Key in the Recovery Envelope |
 | `bvrckek_` | Recovery KEK | 2 | X25519 keyslot seed | `crypto_box_seed_keypair` → recovery keyslot key pair of an envelope made before D337 (D16) |
 | `bvrckek_` | Recovery KEK | 3 | X-Wing keyslot seed | `crypto_kem_xwing_seed_keypair` → recovery keyslot key pair (D337) |

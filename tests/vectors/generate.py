@@ -1946,8 +1946,18 @@ def backup_vectors(real_records: list, keyslot_pk: bytes, phrase_created_at: int
             x[0] ^= 1
             return vh(sealed_header | {"keyslots": [{**sealed_rec, key: bytes(x)}, *sealed_header["keyslots"][1:]]}) + small_b
 
+        def low_order_kem(x25519: bytes) -> bytes:
+            # The X25519 part of kem, its last 32 bytes, a low-order point: libsodium refuses it at
+            # decapsulation instead of returning a secret (crypto-spec.md section 2).
+            kem = sealed_rec["kem"][:MLKEM_CT] + x25519
+            assert len(kem) == XWING_CT
+            return vh(sealed_header | {"keyslots": [{**sealed_rec, "kem": kem}, *sealed_header["keyslots"][1:]]}) + small_b
+
         for case, f in (("one byte of the recovery keyslot kem changed", flipped("kem")),
-                        ("one byte of the recovery keyslot c changed", flipped("c"))):
+                        ("one byte of the recovery keyslot c changed", flipped("c")),
+                        ("the X25519 part of the recovery keyslot kem all zero", low_order_kem(bytes(32))),
+                        ("the X25519 part of the recovery keyslot kem the point 1",
+                         low_order_kem(b"\x01" + bytes(31)))):
             _, hb = bv_parse_header(f)
             assert len(hb) == len(small_h)
             for via in ("phrase", "password"):  # the phrase fails at the keyslot, the file key at the header

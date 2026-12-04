@@ -81,12 +81,18 @@ export async function pairingHandshake(
     // decodePayload refuses an initiator payload without its pairing secret (§3.3).
     /* v8 ignore next */
     if (!initiator.secret) throw new HandshakeError('invalid');
-    const noise = startNoiseXX({
-      initiator: options.role === 'initiator',
-      prologue,
-      identity: options.identity,
-      pairingSecret: initiator.secret,
-    });
+    let noise: HybridHandshake;
+    try {
+      noise = startNoiseXX({
+        initiator: options.role === 'initiator',
+        prologue,
+        identity: options.identity,
+        pairingSecret: initiator.secret,
+      });
+    } finally {
+      // The handshake keeps its own copy (PQ-04): the decoded one goes now, on both sides.
+      initiator.secret.fill(0);
+    }
     handshake = noise;
 
     const read = async () => {
