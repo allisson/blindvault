@@ -182,8 +182,13 @@ export function OpenBackup({
             : ({ kind: 'password', password: secret } as const);
         // The secret leaves the field at once, whatever the result.
         setSecret('');
-        void controller.openBackup(typed).then((opening) => {
+        void settledOpening(controller.openBackup(typed)).then((opening) => {
           setOpening(false);
+          if (!opening) {
+            // An error the controller does not map: the form is usable again, the file kept.
+            setError(m.restore.openFailed);
+            return;
+          }
           if (opening.kind === 'ok') {
             onOpened(opening.exportedAt);
             return;
@@ -363,6 +368,20 @@ export function fileError(m: Messages, check: BackupFileCheck): string | undefin
 }
 
 /** Whether the file stays open for another try after this outcome. */
+/**
+ * The opening once settled, or `undefined` when it rejected with an error the controller does not
+ * map, so the form never waits on it forever (CR-01).
+ */
+export async function settledOpening(
+  opening: Promise<BackupOpening>,
+): Promise<BackupOpening | undefined> {
+  try {
+    return await opening;
+  } catch {
+    return undefined;
+  }
+}
+
 export function kept(opening: BackupOpening): boolean {
   return (
     opening.kind === 'wrong-secret' ||

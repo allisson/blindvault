@@ -18,6 +18,9 @@ import { fromHex, toHex, vectors } from './test-helpers';
 
 beforeAll(initCrypto);
 
+/** A point of order 8 on Curve25519, as its u-coordinate in little-endian. */
+const ORDER_8 = 'e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800';
+
 function recoveryPair(keyring: Keyring) {
   const phrase = generateRecoveryPhrase(keyring);
   return deriveRecoveryKeys(keyring, phrase.entropy);
@@ -180,6 +183,35 @@ describe('X-Wing recovery keyslot (backup-format.md §3, D337)', () => {
       DecryptionError,
     );
     for (const [name, changed] of cases) {
+      expect(() => openXWingSealedKey(keyring, keys.keyslotXWingSecretKey, changed), name).toThrow(
+        DecryptionError,
+      );
+    }
+    expect(keyring.size).toBe(before);
+  });
+
+  it('fails the same way for a kem whose X25519 part is a low-order point (CR-01)', () => {
+    const keyring = new Keyring();
+    const keys = recoveryPair(keyring);
+    const slot = sealKeyToXWing(keys.keyslotXWingPublicKey, generateKey(keyring));
+    const lowOrder = (x25519: string): XWingSealedKey => {
+      const kem = slot.kem.slice();
+      kem.set(fromHex(x25519), 1088);
+      return { ...slot, kem };
+    };
+    const cases: [string, XWingSealedKey][] = [
+      ['0', lowOrder('00'.repeat(32))],
+      ['1', lowOrder('01' + '00'.repeat(31))],
+      ['a point of order 8', lowOrder(ORDER_8)],
+      ['p - 1', lowOrder('ec' + 'ff'.repeat(30) + '7f')],
+    ];
+    const before = keyring.size;
+    for (const [name, changed] of cases) {
+      // libsodium refuses the point instead of returning a secret (crypto-spec.md §2).
+      expect(
+        () => lib().crypto_kem_xwing_dec(changed.kem, privateKeyBytes(keys.keyslotXWingSecretKey)),
+        name,
+      ).toThrow();
       expect(() => openXWingSealedKey(keyring, keys.keyslotXWingSecretKey, changed), name).toThrow(
         DecryptionError,
       );

@@ -42,7 +42,8 @@ export function xwingKeyPairFromSeed(keyring: Keyring, seed: Uint8Array): XWingK
 
 /**
  * A new encapsulation to `publicKey`. A key of another length, or one libsodium refuses (an ML-KEM
- * part failing the modulus check of FIPS 203, an X25519 part all zeros), throws `EncodingError`.
+ * part failing the modulus check of FIPS 203, an X25519 part that is a low-order point), throws
+ * `EncodingError`.
  */
 export function xwingEncapsulate(publicKey: Uint8Array): XWingEncapsulation {
   if (publicKey.length !== XWING_PUBLIC_KEY_LENGTH) {
@@ -58,7 +59,9 @@ export function xwingEncapsulate(publicKey: Uint8Array): XWingEncapsulation {
 /**
  * The shared secret of `ciphertext`. An altered ciphertext, or one made for another key pair, gives
  * an unrelated secret and no error (implicit rejection): the failure shows later, when what the
- * secret keys does not authenticate. A ciphertext of another length throws `EncodingError`.
+ * secret keys does not authenticate. A ciphertext of another length throws `EncodingError`. One
+ * whose X25519 part is a low-order point is refused by libsodium, which throws: the caller maps it to
+ * its own failure, as for a secret that does not authenticate (crypto-spec.md §2).
  */
 export function xwingDecapsulate(ciphertext: Uint8Array, secretKey: PrivateKey): Uint8Array {
   const seed = privateKeyBytes(secretKey);

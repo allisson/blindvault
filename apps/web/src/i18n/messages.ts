@@ -714,6 +714,7 @@ const en = {
     noPasswordKeyslot: 'This backup has no export password: use its Recovery Phrase.',
     kdfFailed:
       'This device could not derive the export password’s key, perhaps for lack of memory. Use the Recovery Phrase.',
+    openFailed: 'The backup could not be opened because of an unexpected error. Try again.',
     corrupt: 'This backup is damaged or incomplete. It cannot be restored.',
     corruptRecord:
       'This backup holds a record that does not verify: {type} {id}. It cannot be restored.',
@@ -2257,6 +2258,7 @@ const ptBR: Messages = {
     noPasswordKeyslot: 'Este backup não tem senha de exportação: use a Frase de Recuperação.',
     kdfFailed:
       'Este aparelho não conseguiu derivar a chave da senha de exportação, talvez por falta de memória. Use a Frase de Recuperação.',
+    openFailed: 'O backup não abriu por um erro inesperado. Tente de novo.',
     corrupt: 'Este backup está danificado ou incompleto. Ele não pode ser restaurado.',
     corruptRecord:
       'Este backup contém um registro que não verifica: {type} {id}. Ele não pode ser restaurado.',
