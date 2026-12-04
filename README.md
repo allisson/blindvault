@@ -18,8 +18,9 @@ Android app.
 [docs/self-hosting.md](docs/self-hosting.md).
 
 > [!WARNING]
-> BlindVault is not yet at v1.0 and has had no independent security review. Until 1.0, treat every
-> vault as throwaway. Before you use it, read [docs/limitations.md](docs/limitations.md): what it
+> BlindVault has had no independent security review. The reviews it has had were made by an AI
+> model at the developer's request, and each is listed with its findings in
+> [docs/review-brief.md](docs/review-brief.md). Before you use it, read [docs/limitations.md](docs/limitations.md): what it
 > cannot protect, and when a vault is lost for good.
 
 <picture>
@@ -60,6 +61,9 @@ and in the backup's recovery keyslot, the part of a `.bvault` file the Recovery 
 Traffic recorded today stays closed if one of X25519 and ML-KEM is broken later. It does not cover:
 
 - the browser's DTLS layer under the device handshake, which carries nothing BlindVault trusts;
+- the offer that starts a sync, which carries network details and no vault data: X25519 and a key
+  of the vault protect it;
+- a vault whose devices were paired before v1.0.0-rc.12, until you re-found it;
 - the passkeys stored for sites: their algorithms are the sites' choice;
 - the signatures of the stores and of the APK;
 - the recovery keyslot of a Recovery Phrase created before this protection, until you regenerate

@@ -1,7 +1,8 @@
 # Cryptographic and protocol review — brief
 
-For the external reviewer of the Release Gate item "External cryptographic and protocol review of
-the whole app" (`roadmap.md`, Phase 10, D276). It covers the PWA, attachments, the browser
+For the reviewer of the Release Gate item "Cryptographic and protocol review of the whole app"
+(`roadmap.md`, Phase 10, D276, D339). v1.0 ships after an internal review, not an independent one
+(D339); the brief stays the guide for an external reviewer after v1.0 (#167). It covers the PWA, attachments, the browser
 extension, stored passkeys and the Android app. It says what to review, where the specification and
 the code of each part live, what the project already checks, and how to report a finding. It
 introduces no decision: `overview.md` prevails.
@@ -193,6 +194,10 @@ IM-, EX-, UI-, CO- and AN- findings come from a second review, of `f185e9c` (v1.
 Claude (Opus 5.5), asked by the owner (#167). AN- is the Android area of that review, apart from the
 AND- findings before it. It is not the external review this gate item requires either.
 
+PQ-, CR-, SY-, XP- and AD- findings come from a fourth review, of `a90a15b` (v1.0.0-rc.13 code), by
+Claude (Opus 5.5), asked by the owner (#167), with six reviewers by area and depth on D337 and D338.
+It is the review the gate item takes since D339, and it is not independent.
+
 | ID | Severity | Where | Summary | Resolution |
 | --- | --- | --- | --- | --- |
 | R-01 | medium | `packages/crypto/src/record.ts:300-304`, `packages/vault/src/session.ts:2073-2090` | An Item with a `trashOperationId` of about 1 MiB passed verification, then failed every later merge holding it once it lost a conflict | Fixed: D260 (#215) |
@@ -263,3 +268,14 @@ AND- findings before it. It is not the external review this gate item requires e
 | CO-06 | note | `packages/vault/src/session.ts:2610-2618` | The JSDoc of `openPairing` stood above `#checkPeer` | Fixed: D335, #362 |
 | AN-1 | note | `Provider.kt:221-226`, `:261-270`, `android.md` §7.4 | AND-1's fix checked the request's `rpId`, not the `authenticatorData` and `clientDataJSON` the window returned | Fixed: D336, the rpIdHash, the type, the challenge and the origin checked, #363 |
 | AN-2 | note | `ProviderCaller.kt:25-30`, `ProviderActivity.kt:155-166` | The packages that are not browsers, out of autofill since D309, still set origins for passwords through Credential Manager | Fixed: D336, a password request trusts browsers only, #363 |
+| PQ-01 | low | `packages/vault/src/session.ts:1505-1507` | A password reset with the phrase released the X25519 keyslot private key but not the X-Wing keyslot seed of D337, which stayed in the session keyring until the lock | Fixed: #379 |
+| CR-01 | low | `packages/crypto/src/xwing.ts:63-69`, `keyslot.ts:101-117`, `apps/web/src/ui/RestoreVault.tsx:185` | A keyslot `kem` with a low-order X25519 part made libsodium throw past `DecryptionError`: the restore rejected without a reason and its form stayed on "Opening…" | Fixed: `wrong-secret`, with vectors from the Python generator; both restore steps settle on an unexpected error, #379 |
+| PQ-02 | note | overview §5.1, `threat-model.md`, `README.md`, About | The claim said every handshake mixes X-Wing; the one-message `Noise_Kpsk0` rests on X25519 and the sync PSK | Spec and claim aligned: D340 |
+| PQ-03 | note | D337 "Claim", `README.md`, About | The claim's exclusions left out vaults paired before v1.0.0-rc.12, whose Master Key crossed under X25519 alone | Claim aligned: D340, re-founding as the response |
+| PQ-04 | note | `packages/crypto/src/noise.ts:466`, `:480`, `apps/web/src/app/pairing.ts:332`, `:413-420` | The pairing secret was never wiped: the handshake's copy, the decoded copy and the flow's drawn one | Fixed: #379 |
+| SY-01 | note | `packages/sync/src/sync-handshake.ts:80-96`, `apps/web/src/app/sync.ts:343-356`, `sync-protocol.md` §5, §12 | In `Noise_XKpsk3`, I counted the handshake complete on writing message 3, before R proved `K_syncPsk`: the cap of D264 lifted, the timeout stopped, "connected" shown, and a refusal reported as `closed` | Fixed: D341, I authenticates R at its first channel message, no wire change, #380 |
+| XP-01 | note | `apps/extension/src/background.js:432-435`, `:315-321`, `:362-369` | EX-03's fix still lost a cancel that came while the focus was read or the session host looked up: a late Confirm wrote or replaced a passkey | Fixed: the request is registered before any await, #381 |
+| AD-01 | note | `Provider.kt:309-320`, `android.md` §7.7, D336 | A `created` result's `attestationObject`, whose `authData` a relying party verifies, was checked only as base64url | Fixed: the one `none` encoding over the checked `authenticatorData`, #382 |
+| CR-02 | note | `packages/crypto/src/index.ts:117-119` | The package API exported the raw X-Wing operations, which return a shared secret or take a seed as bytes | Fixed: `@blindvault/crypto/testing`, #379 |
+| CR-03 | note | `docs/crypto-spec.md` §5 | The Recovery KEK was the parent of "the next two rows"; three since D337 | Fixed: #379 |
+| AD-02 | note (process) | `apps/android/app/build.gradle.kts:53-54`, `Bridge.kt`, `Provider.kt` | The JVM tests ran Maven's `org.json`, the device Android's lenient one, while the headers said the tests ran the code as the app does | Fixed: strict JSON checked before parsing what comes from outside, headers corrected, #382 |

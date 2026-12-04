@@ -59,7 +59,7 @@ const en = {
     postQuantum:
       'Hybrid post-quantum cryptography (X25519 + ML-KEM-768) in every key exchange between devices and in the part of a backup the Recovery Phrase opens.',
     postQuantumLimits:
-      'It does not cover the browser’s DTLS layer under that exchange, the passkeys stored for sites (their algorithms are the sites’), the signatures of the stores and of the APK, or the backups of a Recovery Phrase created before this protection, until it is regenerated.',
+      'It does not cover the browser’s DTLS layer under that exchange, the offer that starts a sync (network details only, protected by X25519 and a key of the vault), a vault paired before v1.0.0-rc.12 until it is re-founded, the passkeys stored for sites (their algorithms are the sites’), the signatures of the stores and of the APK, or the backups of a Recovery Phrase created before this protection, until it is regenerated.',
   },
   keystore: {
     title: 'Biometric unlock',
@@ -1596,7 +1596,7 @@ const ptBR: Messages = {
     postQuantum:
       'Criptografia pós-quântica híbrida (X25519 + ML-KEM-768) em toda troca de chaves entre aparelhos e na parte do backup que a Frase de Recuperação abre.',
     postQuantumLimits:
-      'Não cobre a camada DTLS do navegador sob essa troca, as passkeys guardadas para sites (os algoritmos delas são dos sites), as assinaturas das lojas e do APK, nem os backups de uma Frase de Recuperação criada antes dessa proteção, até ela ser regenerada.',
+      'Não cobre a camada DTLS do navegador sob essa troca, a oferta que inicia uma sincronização (só dados de rede, protegida por X25519 e uma chave do cofre), um cofre pareado antes da v1.0.0-rc.12 até ser refundado, as passkeys guardadas para sites (os algoritmos delas são dos sites), as assinaturas das lojas e do APK, nem os backups de uma Frase de Recuperação criada antes dessa proteção, até ela ser regenerada.',
   },
   keystore: {
     title: 'Desbloqueio por biometria',

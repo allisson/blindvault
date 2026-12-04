@@ -34,7 +34,7 @@ The extension is a device of your vault in the browser:
 - Pair with the BlindVault web app or the Android app by six digits, and sync on demand.
 - Locks on its own: after inactivity, when the browser loses focus and, in Chrome, when your computer locks.
 
-Hybrid post-quantum cryptography (X25519 + ML-KEM-768) protects every key exchange between your devices and the part of a backup your Recovery Phrase opens. It does not cover the browser's DTLS layer under that exchange, the passkeys stored for sites (their algorithms are the sites'), the signatures of the stores, or the backups of a Recovery Phrase created before this protection, until you regenerate it.
+Hybrid post-quantum cryptography (X25519 + ML-KEM-768) protects every key exchange between your devices and the part of a backup your Recovery Phrase opens. It does not cover the browser's DTLS layer under that exchange, the offer that starts a sync (network details only, protected by X25519 and a key of the vault), a vault paired before v1.0.0-rc.12 until it is re-founded, the passkeys stored for sites (their algorithms are the sites'), the signatures of the stores, or the backups of a Recovery Phrase created before this protection, until you regenerate it.
 
 Your data stays yours: nothing is collected, nothing is sent to the developer, and the code is open source with reproducible builds you can check against the installed package.
 ```

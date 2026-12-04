@@ -22,7 +22,8 @@ encrypted backups and synchronized records (§3).
   and X-Wing by its specification's vectors and an independent implementation (D337).
 - Recorded traffic stays secret while X25519 holds, or ML-KEM-768 holds, or the symmetric secret of
   its handshake stays secret: the pairing secret read from a QR code, or the Master Key in sync
-  (D337).
+  (D337). The one-message reconnection payload has no X-Wing exchange and rests on X25519 and the
+  Master Key; it carries network details, no vault data (D340).
 - Whoever holds the Master Key or the Vault Key holds the vault. v1 has no revocation (§20) and
   never rotates the Master Key (D11).
 
@@ -56,7 +57,7 @@ encrypted backups and synchronized records (§3).
 | Threat | Status | Mitigation | Specified in |
 | --- | --- | --- | --- |
 | Reads or alters traffic | Protected | Noise over DTLS; records stay encrypted end to end | overview §8.2, §9 |
-| Records traffic to decrypt it later, with a quantum computer or a break of X25519 or of ML-KEM | Protected | Every handshake mixes X25519, an X-Wing exchange and a symmetric secret through its `psk`: the pairing secret in pairing, a Master Key subkey in sync and reconnection; the DTLS layer below is the browser's and protects nothing of its own (D337) | `crypto-spec.md` §13 |
+| Records traffic to decrypt it later, with a quantum computer or a break of X25519 or of ML-KEM | Protected | Every handshake with more than one message mixes X25519, an X-Wing exchange and a symmetric secret through its `psk`: the pairing secret in pairing, a Master Key subkey in sync; the one-message reconnection payload rests on X25519 and that subkey and carries network details only (D340); devices paired before v1.0.0-rc.12 carried the Master Key under X25519 alone, answered by re-founding (D28, D340); the DTLS layer below is the browser's and protects nothing of its own (D337) | `crypto-spec.md` §13 |
 | Learns IP addresses | Limited | STUN sees the public IP; the user chooses the providers or uses LAN-only mode (D136, D209) | overview §9.2 |
 | Learns addresses from an old reconnection offer delivered again | Limited | The session fails at DTLS or `Noise_XKpsk3`, though the browser may first send ICE and STUN checks to the old addresses (D266) | `sync-protocol.md` §4.4 |
 | Reads a reconnection payload sent through a third-party channel | Protected | Payload encrypted to the peer with `Noise_Kpsk0` (D17, D117) | `sync-protocol.md` |
