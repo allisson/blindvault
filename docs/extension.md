@@ -460,9 +460,11 @@ which gives the page its own error.
    answered. The service worker drops it when its sender has no tab, and otherwise hands
    `{request, tabId, frameId}`, `tabId` and `frameId` from `MessageSender`, to an existing session
    host, creating none. The session host ends the pending request only when all three match, so a
-   page ends no other frame's request (D305). A cancel that comes while the service worker still
-   forwards that request, the session host loading, is kept for it: the forward stops, or, when the
-   session host took the request meanwhile, the service worker sends the cancel after it (D333).
+   page ends no other frame's request (D305). The service worker registers a request the moment it
+   takes it, before it reads the page's focus or looks up the session host, so a cancel that comes
+   at any point of the forward, the session host loading included, is kept for it: the forward
+   stops, creating no session host and handing nothing to one, or, when the session host took the
+   request meanwhile, the service worker sends the cancel after it (D333).
 
 **Result.**
 
