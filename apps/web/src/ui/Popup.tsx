@@ -172,7 +172,7 @@ export function Popup({
   return (
     <main ref={main} data-testid="popup" className="flex w-80 flex-col bg-surface text-fg">
       <header className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <Brand preview={false} />
+        <Brand />
         <span className="flex-1" />
         {state === 'unlocked' ? (
           <>

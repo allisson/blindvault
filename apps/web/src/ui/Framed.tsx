@@ -11,7 +11,7 @@ export function Framed() {
           data-testid="framed"
           className="flex w-full flex-col gap-4 p-6 sm:max-w-[32.5rem] sm:rounded-card sm:border sm:border-line sm:bg-raised sm:p-8 sm:shadow-raised"
         >
-          <Brand preview={false} />
+          <Brand />
           <CardMark name="app-window" tone="warning" />
           <h1 className="text-title">{m.framed.title}</h1>
           <p className="text-muted">{m.framed.body}</p>

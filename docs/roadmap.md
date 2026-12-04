@@ -598,6 +598,8 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Release v1.0.0-rc.13 with the notice of D338, before the external review
 - [x] v1.0 without waiting for an independent review: decided in D339 (issue #167 stays open for one after v1)
 - [x] Fourth internal review of the whole app at v1.0.0-rc.13 (#167, D339): findings PQ-01 to AD-02 resolved and recorded in `review-brief.md`; the post-quantum claim's exclusions of D340 in the README, the About screen and the store listings
+- [x] v1.0.0 no longer a preview, decided in D342: a vault and its backups open in every later release, and the Preview badge and its note removed
+- [x] Release v1.0.0
 
 ### Release Gate → v1.0
 

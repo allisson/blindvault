@@ -42,16 +42,6 @@ test('the starts, creation, unlock and its ways out', async ({ open }) => {
     home,
   );
   await attempt(
-    ['preview-note'],
-    async () => {
-      await tid(page, 'preview-badge').click();
-      await expect(tid(page, 'preview-banner')).toBeVisible();
-      await snap(page, 'preview-note');
-      await page.keyboard.press('Escape');
-    },
-    home,
-  );
-  await attempt(
     ['about-start'],
     async () => {
       await btn(page, 'About').click();

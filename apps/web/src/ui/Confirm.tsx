@@ -105,7 +105,7 @@ export function Confirm({
   return (
     <main data-testid="confirm" className="flex min-h-dvh flex-col gap-3 bg-surface p-4 text-fg">
       <header>
-        <Brand preview={false} />
+        <Brand />
       </header>
       {body}
       {note === undefined ? null : <Notice>{note}</Notice>}
