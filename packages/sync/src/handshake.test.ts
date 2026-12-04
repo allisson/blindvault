@@ -7,7 +7,7 @@ import {
   pairingPrologue,
   startNoiseXX,
 } from '@blindvault/crypto';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   HandshakeError,
@@ -20,6 +20,19 @@ import { type MemoryPairOptions, memoryPair } from './memory';
 import { type Payload, encodePayload } from './payload';
 import { PairingSession } from './session';
 import { TransportClosedError } from './transport';
+
+// startNoiseXX runs as is; the spy only records the pairing secret each handshake was given (PQ-04).
+const given = vi.hoisted(() => [] as Uint8Array[]);
+vi.mock('@blindvault/crypto', async (actual) => {
+  const real = await actual<typeof import('@blindvault/crypto')>();
+  return {
+    ...real,
+    startNoiseXX: (...args: Parameters<typeof real.startNoiseXX>) => {
+      given.push(args[0].pairingSecret);
+      return real.startNoiseXX(...args);
+    },
+  };
+});
 
 beforeAll(initCrypto);
 
@@ -421,5 +434,16 @@ describe('pairing handshake (pairing-protocol.md §5, D337)', () => {
       }),
     ).rejects.toBeInstanceOf(RangeError);
     expect(closed).toBe(true);
+  });
+});
+
+describe('the decoded pairing secret (PQ-04)', () => {
+  it('is wiped on both sides once the handshake holds its own copy', async () => {
+    given.length = 0;
+    const { initiator, responder } = await run();
+    value(initiator).channel.close();
+    value(responder).channel.close();
+    expect(given).toHaveLength(2);
+    for (const secret of given) expect(secret).toEqual(new Uint8Array(32));
   });
 });

@@ -117,6 +117,7 @@ export function ChooseFile({
   const { messages: m } = useLanguage();
   const [file, setFile] = useState<File>();
   const [reading, setReading] = useState(false);
+  const [failed, setFailed] = useState(false);
   return (
     <>
       <p className="text-sm">{m.restore.intro}</p>
@@ -125,9 +126,12 @@ export function ChooseFile({
         accept=".bvault"
         file={file}
         disabled={reading}
-        error={error}
+        error={failed ? m.restore.openFailed : error}
         testId="restore-file"
-        onFile={setFile}
+        onFile={(chosen) => {
+          setFailed(false);
+          setFile(chosen);
+        }}
       />
       <WizardActions>
         <Button
@@ -137,10 +141,18 @@ export function ChooseFile({
           onClick={() => {
             if (!file) return;
             setReading(true);
-            void controller.openBackupFile(file).then((check) => {
-              setReading(false);
-              onFile(check);
-            });
+            setFailed(false);
+            void controller.openBackupFile(file).then(
+              (check) => {
+                setReading(false);
+                onFile(check);
+              },
+              () => {
+                // An error the controller does not map: the form is usable again (CR-01).
+                setReading(false);
+                setFailed(true);
+              },
+            );
           }}
         >
           {m.wizard.continue}
@@ -367,7 +379,6 @@ export function fileError(m: Messages, check: BackupFileCheck): string | undefin
   }
 }
 
-/** Whether the file stays open for another try after this outcome. */
 /**
  * The opening once settled, or `undefined` when it rejected with an error the controller does not
  * map, so the form never waits on it forever (CR-01).
@@ -382,6 +393,7 @@ export async function settledOpening(
   }
 }
 
+/** Whether the file stays open for another try after this outcome. */
 export function kept(opening: BackupOpening): boolean {
   return (
     opening.kind === 'wrong-secret' ||
