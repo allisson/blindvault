@@ -133,7 +133,7 @@ a derivation takes a new context, not a new ID.
 | `bvmaster` | Master Key | 3 | `K_readmission` | re-admission key-confirmation MAC (section 13) |
 | `bvmaster` | Master Key | 4 | `K_localConfig` | encrypted part of Local Config (section 12) |
 | `bvmaster` | Master Key | 5 | `K_syncPsk` | keys the `psk` of `Noise_XKpsk3` and `Noise_Kpsk0` (section 13, D337) |
-| `bvrphras` | phrase entropy | 1 | Recovery KEK | parent of the next two rows (§5.4) |
+| `bvrphras` | phrase entropy | 1 | Recovery KEK | parent of the next three rows (§5.4) |
 | `bvrckek_` | Recovery KEK | 1 | `K_envelope` | wraps the Master Key in the Recovery Envelope |
 | `bvrckek_` | Recovery KEK | 2 | X25519 keyslot seed | `crypto_box_seed_keypair` → recovery keyslot key pair of an envelope made before D337 (D16) |
 | `bvrckek_` | Recovery KEK | 3 | X-Wing keyslot seed | `crypto_kem_xwing_seed_keypair` → recovery keyslot key pair (D337) |
