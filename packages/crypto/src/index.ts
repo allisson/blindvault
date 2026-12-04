@@ -114,9 +114,6 @@ export {
   type XWingEncapsulation,
   type XWingKeyPair,
   generateXWingKeyPair,
-  xwingDecapsulate,
-  xwingEncapsulate,
-  xwingKeyPairFromSeed,
 } from './xwing';
 export {
   type BackupBlobReader,

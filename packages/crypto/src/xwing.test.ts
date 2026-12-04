@@ -25,6 +25,15 @@ function encapsulateWith(publicKey: Uint8Array, eseed: Uint8Array) {
 }
 
 describe('X-Wing (D337)', () => {
+  it('exports the raw operations only through the testing subpath (CR-02)', async () => {
+    const api: Record<string, unknown> = await import('./index');
+    const raw = ['xwingEncapsulate', 'xwingDecapsulate', 'xwingKeyPairFromSeed'];
+    for (const name of raw) expect(name in api, name).toBe(false);
+    expect('generateXWingKeyPair' in api).toBe(true);
+    const testing: Record<string, unknown> = await import('./testing');
+    expect(raw.filter((name) => typeof testing[name] === 'function')).toEqual(raw);
+  });
+
   it('has the sizes of crypto-spec.md §2', () => {
     expect([
       XWING_PUBLIC_KEY_LENGTH,
