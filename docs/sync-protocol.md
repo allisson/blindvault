@@ -318,12 +318,27 @@ what binds I to its registered identity. I is bound to R's by the pre-message.
 
 A completed handshake proves that the peer holds the private key of its registered identity, bound
 to this session (CRYPTO-INV-008), and that it holds the vault's Master Key, through `K_syncPsk`
-(D337). Breaking X25519 alone, even with a device's static key, no longer impersonates it, and the
+(D337). The `psk` token is in message 3, which I writes, so the two sides complete it at different
+points (D341):
+
+- **R** authenticates I on reading message 3: its static key against the picked Device record, and
+  the `psk`. R's handshake is then complete.
+- **I** learns from message 2 that R holds its registered static key, but that R holds `K_syncPsk`
+  only from the first channel message it decrypts from R. I's handshake completes, and R is
+  authenticated, only when that message decrypts. Until then I sends nothing but the three handshake
+  messages, keeps the cap on unread bytes below and the payload timeout of section 12, and the UI
+  does not show the sync as connected. A link that closes, or a channel message that fails
+  decryption, before it fails I's handshake as a peer it could not verify, as R reports a refused
+  message 3.
+
+R therefore sends first after the handshake, which it already did: its first message is `retired`
+(section 6), `abort` (section 11.2) or `summary-begin` (section 7), none of which waits for I. No
+message, payload or label changes for this, so section 13's versions stay. Breaking X25519 alone, even with a device's static key, no longer impersonates it, and the
 transport stays secret while ML-KEM or `K_syncPsk` holds. I's static public key is protected only
 by X25519 in message 3, so a later break of X25519 can tell which device synced; it reveals nothing
 else, since the key is the `deviceId`'s preimage and grants nothing without the Master Key. A handshake that fails ends the session (`protocol-error`), with
-nothing else sent. Until it completes, the link holds at most 2,098,388 bytes unread, as in
-`pairing-protocol.md` §4; after it there is no cap (D264). Every later message travels in the Noise channel, framed as in
+nothing else sent. Until a side's handshake completes, as above, its link holds at most 2,098,388
+bytes unread, as in `pairing-protocol.md` §4; after it there is no cap (D264). Every later message travels in the Noise channel, framed as in
 `pairing-protocol.md` §10.1 (CRYPTO-INV-009).
 
 **Implementation (D217, D337).** `packages/crypto` runs the handshake with `startNoiseXK` and
@@ -331,13 +346,18 @@ computes `prologue_XK` and `psk_XK` with `syncPrologue` and `syncPsk`; `packages
 with `syncHandshake`. The messages are 1,264, 1,168 and 64 bytes; a message or payload of another
 length, or a public key the encapsulation refuses, fails the handshake. On a failure the side that refused a message reports `invalid` and the other
 sees the link close (`closed`); nothing is sent either way, so `protocol-error` is the local reason
-only. The UI shows a sync as connected only once the handshake completed, which stops the payload
-timeout of section 12, and reports a failed handshake as a peer it could not verify. Closing after
-the handshake sends `abort` (section 11.2, D218).
+only. Once message 3 is written or read, `syncHandshake` returns the channel and `confirmed`: on R
+true at once; on I a promise that is true once R's first channel message decrypts, which also
+lifts the cap, and false when the channel closes before it. I's channel holds every send until
+`confirmed` is true, and fails it once false, so nothing leaves I before R is authenticated (D341).
+The UI shows a sync as connected only once `confirmed` is true, which stops the payload timeout of
+section 12, and reports a failed handshake, or a `confirmed` that is false, as a peer it could not
+verify (`unverified`). Closing after `confirmed` sends `abort` (section 11.2, D218); before it, on I,
+nothing.
 
 ## 6. Retired peer (D31, D45, D69)
 
-As soon as the handshake completes, and again whenever the peer's Device record becomes retired
+As soon as the handshake completes (on I, once R is authenticated, section 5), and again whenever the peer's Device record becomes retired
 during the session (a local retirement, or a record merged from the peer), a device whose copy of
 the peer's Device record is retired:
 
@@ -353,7 +373,7 @@ notice, and ends the session. Any other `retired` aborts (`protocol-error`), mer
 device that receives its own Device record retired in any transfer of the session also ends it,
 after its merge commits, and shows the D41 notice (D69).
 
-**Implementation (D219).** Right after `Noise_XKpsk3`, before the sync shows as connected, the vault
+**Implementation (D219).** Right after `Noise_XKpsk3` (on I, once `confirmed` is true, D341), before the sync shows as connected, the vault
 reads the peer's Device record again from storage and verifies it (`peerRetirement`): a retired one
 is sent as `retired`, then `abort` with `retired-peer`; one that fails verification sends only
 `abort` with `verification-failed`. A retirement made while the codes were exchanged is caught
@@ -374,7 +394,10 @@ device's own record retired in a transfer ends the session after its commit, wit
 
 ## 7. Summaries
 
-After the handshake, and the check of section 6, both sides send their summary at the same time:
+After the handshake, and the check of section 6, both sides send their summary, each reading the
+peer's while it sends its own. R sends at once; I, whose handshake completes only with R's first
+channel message (section 5, D341), sends once that message decrypted, so R's summary, or its
+`retired` or `abort`, comes first. A summary is
 `summary-begin` with `count`, then the entries in `summary` messages of 1 to 16,384 entries each,
 then `summary-end`. An entry is the CBOR array
 
@@ -650,8 +673,10 @@ with `ended`, a lock sends `locked`, and the connection closes once the `abort` 
 
 ## 12. Timeouts, lock and replay
 
-- **Payload.** A device's session expires **10 minutes** after it generates its payload unless the
-  handshake completed, as in pairing (`pairing-protocol.md` §11).
+- **Payload.** A device's session expires **10 minutes** after it generates its payload unless its
+  handshake completed, as in pairing (`pairing-protocol.md` §11): for R on reading message 3, for I
+  once R's first channel message decrypted (section 5, D341). An I whose R sends nothing after the
+  handshake expires.
 - **Initial exchange.** Until a device has sent its `committed` and received the peer's, it aborts
   (`expired`) after **60 seconds** without receiving a frame.
 - **Live session.** No timeout: it ends when the channel closes, when either vault locks, when
@@ -666,7 +691,8 @@ with `ended`, a lock sends `locked`, and the connection closes once the `abort` 
 - **Replay.** An old reconnection payload decrypts, since `Noise_Kpsk0` has no replay protection, but
   forms no session: its ICE credentials and DTLS certificate belong to a connection that has ended,
   and `prologue_XK` binds both payloads of the live session, so a recorded `Noise_XKpsk3` handshake
-  fails against a new one. No summary or record is sent before `Noise_XKpsk3` completes.
+  fails against a new one. No summary or record is sent before `Noise_XKpsk3` completes, on I before
+R's first channel message decrypted (section 5).
 
 ## 13. Versioning
 
@@ -687,7 +713,8 @@ version never changes (D32).
 
 ## 14. Invariants and tests
 
-- CRYPTO-INV-008: no message but the handshake before `Noise_XKpsk3` completes (section 5).
+- CRYPTO-INV-008: no message but the handshake before `Noise_XKpsk3` completes, on I until R's first
+  channel message decrypted, with the cap on unread bytes kept (section 5, D341).
 - CRYPTO-INV-009: every message after the handshake in the Noise channel (sections 5 and 11).
 - CRYPTO-INV-015: nothing but its retired record to a retired peer (section 6).
 - CRYPTO-INV-018 and CRYPTO-INV-022: every received record verified, and none beyond the bound
@@ -703,7 +730,8 @@ registered static private keys but another vault's Master Key (the payload does 
 `Noise_XKpsk3` fails at message 3); an initiator whose static key is a valid registered identity
 other than the picked peer's (R fails the handshake at message 3, sending nothing); each handshake
 payload one byte short and long; a public key the encapsulation refuses; an altered ciphertext
-(message 3 fails); a `version` 2 payload (refused as `version`); and every frame of a sync checked
+(message 3 fails, and I, which wrote it, never authenticates R, sends nothing more and fails as
+`unverified`, never shown as connected); a `version` 2 payload (refused as `version`); and every frame of a sync checked
 to carry neither `K_syncPsk` nor the X-Wing secret key.
 
 Gate D covers this document. The payload vectors (plaintext, `Noise_Kpsk0` message under fixed keys and
