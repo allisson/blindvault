@@ -26,8 +26,9 @@ const payload = (fill: number) => ({
 });
 
 /**
- * Two sessions after a real `Noise_XKpsk3` over the in-memory link. `after` sees each message
- * sent once the three handshake messages went through, `raw` sends on the link under the channel.
+ * Two sessions after a real `Noise_XKpsk3` over the in-memory link, and R's first channel message,
+ * which authenticates R to I (§5, D341), read before the sessions start. `after` sees each message
+ * sent once those four went through, `raw` sends on the link under the channel.
  */
 async function sessions(
   after?: (direction: Direction, message: Uint8Array) => readonly Uint8Array[],
@@ -35,7 +36,7 @@ async function sessions(
   let handshake = 0;
   const options: MemoryPairOptions = {
     intercept: (direction, message) =>
-      handshake++ < 3 || !after ? [message] : after(direction, message),
+      handshake++ < 4 || !after ? [message] : after(direction, message),
   };
   const link = memoryPair(options);
   const keyring = new Keyring();
@@ -59,6 +60,8 @@ async function sessions(
       ...both,
     }),
   ]);
+  await r.channel.send(Uint8Array.of(0));
+  await i.channel.receive();
   // `bChannel`: b's Noise channel, to send what b's session would refuse to.
   return {
     link,

@@ -4,7 +4,8 @@
 // the manual delivery, which shows them as a QR code and text; the peer's text goes back through
 // the same delivery, and the first one that opens is taken. Once the DataChannel is open, the two
 // devices run `Noise_XKpsk3` over both payloads (§5, D217) and nothing else is sent before it completes
-// (CRYPTO-INV-008). Every later message goes through the session in the Noise channel (§11,
+// (CRYPTO-INV-008): on I, once R's first channel message decrypted, since R proves `K_syncPsk` only
+// with it (D341). Every later message goes through the session in the Noise channel (§11,
 // CRYPTO-INV-009, D218): ending the sync sends `abort` with `ended`, a lock with `locked`, and the
 // peer's `abort` ends it with its reason. Right after the handshake, a device that holds the peer's
 // Device record retired sends it only that record, as `retired`, then `abort` with `retired-peer`;
@@ -99,9 +100,12 @@ export type SyncStage =
   | { readonly kind: 'scan' }
   /** R: its answer, for I; waits for the connection. */
   | { readonly kind: 'answer'; readonly text: string }
-  /** The DataChannel opening, then `Noise_XKpsk3`. */
+  /** The DataChannel opening, then `Noise_XKpsk3`; on I, until R's first channel message (D341). */
   | { readonly kind: 'connecting' }
-  /** `Noise_XKpsk3` completed and the peer is not retired: the summaries and the transfer run (D222). */
+  /**
+   * `Noise_XKpsk3` completed, the peer authenticated (on I, by its first channel message, D341) and not
+   * retired: the summaries and the transfer run (D222).
+   */
   | { readonly kind: 'connected' }
   /**
    * This device merged what the peer sent and sent `committed` (§9). `live`: the peer's `committed`
@@ -212,7 +216,8 @@ export class Syncing {
 
   /**
    * Ends the flow at once, for a cancel or a lock (D93): once `Noise_XKpsk3` completed, the peer learns
-   * why through `abort` (§11.2, §12); before it, nothing was sent, so nothing to abort.
+   * why through `abort` (§11.2, §12); before it, on I before R's first channel message too (D341),
+   * nothing was sent, so nothing to abort.
    */
   end(reason: 'ended' | 'locked' = 'ended'): void {
     if (this.#over) return;
@@ -310,7 +315,9 @@ export class Syncing {
 
   /**
    * Runs `Noise_XKpsk3` over the open DataChannel (§5, D217). Nothing but its three messages is sent
-   * before it completes (CRYPTO-INV-008); once it has, the payload timeout no longer applies (§12).
+   * before it completes, on I until R's first channel message decrypted (CRYPTO-INV-008, D341); once
+   * it has, the payload timeout no longer applies (§12). A peer that does not complete it, on I one
+   * whose link closes before that message, could not be verified.
    */
   async #open(
     transport: Transport,
@@ -323,8 +330,9 @@ export class Syncing {
     this.#transport = transport;
     const { grant } = this.#options;
     let channel: Transport;
+    let confirmed: Promise<boolean>;
     try {
-      ({ channel } = await syncHandshake(transport, {
+      ({ channel, confirmed } = await syncHandshake(transport, {
         role: this.#options.role,
         identity: grant.identity,
         peerPublicKey: grant.peerPublicKey,
@@ -340,8 +348,14 @@ export class Syncing {
     }
     // A flow ended meanwhile closed the DataChannel under the channel, which wipes its keys, and
     // `#set` and `#fail` do nothing once it is over.
-    clearTimeout(this.#expiry);
     this.#transport = channel;
+    // I: R is authenticated only once its first channel message decrypted (D341). Until then the
+    // payload timeout runs, the sync is not connected, and the channel holds whatever I would send.
+    if (!(await confirmed)) {
+      this.#fail('unverified');
+      return;
+    }
+    clearTimeout(this.#expiry);
     const session = new SyncSession(channel);
     this.#session = session;
     if (await this.#checkPeer(session)) return;

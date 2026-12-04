@@ -11,10 +11,10 @@ import {
   generateKey,
   initCrypto,
 } from '@blindvault/crypto';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { HandshakeError, type HandshakeFailure } from './handshake';
-import { type MemoryPairOptions, memoryPair } from './memory';
+import { type Direction, type MemoryPairOptions, memoryPair } from './memory';
 import { type SessionPayload, type SyncHandshake, syncHandshake } from './sync-handshake';
 import { MAX_CHANNEL_MESSAGE_LENGTH } from './channel';
 import { MAX_UNREAD_BYTES, TransportClosedError } from './transport';
@@ -107,23 +107,121 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217, D337)', ()
     const r = value(responder);
     expect(i.handshakeHash).toHaveLength(64);
     expect(i.handshakeHash).toEqual(r.handshakeHash);
+    expect(await r.confirmed).toBe(true);
     await r.channel.send(Uint8Array.of(1));
     expect(await i.channel.receive()).toEqual(Uint8Array.of(1));
+    expect(await i.confirmed).toBe(true);
     await i.channel.send(Uint8Array.of(2));
     expect(await r.channel.receive()).toEqual(Uint8Array.of(2));
     i.channel.close();
     expect(await r.channel.closed).toBe('remote');
   });
 
-  it('opens a channel that may hold the vault unread: both devices are authenticated (D264)', async () => {
+  it('opens channels that may hold the vault unread once each side authenticated the other (D264, D341)', async () => {
     const { initiator, responder } = await run();
     const i = value(initiator);
     const r = value(responder);
     const n = Math.ceil(MAX_UNREAD_BYTES / MAX_CHANNEL_MESSAGE_LENGTH) + 1;
-    for (let k = 0; k < n; k++) await i.channel.send(new Uint8Array(MAX_CHANNEL_MESSAGE_LENGTH));
-    await i.channel.send(Uint8Array.of(9));
-    for (let k = 0; k < n; k++) await r.channel.receive();
-    expect(await r.channel.receive()).toEqual(Uint8Array.of(9));
+    // R's first message authenticates it to I, so the rest may wait unread on I.
+    for (const [from, to] of [
+      [r, i],
+      [i, r],
+    ] as const) {
+      for (let k = 0; k < n; k++)
+        await from.channel.send(new Uint8Array(MAX_CHANNEL_MESSAGE_LENGTH));
+      await from.channel.send(Uint8Array.of(9));
+      for (let k = 0; k < n; k++) await to.channel.receive();
+      expect(await to.channel.receive()).toEqual(Uint8Array.of(9));
+    }
+  });
+
+  // The psk token is in message 3, which I writes: R proves K_syncPsk to I only with its first
+  // channel message (§5, D341).
+  describe("on I, authenticates R only at R's first channel message (D341)", () => {
+    it('holds every send of I until that message decrypts, then sends them in order', async () => {
+      const crossed: Direction[] = [];
+      const { initiator, responder } = await run({
+        intercept: (direction, message) => {
+          crossed.push(direction);
+          return [message];
+        },
+      });
+      const i = value(initiator);
+      const r = value(responder);
+      let confirmed: boolean | undefined;
+      void i.confirmed.then((ok) => {
+        confirmed = ok;
+      });
+      const sends = [i.channel.send(Uint8Array.of(1)), i.channel.send(Uint8Array.of(2))];
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(confirmed).toBeUndefined();
+      expect(crossed).toEqual(['a-to-b', 'b-to-a', 'a-to-b']);
+      await r.channel.send(Uint8Array.of(3));
+      await Promise.all(sends);
+      expect(await i.channel.receive()).toEqual(Uint8Array.of(3));
+      expect(confirmed).toBe(true);
+      expect(await r.channel.receive()).toEqual(Uint8Array.of(1));
+      expect(await r.channel.receive()).toEqual(Uint8Array.of(2));
+      expect(crossed).toEqual(['a-to-b', 'b-to-a', 'a-to-b', 'b-to-a', 'a-to-b', 'a-to-b']);
+    });
+
+    it('lifts the cap on unread bytes of I only then; R at message 3 (D264)', async () => {
+      const lifted: string[] = [];
+      const { initiator, responder } = await run({
+        beforeStart: (link) => {
+          vi.spyOn(link.a, 'authenticated').mockImplementation(() => lifted.push('i'));
+          vi.spyOn(link.b, 'authenticated').mockImplementation(() => lifted.push('r'));
+        },
+      });
+      expect(lifted).toEqual(['r']);
+      const r = value(responder);
+      await r.channel.send(Uint8Array.of(1));
+      expect(await value(initiator).channel.receive()).toEqual(Uint8Array.of(1));
+      expect(lifted).toEqual(['r', 'i']);
+    });
+
+    it.each([
+      ['R refuses a byte changed in message 3', 2],
+      ["R's first channel message has a byte changed", 3],
+    ])(
+      'never authenticates R, keeps the cap and sends nothing more when %s',
+      async (_name, index) => {
+        const crossed: number[] = [];
+        let lifted = false;
+        let seen = 0;
+        const { initiator, responder } = await run({
+          intercept: (_direction, message) => {
+            crossed.push(message.length);
+            if (seen++ !== index) return [message];
+            const t = message.slice();
+            t[t.length - 1] = (t[t.length - 1] ?? 0) ^ 1;
+            return [t];
+          },
+          beforeStart: (link) => {
+            vi.spyOn(link.a, 'authenticated').mockImplementation(() => {
+              lifted = true;
+            });
+          },
+        });
+        const i = value(initiator);
+        if (index === 2) expect(failure(responder)).toBe('invalid');
+        else await value(responder).channel.send(Uint8Array.of(1));
+        const send = i.channel.send(Uint8Array.of(2));
+        expect(await i.confirmed).toBe(false);
+        await expect(send).rejects.toBeInstanceOf(TransportClosedError);
+        await expect(i.channel.receive()).rejects.toBeInstanceOf(TransportClosedError);
+        expect(lifted).toBe(false);
+        expect(crossed).toEqual(index === 2 ? [1264, 1168, 64] : [1264, 1168, 64, 17]);
+      },
+    );
+
+    it('is not authenticated when the link closes before that message', async () => {
+      const { initiator, responder } = await run();
+      value(responder).channel.close();
+      const i = value(initiator);
+      expect(await i.confirmed).toBe(false);
+      await expect(i.channel.send(Uint8Array.of(1))).rejects.toBeInstanceOf(TransportClosedError);
+    });
   });
 
   it('sends handshake messages of 1,264, 1,168 and 64 bytes, then only channel messages', async () => {
@@ -134,12 +232,15 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217, D337)', ()
         return [message];
       },
     });
+    await value(responder).channel.send(new Uint8Array(4));
+    await value(initiator).channel.receive();
     await value(initiator).channel.send(new Uint8Array(4));
     await value(responder).channel.receive();
     expect(lengths).toEqual([
       ['a-to-b', 1264],
       ['b-to-a', 1168],
       ['a-to-b', 64],
+      ['b-to-a', 20],
       ['a-to-b', 20],
     ]);
   });
@@ -185,6 +286,7 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217, D337)', ()
       expect(failure(responder)).toBe('invalid');
       expect(await value(initiator).channel.closed).toBe('remote');
       expect(sentLengths).toEqual([1264, 1168, 64]);
+      expect(await value(initiator).confirmed).toBe(false);
     });
 
     it("at message 3 when the peer holds both registered private keys but another vault's Master Key", async () => {
@@ -194,6 +296,7 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217, D337)', ()
       });
       expect(failure(responder)).toBe('invalid');
       expect(await value(initiator).channel.closed).toBe('remote');
+      expect(await value(initiator).confirmed).toBe(false);
     });
 
     it('when a third device holds both registered public keys, but neither private key', async () => {
@@ -211,6 +314,7 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217, D337)', ()
       });
       expect(failure(asI.responder)).toBe('invalid');
       expect(await value(asI.initiator).channel.closed).toBe('remote');
+      expect(await value(asI.initiator).confirmed).toBe(false);
       // C plays R to A, presenting itself with B's public key.
       const asR = await run({
         identities: [a, c],
@@ -253,10 +357,11 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217, D337)', ()
       expect(failure(responder)).toBe('closed');
     });
 
-    it('on a byte changed in message 3: the responder refuses it, the initiator channel closes', async () => {
+    it('on a byte changed in message 3: the responder refuses it, and the initiator never authenticates it', async () => {
       const { initiator, responder } = await run({ intercept: tamperMessage(2) });
       expect(failure(responder)).toBe('invalid');
       expect(await value(initiator).channel.closed).toBe('remote');
+      expect(await value(initiator).confirmed).toBe(false);
     });
 
     it.each([0, 1, 2])(
@@ -282,6 +387,7 @@ describe('sync handshake (sync-protocol.md §5, CRYPTO-INV-008, D217, D337)', ()
       });
       expect(failure(responder)).toBe('invalid');
       expect(await value(initiator).channel.closed).toBe('remote');
+      expect(await value(initiator).confirmed).toBe(false);
     });
 
     it('when the link breaks or the transport closes during the handshake', async () => {
