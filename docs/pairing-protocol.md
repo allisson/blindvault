@@ -154,7 +154,8 @@ cap, since the vault may wait unread while the receiver works (D264).
 - Payloads (`crypto-spec.md` §13, D337): message 1 carries I's ephemeral X-Wing public key, message
   2 R's encapsulation to it, message 3 nothing. Before message 3 each side sets
   `psk_XX = BLAKE2b-256(key = pairingSecret, layout("bv.pairing.psk.v3", ss))`, with the pairing
-  secret of `payload_I`, then wipes the X-Wing secret key and `ss`. Every protocol message follows
+  secret of `payload_I`, then wipes the X-Wing secret key, `ss` and its own copy of the pairing
+  secret; I wipes the pairing secret it drew when the session ends. Every protocol message follows
   the handshake.
 - The messages are 1,264, 1,216 and 64 bytes. A message of another length, a payload of another
   length, or a public key the encapsulation refuses fails the handshake (`protocol-error` on the

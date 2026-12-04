@@ -82,9 +82,12 @@ function network() {
   const options: ConnectionOptions[] = [];
   /** The connections closed by the app, as WebRTC would close them: cutting what is in flight. */
   const closed: string[] = [];
+  /** The pairing secrets the app drew, as it handed them over (PQ-04). */
+  const secrets: Uint8Array[] = [];
   const a: PairingPort = {
     startInitiator: (context, connection) => {
       options.push(connection);
+      secrets.push(context.secret);
       let open!: () => void;
       const opened = new Promise<void>((resolve) => {
         open = resolve;
@@ -193,7 +196,7 @@ function network() {
       });
     },
   };
-  return { a, b, sync, options, closed };
+  return { a, b, sync, options, closed, secrets };
 }
 
 const controllers: VaultController[] = [];
@@ -454,6 +457,25 @@ describe('pairing through the controller (§8.4, D202, D203)', () => {
     a.cancelPairing();
     expect(a.pairing).toBeUndefined();
     expect(await stage(b, 'failed')).toEqual({ kind: 'failed', reason: 'cancelled', by: 'remote' });
+  });
+
+  it('wipes the pairing secret A drew once the flow ends, done or cancelled (PQ-04)', async () => {
+    const paired = await toSas();
+    const [secret] = paired.net.secrets;
+    if (!secret) throw new Error('no secret');
+    expect(secret).toHaveLength(32);
+    expect(secret.every((x) => x === 0)).toBe(false);
+    paired.a.confirmSas();
+    paired.b.confirmSas();
+    await stage(paired.a, 'done');
+    expect(secret.every((x) => x === 0)).toBe(true);
+
+    const cancelled = await toSas();
+    const [other] = cancelled.net.secrets;
+    if (!other) throw new Error('no secret');
+    expect(other.every((x) => x === 0)).toBe(false);
+    cancelled.a.cancelPairing();
+    expect(other.every((x) => x === 0)).toBe(true);
   });
 
   it('refuses a pasted text that is not the expected payload, keeping the session (§3.3, §7, D122)', async () => {
@@ -1066,6 +1088,17 @@ describe('re-admission through the controller (§9, D206, D207)', () => {
     expect(names(creator)).toEqual(['Creator']);
     expect(await restored.unlock(PASSWORD_B)).toBe('ok');
     expect(session(restored).registered).toBe(false);
+  });
+
+  it('wipes the pairing secret the initiator drew once the flow ends (PQ-04)', async () => {
+    const { creator, restored, net } = await restoredPair();
+    await toReadmissionSas(creator, restored);
+    const [secret] = net.secrets;
+    if (!secret) throw new Error('no secret');
+    expect(secret.every((x) => x === 0)).toBe(false);
+    restored.lock();
+    await stage(creator, 'failed');
+    expect(secret.every((x) => x === 0)).toBe(true);
   });
 
   it('refuses a text from a device with no vault, either way, keeping the session (§7, D207)', async () => {
