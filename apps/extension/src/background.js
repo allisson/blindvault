@@ -295,9 +295,12 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** @type {Promise<unknown> | undefined} A session host being created, so two requests make one. */
 let creating;
 
+/** @typedef {{ cancelled: boolean }} Forwarding */
+
 /**
- * @type {Map<string, { cancelled: boolean }>} The requests being forwarded, by tab, frame and
- * request: a cancel that comes while the session host loads is kept for them, not lost (EX-03).
+ * @type {Map<string, Forwarding>} The requests being forwarded, by tab, frame and request, from the
+ * moment they arrive: a cancel that comes while the focus is read, the session host is looked up or
+ * it loads is kept for them, not lost (EX-03, XP-01).
  */
 const forwarding = new Map();
 
@@ -305,21 +308,47 @@ const forwarding = new Map();
 const forwardKey = (r) => `${String(r.tabId)}:${String(r.frameId)}:${r.request}`;
 
 /**
+ * Registers a request as forwarded, synchronously, before anything is awaited.
+ * @param {{ tabId: number, frameId: number, request: string }} request
+ * @returns {Forwarding}
+ */
+function track(request) {
+  const state = { cancelled: false };
+  forwarding.set(forwardKey(request), state);
+  return state;
+}
+
+/**
+ * Forgets a request, unless a later one with the same key took its place.
+ * @param {{ tabId: number, frameId: number, request: string }} request
+ * @param {Forwarding} state
+ */
+function untrack(request, state) {
+  const key = forwardKey(request);
+  if (forwarding.get(key) === state) forwarding.delete(key);
+}
+
+/**
  * Hands a passkey request to the session host (§7.7 Route, step 2), creating one pinned in the
- * background when none exists (§7.4). Whether the session host accepted it.
+ * background when none exists (§7.4). Whether the session host accepted it. A request the page
+ * aborted meanwhile is not forwarded, and creates no session host (XP-01).
  * @param {Api} api
  * @param {Extract<Handled, { type: 'passkey-create' | 'passkey-get' }>} request
  * @param {(ms: number) => Promise<unknown>} [wait]
+ * @param {Forwarding} [state] The request's entry, when its caller registered it.
  */
-export async function forwardPasskey(api, request, wait = pause) {
-  // Checked again after the lookup: another request may have started one meanwhile.
-  if (!creating && !(await findHost(api)) && !creating) {
-    creating = api.tabs.create({ url: api.runtime.getURL(HOST_PAGE), pinned: true, active: false });
-  }
-  const key = forwardKey(request);
-  const state = { cancelled: false };
-  forwarding.set(key, state);
+export async function forwardPasskey(api, request, wait = pause, state = track(request)) {
   try {
+    // Checked again after the lookup: another request may have started one meanwhile.
+    const found = creating !== undefined || (await findHost(api)) !== undefined;
+    if (state.cancelled) return false;
+    if (!found && !creating) {
+      creating = api.tabs.create({
+        url: api.runtime.getURL(HOST_PAGE),
+        pinned: true,
+        active: false,
+      });
+    }
     await creating?.finally(() => {
       creating = undefined;
     });
@@ -337,7 +366,7 @@ export async function forwardPasskey(api, request, wait = pause) {
     }
     return false;
   } finally {
-    forwarding.delete(key);
+    untrack(request, state);
   }
 }
 
@@ -430,9 +459,14 @@ export function start(api, clipboard) {
         return true;
       }
       if (request.type === 'passkey-create' || request.type === 'passkey-get') {
+        // Registered before anything is awaited, so a cancel is never lost (XP-01).
+        const state = track(request);
         // A page without the focus goes to the browser, which refuses it (EX-01).
         pageFocused(api, sender)
-          .then((focused) => (focused ? forwardPasskey(api, request) : false))
+          .then((focused) => (focused ? forwardPasskey(api, request, pause, state) : false))
+          .finally(() => {
+            untrack(request, state);
+          })
           .then((accepted) => {
             (accepted ? ok : refuse)();
           }, refuse);

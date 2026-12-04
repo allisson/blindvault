@@ -454,6 +454,70 @@ describe('passkey requests (extension.md §7.2, §7.7, D289)', () => {
     expect(b.runtime.sendMessage).toHaveBeenCalledTimes(3);
   });
 
+  const PAGE_CANCEL = { v: 1, type: 'passkey-cancel', id: 5, request: REQUEST };
+  const forwardedTo = (b: ReturnType<typeof api>) =>
+    b.runtime.sendMessage.mock.calls.filter(
+      (call: unknown[]) => (call[0] as { type?: unknown }).type === 'passkey-get',
+    );
+
+  it('keeps a cancel that comes while the focus is read, and forwards nothing (XP-01)', async () => {
+    const b = api([HOST]);
+    b.runtime.sendMessage.mockResolvedValue({ v: 1, id: 0, ok: true } as never);
+    start(b);
+    const asked = vi.fn();
+    const cancelled = vi.fn();
+    // The page aborts at once, as a React StrictMode cleanup does.
+    expect(b.listeners.message?.(GET, FRAME, asked)).toBe(true);
+    expect(b.listeners.message?.(PAGE_CANCEL, FRAME, cancelled)).toBe(true);
+    await vi.waitFor(() => {
+      expect(asked).toHaveBeenCalledWith({ v: 1, id: 3, ok: false, error: 'invalid' });
+      expect(cancelled).toHaveBeenCalledWith({ v: 1, id: 5, ok: true });
+    });
+    expect(forwardedTo(b)).toEqual([]);
+    expect(b.tabs.create).not.toHaveBeenCalled();
+    // The entry is gone: a later request with the same tab, frame and ID is forwarded.
+    const again = vi.fn();
+    b.listeners.message?.(GET, FRAME, again);
+    await vi.waitFor(() => {
+      expect(again).toHaveBeenCalledWith({ v: 1, id: 3, ok: true });
+    });
+    expect(forwardedTo(b)).toHaveLength(1);
+  });
+
+  it('keeps a cancel that comes while the session host is looked up, and creates none (XP-01)', async () => {
+    const b = api([HOST]);
+    let found: (contexts: (typeof HOST)[]) => void = () => undefined;
+    b.runtime.getContexts.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          found = resolve;
+        }),
+    );
+    b.runtime.sendMessage.mockResolvedValue({ v: 1, id: 0, ok: true } as never);
+    const forward = forwardPasskey(b, FORWARDED as never);
+    await cancelPasskey(b, CANCEL);
+    found([]);
+    await expect(forward).resolves.toBe(false);
+    expect(b.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(b.tabs.create).not.toHaveBeenCalled();
+    // The forward over, a cancel goes straight to the session host again.
+    await cancelPasskey(b, CANCEL);
+    expect(b.runtime.sendMessage).toHaveBeenCalledWith({ v: 1, id: 0, ...CANCEL });
+  });
+
+  it('forgets a request of a page without the focus, so a later cancel goes to the session host (XP-01)', async () => {
+    const b = api([HOST]);
+    start(b);
+    const respond = vi.fn();
+    const background = { ...FRAME, tab: { ...FRAME.tab, active: true, windowId: 2 } };
+    b.listeners.message?.(GET, background, respond);
+    await vi.waitFor(() => {
+      expect(respond).toHaveBeenCalledWith({ v: 1, id: 3, ok: false, error: 'invalid' });
+    });
+    await cancelPasskey(b, CANCEL);
+    expect(b.runtime.sendMessage).toHaveBeenCalledExactlyOnceWith({ v: 1, id: 0, ...CANCEL });
+  });
+
   it('gives up when no session host ever listens', async () => {
     const b = api([]);
     b.runtime.sendMessage.mockRejectedValue(new Error('Receiving end does not exist.'));
