@@ -137,4 +137,4 @@ The package is apps/extension/dist/blindvault-firefox-<version>.zip, and apps/ex
    notes of §6 and §7.
 5. **After the first upload of each store.** Download the package the store serves and check it
    against `asset-manifest.txt` (`extension.md` §8.2); the result is recorded in a new decision,
-   with how the check treats a `manifest.json` the store rewrote.
+   with how the check treats a `manifest.json` the store rewrote. Chrome Web Store: D343.
