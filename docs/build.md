@@ -149,9 +149,25 @@ the store's own folder, and compare the manifest's hash with the release's:
   (`about:support`, "Profile Folder"). Unzip it, remove `META-INF/` (AMO's signature), and run
   `shasum -a 256 -c asset-manifest.txt`.
 - **Chrome:** the package is unpacked in `Extensions/<extension ID>/<manifest version>_0/` in the
-  profile's folder (`chrome://version`, "Profile Path"). Copy it, remove `_metadata/` (the Web
-  Store's signature), and run `shasum -a 256 -c asset-manifest.txt`. Whether the store rewrites
-  `manifest.json` is still to confirm at the first upload (`extension.md` §8.2).
+  profile's folder (`chrome://version`, "Profile Path"); the CRX the store serves, a CRX3 header
+  before the ZIP, downloads from its update endpoint. Copy the folder, or unzip the CRX, remove
+  `_metadata/` (the Web Store's signature), take out the `update_url` the store inserts in
+  `manifest.json` (D343), and run the check:
+
+```sh
+curl -sSL -o store.crx 'https://clients2.google.com/service/update2/crx?response=redirect&prodversion=131.0.0.0&acceptformat=crx3&x=id%3Dpfijidcgiaclpchdbnaoafblplgebjfa%26uc'
+mkdir chrome && unzip -q store.crx -d chrome   # skips the CRX3 header: warns, exits 1
+rm -rf chrome/_metadata
+python3 - chrome/manifest.json <<'EOF'
+import sys
+p = sys.argv[1]
+b = open(p, 'rb').read()
+ins = b'{\n"update_url": "https://clients2.google.com/service/update2/crx",\n\n'
+assert b.startswith(ins), 'manifest.json lacks the Web Store insertion'
+open(p, 'wb').write(b'{\n' + b[len(ins):])
+EOF
+(cd chrome && shasum -a 256 -c asset-manifest.txt)
+```
 
 ## Android
 

@@ -539,10 +539,11 @@ release publishes. `docs/build.md` gives the commands.
 key, which `apps/extension/build/sign-crx.sh` makes from the release's ZIP; the store signs the package it
 serves with its own key. AMO takes the release's ZIP.
 
-**To confirm at the first Chrome Web Store upload.** No source found states whether the store
-rewrites `manifest.json` in the package it serves (an `update_url`, the `key`). If it does, the
-`manifest.json` line fails this check on Chrome, and a new decision says how the check treats that
-file.
+**What the Chrome Web Store rewrites (D343).** The store serves `manifest.json` with one insertion
+after its opening `{\n`: `"update_url": "https://clients2.google.com/service/update2/crx",` and an
+empty line. The check takes out exactly those bytes at that place and fails on anything else, so
+`manifest.json` is still checked against its line of `asset-manifest.txt`; every other file is
+served as built. The store adds no `key`.
 
 ## 9. Onboarding, pairing and sync
 
