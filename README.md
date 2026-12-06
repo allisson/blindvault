@@ -309,8 +309,7 @@ which prevails over every other document:
 - [docs/security-invariants.md](docs/security-invariants.md): each invariant and the tests that
   cover it.
 - [docs/build.md](docs/build.md): the reproducible build and the asset manifest.
-- [docs/roadmap.md](docs/roadmap.md): what comes next. What remains before v1.0 is one external
-  review of the whole app.
+- [docs/roadmap.md](docs/roadmap.md): the phases up to v1.0, and what comes after it.
 - [GLOSSARY.md](GLOSSARY.md): the domain terms.
 
 Send design findings and questions as GitHub issues. Report a vulnerability privately, as
