@@ -1,7 +1,7 @@
 # Cryptographic and protocol review — brief
 
 For the reviewer of the Release Gate item "Cryptographic and protocol review of the whole app"
-(`roadmap.md`, Phase 10, D276, D339). v1.0 ships after an internal review, not an independent one
+(`roadmap.md`, Release — v1.0, D276, D339). v1.0 ships after an internal review, not an independent one
 (D339); the brief stays the guide for an external reviewer after v1.0 (#167). It covers the PWA, attachments, the browser
 extension, stored passkeys and the Android app. It says what to review, where the specification and
 the code of each part live, what the project already checks, and how to report a finding. It
@@ -245,7 +245,7 @@ It is the review the gate item takes since D339, and it is not independent.
 | AND-1 | note | `ProviderActivity.kt:72`, `:256`, `Provider.kt:184-220` | The shell's `bound` was one flag per request, not tied to the domain of the credential | Fixed: D309, the bound domains against the request's `rpId`, #297 |
 | AND-2 | note | `ShellKeystore.kt:4`, `:117-124`, `Bridge.kt:226-227` | "The secret is wiped" said more than the shell does: its base64url `String` survives | Documented: D309, #297 |
 | AND-3 | note | `assets/privileged-apps.json`, `ProviderCaller.kt:20-25`, `FillService.kt:86-92` | The privileged allowlist held a debug package and apps that are not browsers, and autofill trusted the `webDomain` of every one of them | Fixed: D309, the debug package left out, autofill trusts browsers only, #297 |
-| RC-01 | note (process) | `tests/fresh-restore.test.ts:369-392`, `backup-format.md` §9 | No test restored a `.bvault` exported by a published build: the vectors are rewritten by every run of the generator | Process: D310, `tests/frozen-backups.test.ts`, #298; the file of v1.0.0-rc.4, #300; the file of v1.0.0 is a Release Gate task |
+| RC-01 | note (process) | `tests/fresh-restore.test.ts:369-392`, `backup-format.md` §9 | No test restored a `.bvault` exported by a published build: the vectors are rewritten by every run of the generator | Process: D310, `tests/frozen-backups.test.ts`, #298; the file of v1.0.0-rc.4, #300; the file of v1.0.0, after the release (D339), #386 |
 | E-02 | low (confirmed) | `apps/web/src/platform/extension-locks.ts:91-101` | The OS lock in the extension relies on `idle` reporting `locked`, which Firefox never does: its `ext-idle.js` (Firefox 161) emits `idle` and `active` only | Accepted: D311, documented in `extension.md` §3.2, §10, `browser-matrix.md` and `limitations.md`, #299 |
 | IM-01 | low | `packages/vault/src/import/protonpass.ts:249-258`, `onepassword.ts:189-198`, `mapping.ts:173-188` | An attachment cited by many items was copied once per item, so a zip of 3 KB grew to 300 MiB of plaintext and as much sealed, past the caps of D130 | Fixed: D332, the copies count toward the cap (`too-large`), #359 |
 | IM-02 | low | `mapping.ts:96-99`, `protonpass.ts:40-48`, `apps/web/src/app/import.ts:86-88`, `apps/web/src/ui/ImportItems.tsx:73-74` | A U+0085 in a title or 200,000 levels of `sectionFields` threw outside `ImportRejectedError`: the wizard stayed busy and the keys already made were not wiped | Fixed: D332, `\p{White_Space}` trimmed, a depth of 32, any other error `not-this-format`, every key wiped, #359 |

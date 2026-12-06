@@ -36,7 +36,9 @@ Rules for using it:
 
 ## Current phase
 
-Release — v1.0, after the Release Gate: the v1.0.0 release, then the tasks after it. Update this line when a gate passes.
+Maintenance after v1.0: fixes and v1.x releases, under the compatibility of D342. The "After v1"
+work in `docs/roadmap.md` has no phase yet; it starts when the roadmap gives it one, with its tasks
+and gate. Update this line when a gate passes or a phase starts.
 
 ## Repository layout
 
