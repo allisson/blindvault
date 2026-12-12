@@ -164,6 +164,7 @@ const TYPES = [
   'matches',
   'fill',
   'command-fill',
+  'new-item',
   'open-host',
   'clipboard-clear',
   'locked',

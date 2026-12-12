@@ -63,10 +63,21 @@ export function refused(a: Fields): Refusal | undefined {
 
 export type HostState = 'unlocked' | 'locked';
 
-/** No answer means no session host, so the vault is locked here (D286). */
-export async function status(runtime: PopupRuntime): Promise<HostState> {
+export interface HostStatus {
+  readonly state: HostState;
+  /** The vault cannot be written: no "+" (D345). */
+  readonly readOnly: boolean;
+}
+
+/**
+ * No answer means no session host, so the vault is locked here (D286). An unlocked vault is
+ * writable only when the answer says so (D345).
+ */
+export async function status(runtime: PopupRuntime): Promise<HostStatus> {
   const a = await ask(runtime, { type: 'status' });
-  return a?.ok === true && a.state === 'unlocked' ? 'unlocked' : 'locked';
+  return a?.ok === true && a.state === 'unlocked'
+    ? { state: 'unlocked', readOnly: a.readOnly !== false }
+    : { state: 'locked', readOnly: false };
 }
 
 function found(value: unknown): value is Found {
@@ -189,6 +200,20 @@ export async function copyWritten(runtime: PopupRuntime): Promise<void> {
 
 export async function lock(runtime: PopupRuntime): Promise<void> {
   await ask(runtime, { type: 'lock' });
+}
+
+/**
+ * Asks the session host to open a new item and come forward: `true` once done, or why it was
+ * refused. Only the tab goes: the session host reads its page itself (D345).
+ */
+export async function newItem(
+  runtime: PopupRuntime,
+  tabId: number,
+): Promise<true | Refusal | undefined> {
+  const a = await ask(runtime, { type: 'new-item', tabId });
+  if (!a) return undefined;
+  if (a.ok === true) return true;
+  return refused(a);
 }
 
 /** Answered by the service worker, which opens the session host or focuses it (D286). */

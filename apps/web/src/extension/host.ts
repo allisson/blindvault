@@ -56,6 +56,19 @@ export interface HostDeps {
   readonly tabs?: TabsPort | undefined;
   /** The pending passkey request (§7.7); absent outside the extension. */
   readonly passkeys?: PasskeyHost | undefined;
+  /**
+   * Opens a new item in the session host and brings it forward (D345); `page` prefills a Login,
+   * taken from the browser's tab, never from a message.
+   */
+  readonly newItem: (page: NewItemPage | undefined) => void;
+}
+
+/** What a new Login item starts with, from the tab the popup was opened over (D345). */
+export interface NewItemPage {
+  /** The page's origin. */
+  readonly url: string;
+  /** The page's host name. */
+  readonly title: string;
 }
 
 const LOGIN = 'login';
@@ -76,6 +89,7 @@ const ACTIVITY: ReadonlySet<HostType> = new Set<HostType>([
   'fill',
   'lock',
   'command-fill',
+  'new-item',
 ]);
 
 /** A choice of the confirmation window that used or saved a passkey (EX-04). */
@@ -198,7 +212,9 @@ export async function answer(request: Request, deps: HostDeps): Promise<Answer> 
   const s = session(deps.app);
   switch (request.type) {
     case 'status':
-      return { v: 1, id, ok: true, state: s ? 'unlocked' : 'locked' };
+      return s
+        ? { v: 1, id, ok: true, state: 'unlocked', readOnly: !s.writable }
+        : { v: 1, id, ok: true, state: 'locked' };
     case 'lock':
       deps.app.lock();
       return { v: 1, id, ok: true };
@@ -250,6 +266,14 @@ export async function answer(request: Request, deps: HostDeps): Promise<Answer> 
           : 'popup';
       return { v: 1, id, ok: true, result: outcome === 'filled' ? 'filled' : 'popup' };
     }
+    case 'new-item': {
+      // The item is written in the session host's editor, never in the popup (§3.1, D345).
+      if (!s) return refusal(id, 'locked');
+      if (!s.writable) return refusal(id, 'read-only');
+      const page = await pageOf(deps.tabs, request.tabId);
+      deps.newItem(page ? { url: page.origin, title: page.hostname } : undefined);
+      return { v: 1, id, ok: true };
+    }
     case 'passkey-create':
     case 'passkey-get':
       // Acknowledged at once; the result follows in `passkey-answer` (§7.7 Route, D289).
@@ -273,6 +297,26 @@ export async function answer(request: Request, deps: HostDeps): Promise<Answer> 
     default:
       return refusal(id, 'invalid');
   }
+}
+
+interface OwnTab {
+  tabs: {
+    getCurrent(): Promise<{ id?: number; windowId: number } | undefined>;
+    update(tabId: number, properties: { active: boolean }): Promise<unknown>;
+  };
+  windows: { update(windowId: number, properties: { focused: boolean }): Promise<unknown> };
+}
+
+/** Brings the session host's own tab and window forward, for a new item (D345). */
+export async function focusHost(): Promise<void> {
+  const api = (globalThis as { chrome?: Partial<OwnTab> }).chrome;
+  const tabs = api?.tabs;
+  const windows = api?.windows;
+  if (!tabs || !windows) return;
+  const tab = await tabs.getCurrent();
+  if (tab?.id === undefined) return;
+  await tabs.update(tab.id, { active: true });
+  await windows.update(tab.windowId, { focused: true });
 }
 
 /** The part of `chrome.runtime` the session host's messages use. */

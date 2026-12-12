@@ -8,6 +8,7 @@ import {
   fill,
   lock,
   matches,
+  newItem,
   onLocked,
   openHost,
   search,
@@ -24,9 +25,9 @@ import { TOAST_MS } from './Toast';
 
 /**
  * The extension's popup (extension.md §6, D283, D286, D287): the vault's state, the Login items that
- * match the tab's page to fill or copy from, a search of every Login item to copy from, Lock and
- * Open, and the fill shortcut's keys. It never unlocks; a locked vault offers only to open the
- * session host. Laid out from the prototype at its 320 px (D313, D316).
+ * match the tab's page to fill or copy from, a search of every Login item to copy from, a new item
+ * opened in the session host (D345), Lock and Open, and the fill shortcut's keys. It never unlocks;
+ * a locked vault offers only to open the session host. Laid out from the prototype at its 320 px (D313, D316).
  */
 export function Popup({
   runtime,
@@ -43,6 +44,7 @@ export function Popup({
 }) {
   const m = useMessages();
   const [state, setState] = useState<HostState | 'checking'>('checking');
+  const [readOnly, setReadOnly] = useState(true);
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<readonly Found[]>();
   const [tabId, setTabId] = useState<number>();
@@ -87,7 +89,10 @@ export function Popup({
   useEffect(() => {
     // A lock clears the popup (§3.2).
     onLocked(runtime, close);
-    void status(runtime).then(setState);
+    void status(runtime).then((s) => {
+      setReadOnly(s.readOnly);
+      setState(s.state);
+    });
   }, [runtime, close]);
 
   useEffect(() => {
@@ -136,6 +141,21 @@ export function Popup({
     void openHost(runtime).then(close);
   };
 
+  // The item is written in the session host, which reads the page of the tab the popup was opened
+  // over itself (§3.1, D345).
+  const startItem = () => {
+    if (tabId === undefined) {
+      open();
+      return;
+    }
+    void newItem(runtime, tabId).then((result) => {
+      if (result === true) close();
+      else if (result === 'locked' || result === undefined) setState('locked');
+      else if (result === 'read-only') setReadOnly(true);
+      else setNote(m.popup.failed);
+    });
+  };
+
   const fillItem = (itemId: string) => {
     if (tabId === undefined) return;
     void fill(runtime, tabId, itemId).then((result) => {
@@ -176,6 +196,17 @@ export function Popup({
         <span className="flex-1" />
         {state === 'unlocked' ? (
           <>
+            {readOnly ? null : (
+              <Button
+                variant="quiet"
+                className="px-2!"
+                aria-label={m.items.new}
+                title={m.items.new}
+                onClick={startItem}
+              >
+                <Icon name="plus" />
+              </Button>
+            )}
             <Button
               variant="quiet"
               className="px-2!"

@@ -61,9 +61,10 @@ const NEWER: ItemView = { id: id(5), hlc: {} as never, inTrash: false, readOnly:
 const EMPTY_PASSWORD = login(6, 'Empty', [{ type: 'secret', role: 'password', value: '' }]);
 const ITEMS = [MAIL, BANK, TRASHED, NOTE, NEWER, EMPTY_PASSWORD];
 
-function app(unlocked = true, items: readonly ItemView[] = ITEMS) {
+function app(unlocked = true, items: readonly ItemView[] = ITEMS, writable = true) {
   const session = {
     items: () => items,
+    writable,
     preferences: { clipboardClearSeconds: 45 },
   } as unknown as VaultSession;
   const locks = vi.fn();
@@ -96,7 +97,15 @@ function tabsAt(url: string | undefined, fillResult: unknown = 'filled') {
 }
 
 function deps(a = app(), tabs: TabsPort | undefined = tabsAt('https://mail.example.com/').port) {
-  return { app: a, activity: vi.fn(), copied: vi.fn(), cleared: vi.fn(), now: () => 59_000, tabs };
+  return {
+    app: a,
+    activity: vi.fn(),
+    copied: vi.fn(),
+    cleared: vi.fn(),
+    now: () => 59_000,
+    tabs,
+    newItem: vi.fn(),
+  };
 }
 
 describe('searchLogins (D286)', () => {
@@ -137,14 +146,21 @@ describe('searchLogins (D286)', () => {
 const req = (r: Omit<Request, 'v' | 'id'>): Request => ({ v: 1, id: 7, ...r }) as Request;
 
 describe('answer (extension.md §4, §6.3)', () => {
-  it('tells the vault’s state', async () => {
+  it('tells the vault’s state, and whether it is read-only (§4, D345)', async () => {
     await expect(answer(req({ type: 'status' }), deps())).resolves.toEqual({
       v: 1,
       id: 7,
       ok: true,
       state: 'unlocked',
+      readOnly: false,
     });
-    await expect(answer(req({ type: 'status' }), deps(app(false)))).resolves.toMatchObject({
+    await expect(
+      answer(req({ type: 'status' }), deps(app(true, ITEMS, false))),
+    ).resolves.toMatchObject({ state: 'unlocked', readOnly: true });
+    await expect(answer(req({ type: 'status' }), deps(app(false)))).resolves.toEqual({
+      v: 1,
+      id: 7,
+      ok: true,
       state: 'locked',
     });
   });
@@ -332,6 +348,68 @@ describe('answer, filling (extension.md §6, D287)', () => {
   });
 });
 
+describe('answer, a new item (extension.md §4, D345)', () => {
+  const newItem = (tabId = 12) => req({ type: 'new-item', tabId } as never);
+
+  it('opens a new item with the origin and the host name of the tab, read from the browser', async () => {
+    const d = deps(app(), tabsAt('https://mail.example.com:8443/sign-in?next=%2Finbox#top').port);
+    await expect(answer(newItem(), d)).resolves.toEqual({ v: 1, id: 7, ok: true });
+    expect(d.newItem).toHaveBeenCalledWith({
+      url: 'https://mail.example.com:8443',
+      title: 'mail.example.com',
+    });
+  });
+
+  it('takes localhost over http, as a fill does (§5.1)', async () => {
+    const d = deps(app(), tabsAt('http://localhost:5173/login').port);
+    await answer(newItem(), d);
+    expect(d.newItem).toHaveBeenCalledWith({ url: 'http://localhost:5173', title: 'localhost' });
+  });
+
+  it.each([
+    ['a page on http', 'http://example.com/login'],
+    ['an extension page', 'chrome-extension://abc/index.html'],
+    ['a file', 'file:///tmp/login.html'],
+    ['a tab whose URL the browser does not give', undefined],
+  ])('opens an empty new item for %s', async (_name, url) => {
+    const d = deps(app(), tabsAt(url).port);
+    await expect(answer(newItem(), d)).resolves.toEqual({ v: 1, id: 7, ok: true });
+    expect(d.newItem).toHaveBeenCalledWith(undefined);
+  });
+
+  it('opens an empty new item with no browser tabs to read', async () => {
+    const d = { ...deps(), tabs: undefined };
+    await answer(newItem(), d);
+    expect(d.newItem).toHaveBeenCalledWith(undefined);
+  });
+
+  it('refuses while the vault is locked, opening nothing and reading no tab', async () => {
+    const url = vi.fn(() => Promise.resolve('https://mail.example.com/'));
+    const d = deps(app(false), { url, run: () => Promise.resolve([]) });
+    await expect(answer(newItem(), d)).resolves.toEqual({
+      v: 1,
+      id: 7,
+      ok: false,
+      error: 'locked',
+    });
+    expect(d.newItem).not.toHaveBeenCalled();
+    expect(url).not.toHaveBeenCalled();
+  });
+
+  it('refuses a read-only vault, opening nothing and reading no tab', async () => {
+    const url = vi.fn(() => Promise.resolve('https://mail.example.com/'));
+    const d = deps(app(true, ITEMS, false), { url, run: () => Promise.resolve([]) });
+    await expect(answer(newItem(), d)).resolves.toEqual({
+      v: 1,
+      id: 7,
+      ok: false,
+      error: 'read-only',
+    });
+    expect(d.newItem).not.toHaveBeenCalled();
+    expect(url).not.toHaveBeenCalled();
+  });
+});
+
 describe('answer, the shortcut (extension.md §6.2)', () => {
   const command = req({ type: 'command-fill', tabId: 3 } as never);
 
@@ -440,9 +518,57 @@ describe('serveHost (extension.md §4)', () => {
     const { respond, kept } = send({ v: 1, type: 'status', id: 2 }, POPUP);
     expect(kept).toBe(true);
     await vi.waitFor(() => {
-      expect(respond).toHaveBeenCalledWith({ v: 1, id: 2, ok: true, state: 'unlocked' });
+      expect(respond).toHaveBeenCalledWith({
+        v: 1,
+        id: 2,
+        ok: true,
+        state: 'unlocked',
+        readOnly: false,
+      });
     });
     expect(d.activity).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes new-item from the popup only, as activity (D345)', async () => {
+    const { r, send } = runtime();
+    const d = deps();
+    serveHost(r, d);
+    const { respond, kept } = send({ v: 1, type: 'new-item', id: 2, tabId: 12 }, POPUP);
+    expect(kept).toBe(true);
+    await vi.waitFor(() => {
+      expect(respond).toHaveBeenCalledWith({ v: 1, id: 2, ok: true });
+    });
+    expect(d.newItem).toHaveBeenCalledTimes(1);
+    expect(d.activity).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the confirmation window', CONFIRM],
+    ['the service worker', WORKER],
+  ])('refuses new-item from %s, opening nothing (D345)', (_name, url) => {
+    const { r, send } = runtime();
+    const d = deps();
+    serveHost(r, d);
+    const { respond, kept } = send({ v: 1, type: 'new-item', id: 2, tabId: 12 }, url);
+    expect(kept).toBe(false);
+    expect(respond).toHaveBeenCalledWith({ v: 1, id: 2, ok: false, error: 'invalid' });
+    expect(d.newItem).not.toHaveBeenCalled();
+    expect(d.activity).not.toHaveBeenCalled();
+  });
+
+  it('ignores new-item from a content script, and refuses one carrying a URL (D345)', () => {
+    const { r, send } = runtime();
+    const d = deps();
+    serveHost(r, d);
+    const page = send({ v: 1, type: 'new-item', id: 2, tabId: 12 }, 'https://example.com/');
+    expect(page.kept).toBe(false);
+    expect(page.respond).not.toHaveBeenCalled();
+    const forged = send(
+      { v: 1, type: 'new-item', id: 3, tabId: 12, url: 'https://evil.example/' },
+      POPUP,
+    );
+    expect(forged.respond).toHaveBeenCalledWith({ v: 1, id: 3, ok: false, error: 'invalid' });
+    expect(d.newItem).not.toHaveBeenCalled();
   });
 
   it('takes a lock from the service worker, on Chrome and on Firefox', () => {

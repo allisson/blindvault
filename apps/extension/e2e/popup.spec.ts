@@ -150,6 +150,21 @@ test('the popup’s Lock locks the session host, and the popup then shows it loc
   await expect(again.getByRole('heading', { name: 'BlindVault is locked' })).toBeVisible();
 });
 
+test('the popup’s + opens a new item in the session host (D345)', async ({
+  context,
+  extensionId,
+}) => {
+  const host = await sessionHost(context, extensionId);
+  await toList(host);
+  const page = await popup(context, extensionId);
+  await page.getByRole('button', { name: 'New item', exact: true }).click();
+  // The popup's own tab is an extension page, which prefills nothing (§5.1).
+  await expect(host.getByRole('heading', { name: 'New item', exact: true })).toBeVisible();
+  await host.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(host.getByTestId('item-title')).toHaveValue('');
+  await expect(host.getByTestId('input-Website')).toHaveValue('');
+});
+
 test('a second tab of the app leaves the answers to the session host (§3.1)', async ({
   context,
   extensionId,

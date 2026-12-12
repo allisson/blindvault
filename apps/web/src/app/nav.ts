@@ -70,7 +70,16 @@ export type Screen =
   | { readonly name: 'item'; readonly id: Uint8Array }
   | { readonly name: 'edit'; readonly id: Uint8Array }
   | { readonly name: 'history'; readonly id: Uint8Array }
-  | { readonly name: 'new' };
+  | { readonly name: 'new'; readonly prefill?: NewItemPrefill };
+
+/**
+ * What a new Login item starts with when the extension's popup opened it: the tab's origin and host
+ * name, read by the session host from the browser (D345). Kept with that opening only.
+ */
+export interface NewItemPrefill {
+  readonly url: string;
+  readonly title: string;
+}
 
 export type DetailScreen = Extract<Screen, { name: 'item' | 'edit' | 'history' | 'new' }>;
 

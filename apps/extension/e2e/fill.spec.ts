@@ -175,3 +175,37 @@ test('the popup over a page that cannot match says so', async ({ context, extens
   await expect(popup.getByText('This page cannot be filled')).toBeVisible();
   await expect(popup.getByRole('button', { name: 'Fill', exact: true })).toHaveCount(0);
 });
+
+test('a new item from the popup opens a Login with the tab’s origin and host name (D345)', async ({
+  context,
+  extensionId,
+}) => {
+  test.setTimeout(120_000);
+  const host = await context.newPage();
+  await host.goto(`chrome-extension://${extensionId}/index.html`);
+  await createVault(host, PASSWORD);
+  await site(context);
+  const popup = await popupPage(context, extensionId);
+  const tabId = await siteTab(popup);
+  // The popup sends the tab only: a URL beside it is refused, and opens nothing.
+  await expect(
+    send(popup, { v: 1, type: 'new-item', id: 5, tabId, url: 'https://evil.test' }),
+  ).resolves.toEqual({ v: 1, id: 5, ok: false, error: 'invalid' });
+  await expect(send(popup, { v: 1, type: 'new-item', id: 6, tabId })).resolves.toEqual({
+    v: 1,
+    id: 6,
+    ok: true,
+  });
+  await host.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(host.getByTestId('item-title')).toHaveValue('site.test');
+  await expect(host.getByTestId('input-Website')).toHaveValue(SITE);
+  await expect(host.getByTestId('input-Username')).toHaveValue('');
+  await host.getByTestId('input-Password').fill(SECRET);
+  await host.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(host.getByRole('heading', { name: 'site.test' })).toBeVisible();
+  // The new item matches the page it was started from.
+  await expect(send(popup, { v: 1, type: 'matches', id: 7, tabId })).resolves.toMatchObject({
+    ok: true,
+    items: [{ title: 'site.test', url: SITE }],
+  });
+});

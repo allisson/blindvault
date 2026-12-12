@@ -330,6 +330,11 @@ _Avoid_: instance, tab (as the general term)
 The app window of a browser-extension installation that holds the unlocked vault; the popup and the scripts in web pages reach the vault only through it, and closing it locks the vault.
 _Avoid_: background page, offscreen document, vault tab
 
+**Popup**:
+The small window the extension's toolbar button opens; it searches, fills, copies and starts a new item, but never unlocks or holds the vault.
+_pt-BR_: popup
+_Avoid_: extension (for this window), side panel
+
 **Provider window**:
 The app window of the Android app that a passkey or password request from another app or a browser opens; it takes the vault over, unlocks, waits for the user's confirmation, answers that one request and locks.
 _pt-BR_: janela do provedor
