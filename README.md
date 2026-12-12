@@ -104,10 +104,10 @@ Recovery Phrase opens your `.bvault` backup on a brand-new device.
   sync with the rest.
 - Get the extension packages and the Android app from
   [GitHub Releases](https://github.com/allisson/blindvault/releases/latest).
-- The extension is not yet in the Chrome Web Store or on Firefox Add-ons. Until it is, Chrome loads
-  it from the release's zip (`chrome://extensions` › Developer mode › Load unpacked, without
-  automatic updates), and Firefox only as a temporary add-on, removed when Firefox restarts, so for
-  trying it out only.
+- Install the extension from the
+  [Chrome Web Store](https://chromewebstore.google.com/detail/blindvault/pfijidcgiaclpchdbnaoafblplgebjfa)
+  or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/blindvault/). The packages they
+  serve are the release's, which `docs/build.md` shows how to check.
 
 **Passkeys, both ways**
 
