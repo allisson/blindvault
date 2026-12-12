@@ -160,6 +160,7 @@ const TYPES = [
   'status',
   'search',
   'copy',
+  'copy-written',
   'lock',
   'matches',
   'fill',
