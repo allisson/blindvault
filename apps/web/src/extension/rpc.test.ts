@@ -16,6 +16,7 @@ describe('parseRequest (extension.md §4)', () => {
     [{ v: 1, type: 'matches', id: 3, tabId: 0 }],
     [{ v: 1, type: 'fill', id: 4, tabId: 12, itemId: ITEM }],
     [{ v: 1, type: 'command-fill', id: 0, tabId: 12 }],
+    [{ v: 1, type: 'new-item', id: 5, tabId: 3 }],
   ])('takes %j', (message) => {
     expect(parseRequest(message, HOST_TYPES)).toEqual({ kind: 'request', request: message });
   });
@@ -48,6 +49,19 @@ describe('parseRequest (extension.md §4)', () => {
     [
       'a fill carrying an origin',
       { v: 1, type: 'fill', id: 0, tabId: 1, itemId: ITEM, origin: 'https://a.b' },
+      0,
+    ],
+    // D345: the popup sends the tab only; the session host reads its URL itself.
+    ['a new-item with no tab', { v: 1, type: 'new-item', id: 0 }, 0],
+    [
+      'a new-item carrying a URL',
+      { v: 1, type: 'new-item', id: 0, tabId: 1, url: 'https://a.b' },
+      0,
+    ],
+    ['a new-item carrying a title', { v: 1, type: 'new-item', id: 0, tabId: 1, title: 'x' }, 0],
+    [
+      'a new-item carrying a password',
+      { v: 1, type: 'new-item', id: 0, tabId: 1, password: 'x' },
       0,
     ],
   ])('refuses %s', (_name, message, id) => {

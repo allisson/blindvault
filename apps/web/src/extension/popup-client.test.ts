@@ -7,6 +7,7 @@ import {
   fill,
   fillShortcut,
   matches,
+  newItem,
   onLocked,
   openHost,
   search,
@@ -41,16 +42,27 @@ const ok = (m: Record<string, unknown>, rest: object) => ({ v: 1, id: m.id, ok: 
 
 describe('the popup’s messages (extension.md §4, D286)', () => {
   it('reads the vault’s state, and no answer as locked', async () => {
-    await expect(status(runtime((m) => ok(m, { state: 'unlocked' })).r)).resolves.toBe('unlocked');
-    await expect(status(runtime((m) => ok(m, { state: 'locked' })).r)).resolves.toBe('locked');
+    const LOCKED = { state: 'locked', readOnly: false };
+    await expect(
+      status(runtime((m) => ok(m, { state: 'unlocked', readOnly: false })).r),
+    ).resolves.toEqual({ state: 'unlocked', readOnly: false });
+    await expect(status(runtime((m) => ok(m, { state: 'locked' })).r)).resolves.toEqual(LOCKED);
     const none = runtime(() => undefined);
     none.sent.mockRejectedValue(new Error('Receiving end does not exist.'));
-    await expect(status(none.r)).resolves.toBe('locked');
+    await expect(status(none.r)).resolves.toEqual(LOCKED);
+  });
+
+  it('reads a read-only vault, and a missing or malformed read-only as read-only (D345)', async () => {
+    for (const readOnly of [true, undefined, 'no', 0]) {
+      await expect(
+        status(runtime((m) => ok(m, { state: 'unlocked', readOnly })).r),
+      ).resolves.toEqual({ state: 'unlocked', readOnly: true });
+    }
   });
 
   it('ignores an answer to another request', async () => {
     const { r } = runtime((m) => ({ v: 1, id: (m.id as number) + 1, ok: true, state: 'unlocked' }));
-    await expect(status(r)).resolves.toBe('locked');
+    await expect(status(r)).resolves.toEqual({ state: 'locked', readOnly: false });
   });
 
   it('sends a search and reads the items', async () => {
@@ -129,6 +141,24 @@ describe('the popup’s messages (extension.md §4, D286)', () => {
     }
     const unknown = runtime((m) => ({ v: 1, id: m.id, ok: false, error: 'other' }));
     await expect(fill(unknown.r, 12, 'a'.repeat(32))).resolves.toBeUndefined();
+  });
+
+  it('asks a new item for a tab, carrying the tab only, and reads its refusal (D345)', async () => {
+    const { r, sent } = runtime((m) => ok(m, {}));
+    await expect(newItem(r, 12)).resolves.toBe(true);
+    expect(sent).toHaveBeenCalledWith({
+      v: 1,
+      id: expect.any(Number) as unknown,
+      type: 'new-item',
+      tabId: 12,
+    });
+    for (const error of ['locked', 'read-only']) {
+      const refused = runtime((m) => ({ v: 1, id: m.id, ok: false, error }));
+      await expect(newItem(refused.r, 12)).resolves.toBe(error);
+    }
+    const none = runtime(() => undefined);
+    none.sent.mockRejectedValue(new Error('Receiving end does not exist.'));
+    await expect(newItem(none.r, 12)).resolves.toBeUndefined();
   });
 
   it('asks the service worker to open the session host', async () => {

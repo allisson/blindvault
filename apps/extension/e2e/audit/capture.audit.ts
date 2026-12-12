@@ -14,7 +14,7 @@ import { stripVTControlCharacters } from 'node:util';
 
 import { test } from '@playwright/test';
 
-import { setLanguage, variants } from '../../../web/e2e/audit/lib/i18n';
+import { setLanguage } from '../../../web/e2e/audit/lib/i18n';
 import { chrome } from './lib/chrome';
 import {
   type Driver,
@@ -30,20 +30,9 @@ import {
   waitGone,
 } from './lib/driver';
 import { firefox } from './lib/firefox';
-import {
-  CONFIRM,
-  DEBUG,
-  HOST,
-  OUT,
-  PASSWORD,
-  POPUP,
-  RUNS,
-  type Run,
-  SECRET,
-  type Size,
-  THEMES,
-} from './lib/env';
+import { CONFIRM, DEBUG, HOST, OUT, POPUP, RUNS, type Run, type Size, THEMES } from './lib/env';
 import { type Site, serveSite } from './lib/site';
+import { createVault, newLogin } from './lib/vault';
 
 test.setTimeout(900_000);
 
@@ -121,53 +110,6 @@ class Capture {
       return false;
     }
   }
-}
-
-/** A field of the item editor, by its label in the run's language. */
-const field = (en: string): string =>
-  variants(en)
-    .map((label) => tid(`input-${label}`))
-    .join(', ');
-
-async function createVault(d: Driver, host: Tab): Promise<void> {
-  await d.click(host, button('Create a new vault'));
-  await waitFor(d, host, tid('recovery-phrase'));
-  const words = await d.run(host, () =>
-    Array.from(
-      { length: 24 },
-      (_, i) =>
-        document.querySelector(`[data-testid="phrase-word-${String(i + 1)}"]`)?.textContent ?? '',
-    ),
-  );
-  await d.click(host, button('I wrote them down'));
-  await waitFor(d, host, '[data-testid^="confirm-word-"]');
-  const positions = await d.run(host, () =>
-    Array.from(document.querySelectorAll('[data-testid^="confirm-word-"]'), (el) =>
-      Number((el.getAttribute('data-testid') ?? '').replace('confirm-word-', '')),
-    ),
-  );
-  for (const n of positions)
-    await d.fill(host, tid(`confirm-word-${String(n)}`), words[n - 1] ?? '');
-  await d.click(host, button('Confirm'));
-  await waitFor(d, host, tid('new-password'));
-  await d.fill(host, tid('new-password'), PASSWORD);
-  await d.fill(host, tid('confirm-password'), PASSWORD);
-  await d.click(host, button('Create vault'));
-  await waitFor(d, host, button('Open the vault'), 90_000);
-  await d.click(host, button('Open the vault'));
-  await waitGone(d, host, tid('ready'));
-}
-
-async function newLogin(d: Driver, host: Tab, title: string, website: string): Promise<void> {
-  await d.click(host, button('New item'));
-  await d.click(host, button('Login'));
-  await waitFor(d, host, tid('item-title'));
-  await d.fill(host, tid('item-title'), title);
-  await d.fill(host, field('Username'), 'ana.lima');
-  await d.fill(host, field('Password'), SECRET);
-  await d.fill(host, field('Website'), website);
-  await d.click(host, button('Save'));
-  await waitFor(d, host, `xpath=//h1[normalize-space(.)='${title}']`);
 }
 
 /** The window's Confirm once armed: it waits a moment before it takes a click (input-delay.ts). */

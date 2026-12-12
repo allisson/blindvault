@@ -24,9 +24,10 @@ import {
   draftOf,
   inputOf,
   newDraft,
+  prefillLogin,
   sealFiles,
 } from '../app/item-draft';
-import { type Navigation } from '../app/nav';
+import { type Navigation, type NewItemPrefill } from '../app/nav';
 import { saveShortcut } from '../app/shortcuts';
 import { useLanguage, useMessages } from '../i18n/context';
 import { type Messages, format, roleName } from '../i18n/messages';
@@ -440,11 +441,14 @@ function TemplatePicker({
 export function ItemEditor({
   session,
   id,
+  prefill,
   nav,
   onChange,
 }: {
   readonly session: VaultSession;
   readonly id?: Uint8Array;
+  /** A new Login item's page, when the extension's popup opened it (D345). */
+  readonly prefill?: NewItemPrefill | undefined;
   readonly nav: Navigation;
   readonly onChange: () => void;
 }) {
@@ -493,7 +497,8 @@ export function ItemEditor({
         nav={nav}
         onPick={(picked) => {
           const next = list.name === 'folder' ? { ...picked, folderId: list.id } : picked;
-          setDraft(next);
+          // The page's values are changes: leaving with them asks first (D234, D345).
+          setDraft(prefill ? prefillLogin(next, prefill) : next);
           setInitial(next);
         }}
       />

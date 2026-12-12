@@ -5,7 +5,7 @@ import { BackButton, browserHistory } from './app/back-button';
 import { clipboard } from './app/clipboard';
 import { type VaultController } from './app/controller';
 import { LockTimers } from './app/lock-timers';
-import { Navigation } from './app/nav';
+import { type Navigation } from './app/nav';
 import { type UpdateMonitor } from './app/updates';
 import { type VersionLock, type VersionLockState } from './app/version-lock';
 import { LanguageProvider } from './i18n/context';
@@ -27,13 +27,14 @@ interface RootProps {
   readonly monitor: UpdateMonitor;
   /** The extension's (extension.md §8.2); the web has none. */
   readonly versionLock?: VersionLock | undefined;
+  /** Made by `main.tsx`, so the extension's session host can open a new item (D345). */
+  readonly nav: Navigation;
 }
 
 const NO_VERSION_LOCK: VersionLockState = { kind: 'confirmed' };
 const noSubscription = () => () => undefined;
 
-function Root({ controller, monitor, versionLock }: RootProps) {
-  const nav = useMemo(() => new Navigation(), []);
+function Root({ controller, monitor, versionLock, nav }: RootProps) {
   const timers = useMemo(
     () =>
       new LockTimers(() => {
@@ -149,7 +150,7 @@ function Root({ controller, monitor, versionLock }: RootProps) {
   return <Start key={drops} controller={controller} status={status} inTab={inTab} />;
 }
 
-export function App({ controller, monitor, versionLock }: RootProps) {
+export function App({ controller, monitor, versionLock, nav }: RootProps) {
   const updates = useMemo(() => ({ controller, monitor }), [controller, monitor]);
   const about = useState(false);
   const [, setAbout] = about;
@@ -166,7 +167,7 @@ export function App({ controller, monitor, versionLock }: RootProps) {
       <UpdatesContext.Provider value={updates}>
         <AboutContext.Provider value={about}>
           <ErrorBoundary controller={controller}>
-            <Root controller={controller} monitor={monitor} versionLock={versionLock} />
+            <Root controller={controller} monitor={monitor} versionLock={versionLock} nav={nav} />
           </ErrorBoundary>
         </AboutContext.Provider>
       </UpdatesContext.Provider>

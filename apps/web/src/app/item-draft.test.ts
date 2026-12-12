@@ -20,6 +20,7 @@ import {
   draftOf,
   inputOf,
   newDraft,
+  prefillLogin,
   sealFiles,
 } from './item-draft';
 
@@ -576,5 +577,27 @@ describe('attachments picked in the editor (attachments.md §7, D278)', () => {
       new DOMException('gone', 'NotReadableError'),
     );
     await expect(sealFiles(addAttachment(note(), unreadable))).rejects.toThrow('gone');
+  });
+});
+
+describe('a new Login item from the extension’s popup (D345)', () => {
+  const page = { url: 'https://mail.example.com', title: 'mail.example.com' };
+
+  it('starts with the page’s origin as its URL and its host name as its title', () => {
+    const draft = newDraft(template('login') ?? expect.fail('no login template'));
+    const filled = prefillLogin(draft, page);
+    expect(filled.title).toBe('mail.example.com');
+    expect(filled.fields.map((f) => [f.role, f.value])).toEqual([
+      ['username', ''],
+      ['password', ''],
+      ['url', 'https://mail.example.com'],
+    ]);
+    // Prefilled values are changes: leaving asks first (D234).
+    expect(draftChanged(draft, filled)).toBe(true);
+  });
+
+  it('leaves any other template as the picker made it', () => {
+    const note = newDraft(template('secure-note') ?? expect.fail('no note template'));
+    expect(prefillLogin(note, page)).toBe(note);
   });
 });

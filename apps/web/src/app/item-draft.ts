@@ -110,6 +110,22 @@ export function newDraft(t: Template): Draft {
   };
 }
 
+/**
+ * A new Login item started from the extension's popup: the page's origin as its URL, its host name
+ * as its title (D345). Any other template is left as the picker made it.
+ */
+export function prefillLogin(
+  draft: Draft,
+  page: { readonly url: string; readonly title: string },
+): Draft {
+  if (draft.templateId !== 'login') return draft;
+  return {
+    ...draft,
+    title: page.title,
+    fields: draft.fields.map((f) => (f.role === 'url' ? { ...f, value: page.url } : f)),
+  };
+}
+
 function sameBytes(a: Uint8Array | undefined, b: Uint8Array | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
   return a.length === b.length && a.every((x, i) => x === b[i]);

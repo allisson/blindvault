@@ -161,6 +161,40 @@ jobs:
         working-directory: apps/web
         run: BLINDVAULT_URL=$(e2e/self-hosting/serve.sh caddy) pnpm test:self-hosting
 
+  extension-firefox:
+    # The extension's popup and session host in Firefox, through Marionette (e2e/firefox/, D346):
+    # Playwright's own Firefox cannot open a moz-extension: page. Mozilla's build, pinned by version
+    # and SHA-256 (from the release's SHA256SUMS); the runner image's libraries run it headless.
+    name: Extension in Firefox
+    runs-on: ubuntu-latest
+    env:
+      FIREFOX_VERSION: '162.0'
+      FIREFOX_SHA256: 3cd015b2a42a2ae679680bfc711c3fcc1e18efc76c0c1a91e3a020b5a1747c03
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Firefox ${{ env.FIREFOX_VERSION }}
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/firefox.tar.xz" \
+            "https://ftp.mozilla.org/pub/firefox/releases/$FIREFOX_VERSION/linux-x86_64/en-US/firefox-$FIREFOX_VERSION.tar.xz"
+          echo "$FIREFOX_SHA256  $RUNNER_TEMP/firefox.tar.xz" | sha256sum -c
+          tar -xJf "$RUNNER_TEMP/firefox.tar.xz" -C "$RUNNER_TEMP"
+          echo "AUDIT_FIREFOX=$RUNNER_TEMP/firefox/firefox" >> "$GITHUB_ENV"
+      - run: pnpm --filter @blindvault/extension test:e2e:firefox
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: failure()
+        with:
+          name: extension-firefox-results
+          path: apps/extension/test-results/firefox/
+          retention-days: 7
+
   e2e:
     # Four shards of the web suite, each on its own runner: one runner gives Playwright 2 workers,
     # and the suite took 38 minutes there. packages/sync runs on the first shard only.

@@ -188,6 +188,8 @@ describe('the service worker’s messages (extension.md §4)', () => {
     expect(parseRequest({ v: 1, type: 'search', id: 1, query: 'x' }, POPUP, a)).toBeUndefined();
     expect(parseRequest({ v: 1, type: 'locked', id: 1 }, HOST_SENDER, a)).toBeUndefined();
     expect(parseRequest({ v: 1, type: 'matches', id: 1, tabId: 2 }, POPUP, a)).toBeUndefined();
+    // D345: answered by the session host, never refused here first.
+    expect(parseRequest({ v: 1, type: 'new-item', id: 1, tabId: 2 }, POPUP, a)).toBeUndefined();
     expect(
       parseRequest({ v: 1, type: 'fill', id: 1, tabId: 2, itemId: 'a' }, POPUP, a),
     ).toBeUndefined();

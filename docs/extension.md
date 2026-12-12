@@ -14,7 +14,7 @@ and the PWA cannot read its storage (D90).
 | Part | Where | Holds keys | Role |
 | --- | --- | --- | --- |
 | Session host | an extension tab, pinned, running the whole `apps/web` app | yes, while unlocked | unlocks, holds the vault, answers the RPC, fills, signs |
-| Popup | `popup.html`, a second entry of the `apps/web` build | never | lists matching items, asks for a fill or a copy, locks, opens the session host |
+| Popup | `popup.html`, a second entry of the `apps/web` build | never | lists matching items, asks for a fill or a copy, starts a new item in the session host (D345), locks, opens the session host |
 | Confirmation window | `confirm.html`, a third entry of the build, opened as a `popup`-type window | never | the user's click on every passkey use, the locked-vault notice |
 | Service worker | `apps/extension` | never | relays commands and passkey requests to the session host; holds no state |
 | MAIN-world script | `apps/extension`, registered only while passkeys are on | never | replaces `navigator.credentials.create/get` in the page |
@@ -102,7 +102,8 @@ both archives and both manifest hashes; `docs/build.md` describes how to check a
   extension tab shows the existing notice.
 - Closing the session host locks the vault: its keys leave memory with the page.
 - The session host is the only place where the vault is managed (items, settings, pairing, sync,
-  backup); the popup does none of this.
+  backup); the popup does none of this. Its "+" only asks the session host to open a new item
+  (`new-item`, §4, D345); the item is written there, never in the popup.
 
 ### 3.2 Locks (D284)
 
@@ -141,6 +142,7 @@ timer.
 | popup | `copy-written` | done; carries nothing: the popup wrote the copy, and the clear's timer starts again, or the clear runs at once when the vault locked in between (§6.3, D333) |
 | popup, confirmation window, service worker | `lock` | done |
 | popup, confirmation window | `open-host` | answered by the service worker: the session host focused or created (D286) |
+| popup | `new-item` `{tabId}` | done: the session host focused on a new item, the tab's origin kept for a Login (§5.1); or `locked`, `read-only` (D345) |
 | service worker | `command-fill` `{tabId}` | `filled`, or `popup`: the service worker opens the popup (§6.2) |
 | session host, to the service worker | `clipboard-clear` | done; carries nothing (§6.3) |
 | session host, to the popup | `locked` | none; the popup closes (§3.2) |
@@ -582,11 +584,14 @@ passkeys from other managers (D268).
 Unit tests in `apps/extension` and `apps/web`, Playwright, and by hand on `webauthn.io` for
 passkeys (D287):
 
-- Playwright cannot open an extension's page in Firefox, through its own build or WebDriver BiDi.
-  The function the session host injects into a page runs in Chromium, Firefox and WebKit pages in
-  `apps/web/e2e/extension-fill.spec.ts`; the extension's pages run in Chromium only
-  (`apps/extension/e2e`); loading the package in Firefox, the popup and the shortcut there are
-  checked by hand, as `browser-matrix.md` lists.
+- Playwright cannot open an extension's page in Firefox, through its own build or WebDriver BiDi;
+  Marionette can, once the page is opened from the browser's chrome (D346). The function the session
+  host injects into a page runs in Chromium, Firefox and WebKit pages in
+  `apps/web/e2e/extension-fill.spec.ts`; the extension's pages run in Chromium (`apps/extension/e2e`)
+  and, for the popup and the session host, in Mozilla's Firefox through Marionette
+  (`apps/extension/e2e/firefox`, CI job `extension-firefox`), on a test copy granting `<all_urls>`;
+  loading the package in Firefox, its toolbar, the shortcut and passkeys there are checked by hand,
+  as `browser-matrix.md` lists.
 - Playwright cannot click the toolbar or press a command, the gestures that grant `activeTab`. The
   Chromium tests of filling load a test copy of the package whose manifest grants the test sites as
   host permissions, and send the popup's and the service worker's messages from those pages; the

@@ -1,0 +1,131 @@
+// The popup and the session host in Firefox (extension.md §4, §6, §12, D345, D346), through the
+// audit's Marionette driver: Playwright cannot open a `moz-extension:` page, Marionette can once the
+// page is opened from the browser's chrome. The package is the test copy granting `<all_urls>`, as
+// the Chromium suite's fill tests grant their sites: no driver clicks the toolbar, the gesture that
+// grants `activeTab`. The popup opened behind the site's tab reads that tab as the toolbar's would.
+// `pnpm --filter @blindvault/extension test:e2e:firefox`; AUDIT_FIREFOX names the browser.
+
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { expect, test } from '@playwright/test';
+
+import { setLanguage } from '../../../web/e2e/audit/lib/i18n';
+import {
+  type Driver,
+  type Tab,
+  button,
+  pause,
+  text,
+  tid,
+  until,
+  waitFor,
+} from '../audit/lib/driver';
+import { SECRET } from '../audit/lib/env';
+import { firefox } from '../audit/lib/firefox';
+import { type Site, serveSite } from '../audit/lib/site';
+import { createVault, field } from '../audit/lib/vault';
+
+test.setTimeout(300_000);
+
+let site: Site;
+let d: Driver;
+
+test.beforeEach(async () => {
+  setLanguage('en');
+  site = await serveSite();
+  d = await firefox('en', mkdtempSync(join(tmpdir(), 'blindvault-firefox-')));
+});
+
+test.afterEach(async () => {
+  await d.quit();
+  await site.close();
+});
+
+/** Sends one message from an extension page, as the popup does. */
+function send(message: object): Promise<Record<string, unknown>> {
+  const api = (
+    globalThis as unknown as {
+      browser: { runtime: { sendMessage(m: object): Promise<Record<string, unknown>> } };
+    }
+  ).browser;
+  return api.runtime.sendMessage(message);
+}
+
+/** A field's value, by selector. */
+function valueOf(selector: string): string | undefined {
+  return document.querySelector<HTMLInputElement>(selector)?.value;
+}
+
+async function value(tab: Tab, selector: string): Promise<string | undefined> {
+  return d.run(tab, valueOf, selector);
+}
+
+test('with no session host, the popup shows the vault locked', async () => {
+  const popup = await d.open(d.page('popup.html'));
+  await waitFor(d, popup, text('BlindVault is locked'));
+  expect(await d.count(popup, button('New item'))).toBe(0);
+  // No session host answers: the popup reads no answer as locked (D286).
+  expect(await d.run(popup, send, { v: 1, type: 'status', id: 1 })).toBeNull();
+});
+
+test('the popup’s + opens a Login with the page’s origin and host name, which then fills it (D345)', async () => {
+  const host = await d.open(d.page('index.html'));
+  await createVault(d, host);
+  const login = await d.open(`${site.origin}/login`);
+
+  const popup = await d.openBehind(d.page('popup.html'), login);
+  await waitFor(d, popup, text('No login found.'));
+  expect(await d.run(popup, send, { v: 1, type: 'status', id: 1 })).toEqual({
+    v: 1,
+    id: 1,
+    ok: true,
+    state: 'unlocked',
+    readOnly: false,
+  });
+  // The popup sends a tab only: a URL beside it is refused, and opens nothing (CRYPTO-INV-033).
+  expect(
+    await d.run(popup, send, {
+      v: 1,
+      type: 'new-item',
+      id: 2,
+      tabId: 1,
+      url: 'https://evil.example',
+    }),
+  ).toEqual({ v: 1, id: 2, ok: false, error: 'invalid' });
+  await d.click(popup, button('New item'));
+
+  await waitFor(d, host, button('Login'));
+  await d.click(host, button('Login'));
+  await waitFor(d, host, tid('item-title'));
+  expect(await value(host, tid('item-title'))).toBe('site.test');
+  expect(await value(host, field('Website'))).toBe(site.origin);
+  expect(await value(host, field('Username'))).toBe('');
+  await d.fill(host, field('Username'), 'ana.lima');
+  await d.fill(host, field('Password'), SECRET);
+  await d.click(host, button('Save'));
+  await waitFor(d, host, `xpath=//h1[normalize-space(.)='site.test']`);
+
+  // The new item matches the page it was started from, and fills it.
+  const again = await d.openBehind(d.page('popup.html'), login);
+  await waitFor(d, again, tid('popup-matches'));
+  await d.click(again, button('Fill'));
+  await until(async () => (await value(login, 'input[name="pass"]')) === SECRET, 'the fill');
+  expect(await value(login, 'input[name="email"]')).toBe('ana.lima');
+});
+
+test('the popup’s + on a page that cannot match opens an empty Login (D345)', async () => {
+  const host = await d.open(d.page('index.html'));
+  await createVault(d, host);
+  // Opened as a tab of its own, the popup's active tab is its own page, an extension page.
+  const popup = await d.open(d.page('popup.html'));
+  await waitFor(d, popup, button('New item'));
+  await d.click(popup, button('New item'));
+  await waitFor(d, host, button('Login'));
+  await d.click(host, button('Login'));
+  await waitFor(d, host, tid('item-title'));
+  await pause(300);
+  expect(await value(host, tid('item-title'))).toBe('');
+  expect(await value(host, field('Website'))).toBe('');
+});

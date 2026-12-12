@@ -123,6 +123,7 @@ function DetailPane({
           key={key}
           session={session}
           {...(screen.name === 'edit' ? { id: screen.id } : {})}
+          prefill={screen.name === 'new' ? screen.prefill : undefined}
           nav={nav}
           onChange={onChange}
         />

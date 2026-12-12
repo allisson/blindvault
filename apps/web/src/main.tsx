@@ -7,6 +7,7 @@ import { manifestHash } from './app/build-info';
 import { cameraAvailable, heldCameraFirst } from './app/camera';
 import { clipboard } from './app/clipboard';
 import { VaultController } from './app/controller';
+import { Navigation } from './app/nav';
 import { framed } from './app/frame';
 import { startKdfWorker } from './app/kdf';
 import { browserPasskeys } from './app/passkey';
@@ -15,7 +16,7 @@ import { preloadStrength } from './app/strength';
 import { UpdateMonitor } from './app/updates';
 import { VersionLock, vaultExists } from './app/version-lock';
 import { extensionTabs } from './extension/fill';
-import { hostRuntime, serveHost } from './extension/host';
+import { focusHost, hostRuntime, serveHost } from './extension/host';
 import { browserPasskeySwitch, browserWindows, windowToken } from './extension/passkey-browser';
 import { PasskeyHost } from './extension/passkey-host';
 import { nextId } from './extension/rpc';
@@ -116,6 +117,7 @@ function start(root: HTMLElement): void {
 
   // The session host answers the popup, the confirmation window and the service worker (extension.md
   // §4), and holds the pending passkey request (§7.7).
+  const nav = new Navigation();
   const runtime = import.meta.env.MODE === 'extension' ? hostRuntime() : undefined;
   if (runtime) {
     const windows = browserWindows();
@@ -151,12 +153,17 @@ function start(root: HTMLElement): void {
       now: Date.now,
       tabs: extensionTabs(),
       passkeys,
+      newItem: (page) => {
+        // Under "Vault ready" a new item would open unseen (D198): the tab only comes forward.
+        if (!controller.ready) nav.select(page ? { name: 'new', prefill: page } : { name: 'new' });
+        focusHost().catch(() => undefined);
+      },
     });
   }
 
   createRoot(root).render(
     <StrictMode>
-      <App controller={controller} monitor={monitor} versionLock={versionLock} />
+      <App controller={controller} monitor={monitor} versionLock={versionLock} nav={nav} />
     </StrictMode>,
   );
 }

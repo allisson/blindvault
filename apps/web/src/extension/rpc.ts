@@ -38,6 +38,8 @@ export type Request =
       readonly itemId: string;
     }
   | { readonly v: 1; readonly type: 'command-fill'; readonly id: number; readonly tabId: number }
+  /** The popup's "+": the session host opens a new item, reading the tab itself (D345). */
+  | { readonly v: 1; readonly type: 'new-item'; readonly id: number; readonly tabId: number }
   | { readonly v: 1; readonly type: 'open-host'; readonly id: number }
   | { readonly v: 1; readonly type: 'clipboard-clear'; readonly id: number }
   | { readonly v: 1; readonly type: 'locked'; readonly id: number }
@@ -86,6 +88,7 @@ export const HOST_TYPES = [
   'matches',
   'fill',
   'command-fill',
+  'new-item',
   'passkey-create',
   'passkey-get',
   'passkey-cancel',
@@ -104,6 +107,7 @@ const TYPES: ReadonlySet<string> = new Set<RequestType | 'passkey-answer'>([
   'matches',
   'fill',
   'command-fill',
+  'new-item',
   'open-host',
   'clipboard-clear',
   'locked',
@@ -125,6 +129,7 @@ const KEYS: Readonly<Record<RequestType | 'passkey-answer', readonly string[]>> 
   matches: ['tabId'],
   fill: ['tabId', 'itemId'],
   'command-fill': ['tabId'],
+  'new-item': ['tabId'],
   'open-host': [],
   'clipboard-clear': [],
   locked: [],
@@ -186,7 +191,8 @@ export function parseRequest(value: unknown, accepted: readonly RequestType[]): 
       return { kind: 'request', request: { v: 1, type: t, id, itemId, field: field as Copyable } };
     }
     case 'matches':
-    case 'command-fill': {
+    case 'command-fill':
+    case 'new-item': {
       const tabId = value.tabId;
       if (!tabIdOf(tabId)) return invalid;
       return { kind: 'request', request: { v: 1, type: t, id, tabId } };
@@ -267,7 +273,9 @@ export type Refusal =
   /** The page has no sign-in field. */
   | 'no-target'
   /** The page navigated between the probe and the fill. */
-  | 'moved';
+  | 'moved'
+  /** The vault cannot be written here: no new item (D345). */
+  | 'read-only';
 
 export const REFUSALS: readonly Refusal[] = [
   'invalid',
@@ -278,11 +286,20 @@ export const REFUSALS: readonly Refusal[] = [
   'no-match',
   'no-target',
   'moved',
+  'read-only',
 ];
 
 export type Answer =
   | { readonly v: 1; readonly id: number; readonly ok: false; readonly error: Refusal }
-  | { readonly v: 1; readonly id: number; readonly ok: true; readonly state: 'locked' | 'unlocked' }
+  | { readonly v: 1; readonly id: number; readonly ok: true; readonly state: 'locked' }
+  | {
+      readonly v: 1;
+      readonly id: number;
+      readonly ok: true;
+      readonly state: 'unlocked';
+      /** The vault cannot be written here, so the popup offers no new item (§4, D345). */
+      readonly readOnly: boolean;
+    }
   | { readonly v: 1; readonly id: number; readonly ok: true; readonly items: readonly Found[] }
   | {
       readonly v: 1;
@@ -397,6 +414,7 @@ export const HOST_SENDERS: Readonly<Record<HostType, readonly string[]>> = {
   fill: [POPUP_PAGE],
   lock: [POPUP_PAGE, CONFIRM_PAGE, ...WORKER_PAGES],
   'command-fill': WORKER_PAGES,
+  'new-item': [POPUP_PAGE],
   'passkey-create': WORKER_PAGES,
   'passkey-get': WORKER_PAGES,
   'passkey-cancel': WORKER_PAGES,
