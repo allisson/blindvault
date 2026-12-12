@@ -584,11 +584,14 @@ passkeys from other managers (D268).
 Unit tests in `apps/extension` and `apps/web`, Playwright, and by hand on `webauthn.io` for
 passkeys (D287):
 
-- Playwright cannot open an extension's page in Firefox, through its own build or WebDriver BiDi.
-  The function the session host injects into a page runs in Chromium, Firefox and WebKit pages in
-  `apps/web/e2e/extension-fill.spec.ts`; the extension's pages run in Chromium only
-  (`apps/extension/e2e`); loading the package in Firefox, the popup and the shortcut there are
-  checked by hand, as `browser-matrix.md` lists.
+- Playwright cannot open an extension's page in Firefox, through its own build or WebDriver BiDi;
+  Marionette can, once the page is opened from the browser's chrome (D346). The function the session
+  host injects into a page runs in Chromium, Firefox and WebKit pages in
+  `apps/web/e2e/extension-fill.spec.ts`; the extension's pages run in Chromium (`apps/extension/e2e`)
+  and, for the popup and the session host, in Mozilla's Firefox through Marionette
+  (`apps/extension/e2e/firefox`, CI job `extension-firefox`), on a test copy granting `<all_urls>`;
+  loading the package in Firefox, its toolbar, the shortcut and passkeys there are checked by hand,
+  as `browser-matrix.md` lists.
 - Playwright cannot click the toolbar or press a command, the gestures that grant `activeTab`. The
   Chromium tests of filling load a test copy of the package whose manifest grants the test sites as
   host permissions, and send the popup's and the service worker's messages from those pages; the
