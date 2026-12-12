@@ -12,6 +12,8 @@ export const field = (en: string): string =>
     .join(', ');
 
 export async function createVault(d: Driver, host: Tab): Promise<void> {
+  // The page's load comes before the app renders its first screen.
+  await waitFor(d, host, button('Create a new vault'));
   await d.click(host, button('Create a new vault'));
   await waitFor(d, host, tid('recovery-phrase'));
   const words = await d.run(host, () =>
