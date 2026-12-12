@@ -146,8 +146,24 @@ To check the package a store installed (`extension.md` §8.2), run the check in 
 the store's own folder, and compare the manifest's hash with the release's:
 
 - **Firefox:** the package is `extensions/blindvault@allisson.github.io.xpi` in the profile's folder
-  (`about:support`, "Profile Folder"). Unzip it, remove `META-INF/` (AMO's signature), and run
-  `shasum -a 256 -c asset-manifest.txt`.
+  (`about:support`, "Profile Folder"), or the XPI AMO serves for its listing. Unzip it, remove
+  `META-INF/` (AMO's signature), add back the final newline AMO takes out of `manifest.json`
+  (D344), and run the check:
+
+```sh
+curl -sSL -o store.xpi 'https://addons.mozilla.org/firefox/downloads/latest/blindvault/latest.xpi'
+mkdir firefox && unzip -q store.xpi -d firefox
+rm -rf firefox/META-INF
+python3 - firefox/manifest.json <<'PY'
+import sys
+p = sys.argv[1]
+b = open(p, 'rb').read()
+assert not b.endswith(b'\n'), 'manifest.json already ends in a newline'
+open(p, 'wb').write(b + b'\n')
+PY
+(cd firefox && shasum -a 256 -c asset-manifest.txt)
+```
+
 - **Chrome:** the package is unpacked in `Extensions/<extension ID>/<manifest version>_0/` in the
   profile's folder (`chrome://version`, "Profile Path"); the CRX the store serves, a CRX3 header
   before the ZIP, downloads from its update endpoint. Copy the folder, or unzip the CRX, remove

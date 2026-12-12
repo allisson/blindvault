@@ -545,6 +545,10 @@ empty line. The check takes out exactly those bytes at that place and fails on a
 `manifest.json` is still checked against its line of `asset-manifest.txt`; every other file is
 served as built. The store adds no `key`.
 
+**What AMO rewrites (D344).** AMO serves `manifest.json` without its final newline. The check
+adds that newline back, asserting it is missing, so `manifest.json` is still checked against its
+line of `asset-manifest.txt`; every other file is served as built.
+
 ## 9. Onboarding, pairing and sync
 
 - The first screen is the app's (D198), with the three starts. In the extension it adds that the
