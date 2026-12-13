@@ -2,6 +2,7 @@ import { type Item, type TreeItem, type VaultSession } from '@blindvault/vault';
 import {
   type ReactNode,
   type RefObject,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -10,6 +11,7 @@ import {
 
 import { findNode, treeItems } from '../app/folders';
 import { hex } from '../app/ids';
+import { NO_MARKS, extend, markAll, marked, marksKey, marksScope, toggle } from '../app/marks';
 import { type Navigation } from '../app/nav';
 import { letter } from '../app/row';
 import { type SearchIndex } from '../app/search';
@@ -18,6 +20,7 @@ import { shortDate } from '../app/short-date';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
+import { BulkActions } from './BulkActions';
 import { Button, INPUT, Pill, ROW, describedBy } from './components';
 import { useFinePointer, useLayout } from './hooks';
 import { Icon } from './icons';
@@ -70,6 +73,9 @@ export function ItemList({
   const screen = useSyncExternalStore(nav.subscribe, nav.current);
   const list = useSyncExternalStore(nav.subscribe, nav.list);
   const rowsRef = useRef<HTMLUListElement>(null);
+  // Selection mode and its marks, in memory only; the shell goes on lock (D347).
+  const [selecting, setSelecting] = useState(false);
+  const [marks, setMarks] = useState(NO_MARKS);
   // Where the folder's overflow menu goes, beside New item (D315).
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   // The items' own buttons, in the order shown; a row's Copy is reached with Tab.
@@ -147,6 +153,35 @@ export function ItemList({
   const all = items.length;
   if (filter !== undefined) items = items.filter((row) => row.type === filter);
   const nothing = items.length + subfolders.length + trashedFolders.length === 0;
+  // Marks belong to the list as shown: another list, search or filter starts with none (D347).
+  const scope = marksScope(list, query, filter);
+  const shown = items.map((row) => hex(row.id));
+  const ids = new Map(items.map((row) => [hex(row.id), row.id]));
+  const markedIds = marked(marks, scope, shown);
+  const bulk = session.writable && items.length > 0;
+  const selectMode = selecting && bulk;
+  const leave = () => {
+    setSelecting(false);
+    setMarks(NO_MARKS);
+  };
+  // Esc leaves the mode wherever the focus is, as a click gives a row no focus in Safari; a search
+  // that clears on Esc keeps it (D347).
+  useEffect(() => {
+    if (!selectMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || marksKey(e) !== 'exit') return;
+      setSelecting(false);
+      setMarks(NO_MARKS);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [selectMode]);
+  const markRow = (id: string, range: boolean) => {
+    setSelecting(true);
+    setMarks(range ? extend(marks, scope, shown, id) : toggle(marks, scope, shown, id));
+  };
   // On a phone the folders are a pill's sheet, not a screen of their own (D254).
   const folderPill = layout === 'mobile' && list.name !== 'trash';
   // A desktop shows the types as chips, always in sight; a tablet and a phone as a pill (D316).
@@ -166,8 +201,24 @@ export function ItemList({
             {heading}
           </h2>
           <span ref={setMenu} className="contents" />
+          {bulk ? (
+            // An icon out of the mode, so a narrow pane keeps its heading; Done in it (D347).
+            <Button
+              variant={selectMode ? 'primary' : 'quiet'}
+              className={selectMode ? '' : 'px-2!'}
+              aria-label={selectMode ? undefined : m.bulk.select}
+              title={selectMode ? undefined : m.bulk.select}
+              data-testid="select-mode"
+              onClick={() => {
+                if (selectMode) leave();
+                else setSelecting(true);
+              }}
+            >
+              {selectMode ? m.bulk.done : <Icon name="square-check" />}
+            </Button>
+          ) : null}
           {/* On mobile, New item is the header's action (D245). */}
-          {list.name !== 'trash' && session.writable && layout !== 'mobile' ? (
+          {list.name !== 'trash' && session.writable && layout !== 'mobile' && !selectMode ? (
             <Button
               title={`${m.items.new} (N)`}
               aria-keyshortcuts="N"
@@ -314,6 +365,25 @@ export function ItemList({
         ) : null}
       </div>
       {status}
+      {selectMode ? (
+        <BulkActions
+          session={session}
+          trash={list.name === 'trash'}
+          marked={markedIds.flatMap((id) => {
+            const bytes = ids.get(id);
+            return bytes ? [bytes] : [];
+          })}
+          shown={shown.length}
+          onSelectAll={() => {
+            setMarks(markAll(scope, shown));
+          }}
+          onDone={(done) => {
+            leave();
+            for (const id of done) nav.close(id);
+          }}
+          onChange={onChange}
+        />
+      ) : null}
       {/* What the trash does with its records (D7, D94, D143), above what it holds. */}
       {list.name === 'trash' && !nothing ? (
         <p className="text-sm text-muted" data-testid="trash-intro">
@@ -429,10 +499,33 @@ export function ItemList({
         <ul
           ref={rowsRef}
           className="flex flex-col"
+          onKeyUp={(e) => {
+            // A button acts on Space's release: cancelling it there keeps the item closed and
+            // marks the row instead (D347). In the mode the row's own click marks it.
+            const el = e.target instanceof HTMLElement ? e.target : undefined;
+            const row = el?.hasAttribute('data-row') ? el.closest('li')?.dataset.id : undefined;
+            if (!bulk || selectMode || row === undefined || marksKey(e) !== 'toggle') return;
+            e.preventDefault();
+            markRow(row, false);
+          }}
           onKeyDown={(e) => {
+            const { target } = e;
+            // Selection mode's keys on a row (D347): Space marks, Ctrl/⌘ + A marks all.
+            const el = target instanceof HTMLElement ? target : undefined;
+            const key = bulk && el ? marksKey(e) : undefined;
+            if (key === 'all') {
+              e.preventDefault();
+              setSelecting(true);
+              setMarks(markAll(scope, shown));
+              return;
+            }
+            // Out of the mode, Space marks the row on its release, not opening it: see onKeyUp.
+            if (key === 'toggle' && !selectMode && el?.hasAttribute('data-row')) {
+              e.preventDefault();
+              return;
+            }
             // ↑/↓ and J/K move between the rows; above the first is the search (D251).
             const move = listMove(e);
-            const { target } = e;
             if (move === undefined || !(target instanceof HTMLElement)) return;
             const all = rows();
             const at = all.findIndex((row) => row.closest('li') === target.closest('li'));
@@ -447,13 +540,22 @@ export function ItemList({
             const id = hex(row.id);
             const group = letter(row.name);
             const entry = (
-              <li key={id}>
+              <li key={id} data-id={id}>
                 <ItemRow
                   name={row.name}
                   item={row.item}
                   selected={selected === id}
                   note={purged(row.purgeAt)}
-                  onSelect={() => {
+                  mark={selectMode ? { checked: markedIds.includes(id) } : undefined}
+                  onSelect={(e) => {
+                    // Ctrl/⌘ + click and Shift + click mark rows, in or out of the mode (D347).
+                    const mod = e.ctrlKey || e.metaKey;
+                    if (bulk && (selectMode || mod || e.shiftKey)) {
+                      markRow(id, e.shiftKey);
+                      return;
+                    }
+                    // Opening an item clears the marks.
+                    setMarks(NO_MARKS);
                     nav.select({ name: 'item', id: row.id });
                   }}
                   onCopy={copy}

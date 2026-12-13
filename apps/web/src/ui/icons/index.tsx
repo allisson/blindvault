@@ -338,6 +338,13 @@ const PATHS = {
       <path d="M12 18h.01" />
     </>
   ),
+  square: <rect width="18" height="18" x="3" y="3" rx="2" />,
+  'square-check': (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
   'sticky-note': (
     <>
       <path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z" />
