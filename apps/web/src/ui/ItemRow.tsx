@@ -1,5 +1,5 @@
 import { type Item } from '@blindvault/vault';
-import { useId } from 'react';
+import { type MouseEvent, useId } from 'react';
 
 import { avatar, rowPassword, subtitle } from '../app/row';
 import { useMessages } from '../i18n/context';
@@ -68,14 +68,18 @@ export function ItemRow({
   onSelect,
   onCopy,
   note,
+  mark,
 }: {
   readonly name: string;
   readonly item?: Item | undefined;
   /** Under the title in place of the subtitle: a trashed item's purge date (D318). */
   readonly note?: string | undefined;
   readonly selected: boolean;
-  readonly onSelect: () => void;
+  /** A click, or a press of Enter or Space; in selection mode it marks the row (D347). */
+  readonly onSelect: (e: MouseEvent<HTMLButtonElement>) => void;
   readonly onCopy: (password: string) => void;
+  /** In selection mode: whether the row is marked (D347). The row is then a checkbox. */
+  readonly mark?: { readonly checked: boolean } | undefined;
 }) {
   const m = useMessages();
   const id = useId();
@@ -83,16 +87,27 @@ export function ItemRow({
   const sub = note ?? (item ? subtitle(item) || (template ? m.templates[template] : '') : '');
   const password = item ? rowPassword(item) : undefined;
   return (
-    <div className="flex items-center gap-1 rounded-control pe-1 hover:bg-subtle has-aria-[current]:bg-accent-soft">
+    <div className="flex items-center gap-1 rounded-control pe-1 hover:bg-subtle has-aria-[current]:bg-accent-soft has-aria-checked:bg-accent-soft">
       <button
         type="button"
-        aria-current={selected ? 'true' : undefined}
+        aria-current={selected && !mark ? 'true' : undefined}
+        role={mark ? 'checkbox' : undefined}
+        aria-checked={mark ? mark.checked : undefined}
         data-row
         aria-describedby={sub ? id : undefined}
         className={`${TARGET} flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 text-left text-sm`}
         onClick={onSelect}
       >
-        <Avatar title={name} templateId={item?.templateId} />
+        {mark ? (
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center">
+            <Icon
+              name={mark.checked ? 'square-check' : 'square'}
+              className={mark.checked ? 'text-accent-text' : 'text-muted'}
+            />
+          </span>
+        ) : (
+          <Avatar title={name} templateId={item?.templateId} />
+        )}
         <span className="flex min-w-0 flex-col">
           <span data-testid="row-title" className="truncate font-medium">
             {name}
@@ -105,7 +120,7 @@ export function ItemRow({
           ) : null}
         </span>
       </button>
-      {password !== undefined ? (
+      {password !== undefined && !mark ? (
         <Button
           variant="quiet"
           aria-label={`${m.vault.copyPassword}: ${name}`}

@@ -101,6 +101,26 @@ export class SubtreeBlockedError extends VaultError {
   }
 }
 
+/** Why a bulk action refuses one marked item (D347): a write check, or the 32-tag limit. */
+export type BulkBlockedReason = BlockedReason | 'tag-limit';
+
+/** A marked item a bulk action would write but may not, and why. */
+export interface BulkBlockedItem {
+  readonly recordId: Uint8Array;
+  readonly reason: BulkBlockedReason;
+}
+
+/**
+ * A bulk action would write marked items it may not write (D347): the action is refused as a
+ * whole, nothing was written, and `records` lists them for the UI.
+ */
+export class BulkBlockedError extends VaultError {
+  override name = 'BulkBlockedError';
+  constructor(readonly records: readonly BulkBlockedItem[]) {
+    super(`bulk action blocked: ${String(records.length)} items`);
+  }
+}
+
 /**
  * Why Recovery Phrase regeneration is blocked (overview §5.4, D185): no Recovery Envelope (a D177
  * preview vault, D179), envelope metadata from a newer app version (D98), a held envelope beyond the
