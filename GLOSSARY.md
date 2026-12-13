@@ -126,6 +126,16 @@ Making a new item with another item's current content, its own identity and no h
 _pt-BR_: duplicar; duplicata (the new item)
 _Avoid_: clone, copy (within one vault)
 
+**Marked items**:
+The **Items** the user has picked in the item list for a **Bulk action**; unrelated to the item currently open.
+_pt-BR_: itens marcados
+_Avoid_: selection (that is the open item), batch, checked items
+
+**Bulk action**:
+One user action applied at once to every one of the **Marked items**.
+_pt-BR_: ação em massa
+_Avoid_: batch action, mass action, bulk edit
+
 ## Records
 
 **Record**:

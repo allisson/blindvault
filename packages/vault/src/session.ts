@@ -75,6 +75,8 @@ import {
 import {
   AttachmentCorruptError,
   type BlockedRecord,
+  BulkBlockedError,
+  type BulkBlockedItem,
   ContentInvalidError,
   ExportRejectedError,
   JoinRejectedError,
@@ -110,9 +112,12 @@ import {
   type Item,
   type ItemReading,
   type ReadOnlyRule,
+  TAGS_MAX,
+  TAG_MAX,
   TITLE_MAX,
   citedBlobIds,
   itemToCbor,
+  normalizeTags,
   readItem,
 } from './item';
 import {
@@ -843,6 +848,15 @@ function liveItem(item: ItemInput, folderId: Uint8Array | undefined): Item {
     ...(item.notes !== undefined ? { notes: item.notes } : {}),
     ...(folderId !== undefined ? { folderId } : {}),
   };
+}
+
+/** A tag a bulk action takes: normalized as stored, one tag of 1 to 64 code points (D347). */
+function bulkTag(tag: string): string {
+  const [normalized] = normalizeTags([tag]);
+  if (normalized === undefined || codePointLength(normalized) > TAG_MAX) {
+    throw new ContentInvalidError('tag');
+  }
+  return normalized;
 }
 
 function versionReading(content: CborMap): ItemReading {
@@ -3346,6 +3360,118 @@ export class VaultSession {
         .filter((h) => h !== write.header)
         .map((h) => ({ recordType: RecordType.itemVersion, recordId: h.recordId })),
     };
+  }
+
+  // --- bulk actions (D347) ---------------------------------------------------------------------
+
+  /** Sends the marked items to the trash in one commit, under one new `trashOperationId`. */
+  trashItems(ids: readonly Uint8Array[]): Promise<void> {
+    return this.#run(() => {
+      const op = randomId();
+      return this.#bulkPlan(this.#marked(ids, false), (item) =>
+        itemToCbor({ ...item, trashOperationId: op }, true),
+      );
+    }).then(() => undefined);
+  }
+
+  /** Restores the marked items from the trash in one commit, each as `restoreItem` does (D112). */
+  restoreItems(ids: readonly Uint8Array[]): Promise<void> {
+    return this.#run(() =>
+      this.#bulkPlan(this.#marked(ids, true), (item) => {
+        const parent = item.folderId ? this.#state.folders.get(idKey(item.folderId)) : undefined;
+        return itemToCbor(
+          liveItem(item, parent?.header.deleted ? undefined : item.folderId),
+          false,
+        );
+      }),
+    ).then(() => undefined);
+  }
+
+  /** Moves the marked items to `folderId` (absent: the vault root); returns how many moved. */
+  moveItems(ids: readonly Uint8Array[], folderId?: Uint8Array): Promise<number> {
+    return this.#run(() => {
+      const marked = this.#marked(ids, false);
+      if (folderId) this.#target(folderId);
+      return this.#bulkPlan(marked, (item) => itemToCbor(liveItem(item, folderId), false));
+    });
+  }
+
+  /** Adds one tag to the marked items lacking it, in any case; returns how many changed. */
+  addTag(ids: readonly Uint8Array[], tag: string): Promise<number> {
+    return this.#run(() => {
+      const added = bulkTag(tag);
+      const marked = this.#marked(ids, false);
+      const key = added.toLowerCase();
+      const full = marked.filter(({ reading: { item } }) => {
+        return item.tags.length >= TAGS_MAX && !item.tags.some((t) => t.toLowerCase() === key);
+      });
+      if (full.length > 0) {
+        throw new BulkBlockedError(
+          full.map((h) => ({ recordId: h.header.recordId.slice(), reason: 'tag-limit' as const })),
+        );
+      }
+      return this.#bulkPlan(marked, (item) =>
+        itemToCbor(
+          liveItem({ ...item, tags: normalizeTags([...item.tags, added]) }, item.folderId),
+          false,
+        ),
+      );
+    });
+  }
+
+  /** Removes one tag, in any case, from the marked items; returns how many changed. */
+  removeTag(ids: readonly Uint8Array[], tag: string): Promise<number> {
+    return this.#run(() => {
+      const key = bulkTag(tag).toLowerCase();
+      return this.#bulkPlan(this.#marked(ids, false), (item) => {
+        const tags = item.tags.filter((t) => t.toLowerCase() !== key);
+        return itemToCbor(liveItem({ ...item, tags }, item.folderId), false);
+      });
+    });
+  }
+
+  /**
+   * The marked items, each held once and every one writable in the trash state asked, or a
+   * refusal of the whole action listing those that are not.
+   */
+  #marked(ids: readonly Uint8Array[], inTrash: boolean): LiveItem[] {
+    if (ids.length === 0) throw new RangeError('no marked items');
+    const seen = new Set<string>();
+    const marked: LiveItem[] = [];
+    const blocked: BulkBlockedItem[] = [];
+    for (const id of ids) {
+      const key = idKey(id);
+      if (seen.has(key)) throw new RangeError('an item is marked twice');
+      seen.add(key);
+      const held = this.#state.items.get(key);
+      if (!held) throw new RecordNotFoundError();
+      let reason: BulkBlockedItem['reason'] | undefined;
+      if (!held.content || !held.reading) reason = 'purged';
+      else if (held.reading.readOnly) reason = 'newer-content';
+      else if (this.#clock.beyondBound(held.header.hlc)) reason = 'future-clock';
+      else if (held.header.deleted !== inTrash) reason = inTrash ? 'not-in-trash' : 'in-trash';
+      if (reason) blocked.push({ recordId: held.header.recordId.slice(), reason });
+      else marked.push(held as LiveItem);
+    }
+    if (blocked.length > 0) throw new BulkBlockedError(blocked);
+    return marked;
+  }
+
+  /** One commit replacing each marked item whose content `change` alters; counts them. */
+  #bulkPlan(marked: readonly LiveItem[], change: (item: Item) => CborMap): Plan<number> {
+    const writes: Write[] = [];
+    const deletes: RecordKey[] = [];
+    let changed = 0;
+    for (const held of marked) {
+      const content = change(held.reading.item);
+      if (sameContent(content, held.content)) continue;
+      // Only a trashed item holds a `trashOperationId` (record-content.md §6).
+      const plan = this.#replace(held, content, content.has('trashOperationId'));
+      writes.push(...plan.writes);
+      deletes.push(...plan.deletes);
+      changed++;
+    }
+    return { writes, deletes, result: changed };
   }
 
   // --- import ----------------------------------------------------------------------------------

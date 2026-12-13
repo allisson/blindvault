@@ -71,6 +71,7 @@ import vectors from '../test-vectors/content-v1.json' with { type: 'json' };
 import { sealAttachment } from './attachment';
 import {
   AttachmentCorruptError,
+  BulkBlockedError,
   ContentInvalidError,
   ExportRejectedError,
   HlcReadOnlyError,
@@ -4360,6 +4361,11 @@ describe('lock (CRYPTO-INV-010)', () => {
       updateItem: () => session.updateItem(itemId, login('x')),
       trashItem: () => session.trashItem(itemId),
       restoreItem: () => session.restoreItem(itemId),
+      trashItems: () => session.trashItems([itemId]),
+      restoreItems: () => session.restoreItems([itemId]),
+      moveItems: () => session.moveItems([itemId]),
+      addTag: () => session.addTag([itemId], 'x'),
+      removeTag: () => session.removeTag([itemId], 'x'),
       restoreVersion: () => session.restoreVersion(itemId, versionId),
       createFolder: () => session.createFolder('Home'),
       importItems: () => session.importItems('Imported', [{ item: login(), folder: [] }]),
@@ -7397,5 +7403,263 @@ describe('attachments in the UI (attachments.md §2, §3, §7, D278)', () => {
     session.lock();
     await expect(opening).rejects.toThrow(VaultLockedError);
     await expect(holding_).rejects.toThrow(VaultLockedError);
+  });
+});
+
+describe('bulk actions (D347)', () => {
+  async function three() {
+    const { session, store, clock } = await create();
+    const ids = [
+      await session.createItem(login('A')),
+      await session.createItem(login('B')),
+      await session.createItem(login('C')),
+    ];
+    return { session, store, clock, ids };
+  }
+
+  /** Plants an item from a newer app version next to `session`'s, unlocking again. */
+  async function withNewer(store: MemoryStore, session: VaultSession) {
+    const newer = randomId();
+    const content = itemToCbor(login('Newer'), false);
+    content.set('color', 'red');
+    plant(store, keysOf(store), RecordType.item, newer, hlcAt(T0), false, content);
+    session.lock();
+    return { newer, s: await unlock(store) };
+  }
+
+  it('trashes the marked items in one commit under one trash operation, each with a version (D14, D6)', async () => {
+    const { session, store, ids } = await three();
+    const commits = store.commits.length;
+    await session.trashItems(ids);
+    expect(store.commits).toHaveLength(commits + 1);
+    const ops = ids.map((id) => must(session.item(id)?.item?.trashOperationId));
+    expect(ids.every((id) => session.item(id)?.inTrash)).toBe(true);
+    expect(new Set(ops.map(idKey)).size).toBe(1);
+    for (const id of ids) expect(await session.versions(id)).toHaveLength(1);
+  });
+
+  it('issues strictly increasing HLCs to the records of one bulk commit (CRYPTO-INV-020)', async () => {
+    const { session, ids } = await three();
+    await session.trashItems(ids);
+    const hlcs = ids.map((id) => must(session.item(id)).hlc);
+    for (let i = 1; i < hlcs.length; i++) {
+      expect(compareHlc(must(hlcs[i - 1]), must(hlcs[i]))).toBeLessThan(0);
+    }
+  });
+
+  it('keeps each item of a bulk trash restorable on its own, and restores the rest in bulk (D106)', async () => {
+    const { session, store, ids } = await three();
+    const [a, b, c] = ids as [Uint8Array, Uint8Array, Uint8Array];
+    await session.trashItems(ids);
+    await session.restoreItem(a);
+    expect(session.item(a)?.inTrash).toBe(false);
+    expect(session.item(b)?.inTrash).toBe(true);
+    const commits = store.commits.length;
+    await session.restoreItems([b, c]);
+    expect(store.commits).toHaveLength(commits + 1);
+    for (const id of ids) {
+      expect(session.item(id)?.inTrash).toBe(false);
+      expect(session.item(id)?.item?.trashOperationId).toBeUndefined();
+    }
+    // Each tombstone was overwritten by a newer live write, never removed (CRYPTO-INV-013).
+    expect(
+      store.commits.flatMap((x) => x.delete).filter((k) => k.recordType === RecordType.item),
+    ).toEqual([]);
+  });
+
+  it('restores to the vault root an item whose folder stays in the trash (D112)', async () => {
+    const { session } = await create();
+    const work = await session.createFolder('Work');
+    const id = await session.createItem({ ...login(), folderId: work });
+    await session.trashItems([id]);
+    await session.trashFolder(work);
+    await session.restoreItems([id]);
+    expect(session.item(id)?.item?.folderId).toBeUndefined();
+  });
+
+  it('moves the marked items to a folder or the vault root, skipping those already there', async () => {
+    const { session, store, ids } = await three();
+    const [a, b, c] = ids as [Uint8Array, Uint8Array, Uint8Array];
+    const work = await session.createFolder('Work');
+    await session.updateItem(a, { ...login('A'), folderId: work });
+    const before = (await session.versions(a)).length;
+    expect(await session.moveItems(ids, work)).toBe(2);
+    for (const id of ids) expect(session.item(id)?.item?.folderId).toEqual(work);
+    expect(await session.versions(a)).toHaveLength(before);
+    expect(await session.versions(b)).toHaveLength(1);
+    expect(await session.moveItems([b, c])).toBe(2);
+    expect(session.item(b)?.item?.folderId).toBeUndefined();
+    const commits = store.commits.length;
+    expect(await session.moveItems([b, c])).toBe(0);
+    expect(store.commits).toHaveLength(commits);
+  });
+
+  it('refuses a move into a folder in the trash or one it does not hold, writing nothing (D171)', async () => {
+    const { session, store, ids } = await three();
+    const gone = await session.createFolder('Gone');
+    await session.trashFolder(gone);
+    const commits = store.commits.length;
+    await expect(session.moveItems(ids, gone)).rejects.toThrow(new RecordBlockedError('in-trash'));
+    await expect(session.moveItems(ids, randomId())).rejects.toThrow(RecordNotFoundError);
+    expect(store.commits).toHaveLength(commits);
+  });
+
+  it('adds one tag, normalized, to the items lacking it in any case, and removes it again', async () => {
+    const { session, store, ids } = await three();
+    const [a, b] = ids as [Uint8Array, Uint8Array, Uint8Array];
+    await session.updateItem(a, { ...login('A'), tags: ['Work'] });
+    expect(await session.addTag(ids, '  work ')).toBe(2);
+    expect(session.item(a)?.item?.tags).toEqual(['Work']);
+    expect(session.item(b)?.item?.tags).toEqual(['work']);
+    const commits = store.commits.length;
+    expect(await session.addTag(ids, 'WORK')).toBe(0);
+    expect(store.commits).toHaveLength(commits);
+    expect(await session.removeTag(ids, 'wOrK')).toBe(3);
+    for (const id of ids) expect(session.item(id)?.item?.tags).toEqual([]);
+    expect(await session.removeTag(ids, 'work')).toBe(0);
+    expect(store.commits).toHaveLength(commits + 1);
+  });
+
+  it('refuses an empty or oversized tag, writing nothing', async () => {
+    const { session, store, ids } = await three();
+    const commits = store.commits.length;
+    for (const tag of ['', '   ', 'x'.repeat(65)]) {
+      await expect(session.addTag(ids, tag)).rejects.toThrow(ContentInvalidError);
+      await expect(session.removeTag(ids, tag)).rejects.toThrow(ContentInvalidError);
+    }
+    expect(store.commits).toHaveLength(commits);
+  });
+
+  it('refuses the whole tag action when an item would pass 32 tags, naming it (Q11)', async () => {
+    const { session, store, ids } = await three();
+    const [a] = ids as [Uint8Array, Uint8Array, Uint8Array];
+    const full = Array.from({ length: 32 }, (_, i) => `t${String(i).padStart(2, '0')}`);
+    await session.updateItem(a, { ...login('A'), tags: full });
+    const commits = store.commits.length;
+    const error = await session.addTag(ids, 'new').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BulkBlockedError);
+    expect((error as BulkBlockedError).records.map((r) => [idKey(r.recordId), r.reason])).toEqual([
+      [idKey(a), 'tag-limit'],
+    ]);
+    expect(store.commits).toHaveLength(commits);
+    // A tag the full item already holds changes nothing there, so it is no limit.
+    expect(await session.addTag(ids, 'T00')).toBe(2);
+  });
+
+  it('refuses every bulk action as a whole for an item from a newer app version (D52)', async () => {
+    const { session, store, ids } = await three();
+    const { newer, s } = await withNewer(store, session);
+    const marked = [...ids, newer];
+    const commits = store.commits.length;
+    for (const action of [
+      () => s.trashItems(marked),
+      () => s.moveItems(marked),
+      () => s.addTag(marked, 'x'),
+      () => s.removeTag(marked, 'x'),
+    ]) {
+      const error = await action().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BulkBlockedError);
+      expect((error as BulkBlockedError).records.map((r) => [idKey(r.recordId), r.reason])).toEqual(
+        [[idKey(newer), 'newer-content']],
+      );
+    }
+    expect(store.commits).toHaveLength(commits);
+    expect(ids.every((id) => s.item(id)?.inTrash === false)).toBe(true);
+  });
+
+  it('refuses a bulk action holding an item beyond the future-clock bound (CRYPTO-INV-022)', async () => {
+    const { session, store, clock, ids } = await three();
+    const ahead = randomId();
+    plant(
+      store,
+      keysOf(store),
+      RecordType.item,
+      ahead,
+      hlcAt(T0 + FUTURE_CLOCK_BOUND_MS + 1),
+      false,
+      itemToCbor(login('Ahead'), false),
+    );
+    session.lock();
+    const s = await unlock(store, clock);
+    const commits = store.commits.length;
+    const error = await s.trashItems([...ids, ahead]).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BulkBlockedError);
+    expect((error as BulkBlockedError).records.map((r) => r.reason)).toEqual(['future-clock']);
+    expect(store.commits).toHaveLength(commits);
+  });
+
+  it('refuses a trash of an item already in the trash and a restore of a live one, as a whole', async () => {
+    const { session, store, ids } = await three();
+    const [a, b, c] = ids as [Uint8Array, Uint8Array, Uint8Array];
+    await session.trashItem(a);
+    const commits = store.commits.length;
+    const trashing = await session.trashItems(ids).catch((e: unknown) => e);
+    expect(
+      (trashing as BulkBlockedError).records.map((r) => [idKey(r.recordId), r.reason]),
+    ).toEqual([[idKey(a), 'in-trash']]);
+    const restoring = await session.restoreItems([a, b, c]).catch((e: unknown) => e);
+    expect((restoring as BulkBlockedError).records.map((r) => r.reason)).toEqual([
+      'not-in-trash',
+      'not-in-trash',
+    ]);
+    for (const action of [() => session.moveItems(ids), () => session.addTag(ids, 'x')]) {
+      await expect(action()).rejects.toBeInstanceOf(BulkBlockedError);
+    }
+    expect(store.commits).toHaveLength(commits);
+  });
+
+  it('refuses a bulk restore holding a purged tombstone, as a whole (D7)', async () => {
+    const { session, store, ids } = await three();
+    const [a] = ids as [Uint8Array, Uint8Array, Uint8Array];
+    await session.trashItem(a);
+    const purged = randomId();
+    plantPurged(store, keysOf(store), purged, hlcAt(T0 - 40 * DAY));
+    session.lock();
+    const s = await unlock(store);
+    const commits = store.commits.length;
+    const error = await s.restoreItems([a, purged]).catch((e: unknown) => e);
+    expect((error as BulkBlockedError).records.map((r) => [idKey(r.recordId), r.reason])).toEqual([
+      [idKey(purged), 'purged'],
+    ]);
+    expect(store.commits).toHaveLength(commits);
+    expect(s.item(a)?.inTrash).toBe(true);
+  });
+
+  it('refuses an unknown, repeated or empty list of marked items, writing nothing', async () => {
+    const { session, store, ids } = await three();
+    const [a] = ids as [Uint8Array, Uint8Array, Uint8Array];
+    const commits = store.commits.length;
+    await expect(session.trashItems([a, randomId()])).rejects.toThrow(RecordNotFoundError);
+    await expect(session.trashItems([a, a.slice()])).rejects.toThrow(RangeError);
+    await expect(session.trashItems([])).rejects.toThrow(RangeError);
+    await expect(session.moveItems([])).rejects.toThrow(RangeError);
+    expect(store.commits).toHaveLength(commits);
+  });
+
+  it('refuses every bulk action while the vault is read-only (D73)', async () => {
+    const clock = new Clock(T0 + 2 * DAY);
+    const { session, store } = await create(clock);
+    const id = await session.createItem(login());
+    const work = await session.createFolder('Work');
+    clock.t = T0;
+    const behind = await unlock(store, clock);
+    const commits = store.commits.length;
+    for (const action of [
+      () => behind.trashItems([id]),
+      () => behind.moveItems([id], work),
+      () => behind.addTag([id], 'x'),
+    ]) {
+      await expect(action()).rejects.toThrow();
+    }
+    expect(store.commits).toHaveLength(commits);
+  });
+
+  it('writes nothing once the vault locks before the bulk action runs (CRYPTO-INV-010)', async () => {
+    const { session, store, ids } = await three();
+    const commits = store.commits.length;
+    const trashing = session.trashItems(ids);
+    session.lock();
+    await expect(trashing).rejects.toThrow(VaultLockedError);
+    expect(store.commits).toHaveLength(commits);
   });
 });
