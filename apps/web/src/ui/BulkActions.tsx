@@ -41,7 +41,8 @@ export function BulkActions({
   const { messages: m, language } = useLanguage();
   const toast = useToast();
   const [form, setForm] = useState<Form>('none');
-  const [working, setWorking] = useState(false);
+  // The action being written, which shows busy until the session answers.
+  const [working, setWorking] = useState<'trash' | 'restore' | 'form'>();
   const [error, setError] = useState<string>();
   const [target, setTarget] = useState('');
   const [tag, setTag] = useState('');
@@ -49,20 +50,24 @@ export function BulkActions({
   const count = marked.length;
   const none = count === 0;
 
-  const run = (write: () => Promise<unknown>, done: string) => {
-    setWorking(true);
+  const run = (
+    write: () => Promise<unknown>,
+    done: string,
+    action: 'trash' | 'restore' | 'form' = 'form',
+  ) => {
+    setWorking(action);
     setError(undefined);
     const ids = [...marked];
     write().then(
       (changed) => {
-        setWorking(false);
+        setWorking(undefined);
         setForm('none');
         onChange();
         onDone(ids);
         toast(format(done, { count: String(typeof changed === 'number' ? changed : ids.length) }));
       },
       (e: unknown) => {
-        setWorking(false);
+        setWorking(undefined);
         setError(bulkError(e, m));
       },
     );
@@ -106,9 +111,10 @@ export function BulkActions({
         {trash ? (
           <Button
             variant="secondary"
-            disabled={none || working}
+            disabled={none || working !== undefined}
+            busy={working === 'restore'}
             onClick={() => {
-              run(() => session.restoreItems(marked), m.bulk.restored);
+              run(() => session.restoreItems(marked), m.bulk.restored, 'restore');
             }}
           >
             <Icon name="rotate-ccw" className="me-2" />
@@ -118,7 +124,7 @@ export function BulkActions({
           <>
             <Button
               variant="secondary"
-              disabled={none || working}
+              disabled={none || working !== undefined}
               aria-expanded={form === 'move'}
               onClick={() => {
                 open('move');
@@ -129,7 +135,7 @@ export function BulkActions({
             </Button>
             <Button
               variant="secondary"
-              disabled={none || working}
+              disabled={none || working !== undefined}
               aria-expanded={form === 'add'}
               onClick={() => {
                 open('add');
@@ -140,7 +146,7 @@ export function BulkActions({
             </Button>
             <Button
               variant="secondary"
-              disabled={none || working}
+              disabled={none || working !== undefined}
               aria-expanded={form === 'remove'}
               onClick={() => {
                 open('remove');
@@ -152,9 +158,10 @@ export function BulkActions({
             <Button
               variant="secondary"
               className="text-danger!"
-              disabled={none || working}
+              disabled={none || working !== undefined}
+              busy={working === 'trash'}
               onClick={() => {
-                run(() => session.trashItems(marked), m.bulk.trashed);
+                run(() => session.trashItems(marked), m.bulk.trashed, 'trash');
               }}
             >
               <Icon name="trash-2" className="me-2" />
@@ -191,7 +198,7 @@ export function BulkActions({
               ))}
             </select>
           </label>
-          <Button type="submit" disabled={none} busy={working}>
+          <Button type="submit" disabled={none} busy={working === 'form'}>
             {m.folders.move}
           </Button>
         </form>
@@ -218,7 +225,7 @@ export function BulkActions({
               data-testid="bulk-tag"
             />
           </label>
-          <Button type="submit" disabled={none || tag.trim() === ''} busy={working}>
+          <Button type="submit" disabled={none || tag.trim() === ''} busy={working === 'form'}>
             {m.bulk.apply}
           </Button>
         </form>
@@ -252,7 +259,7 @@ export function BulkActions({
                 ))}
               </select>
             </label>
-            <Button type="submit" disabled={none} busy={working}>
+            <Button type="submit" disabled={none} busy={working === 'form'}>
               {m.bulk.apply}
             </Button>
           </form>

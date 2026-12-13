@@ -1778,3 +1778,45 @@ describe('a reconnection payload of another session or to another device (sync-p
     expect(atX).toEqual({ message: answer.message, refused: ['not-from-peer'] });
   });
 });
+
+// The load measurement of D347: opt-in, since building 42,000 records takes minutes. Run it with
+// `BV_LOAD_TEST=1 pnpm --filter @blindvault/tests exec vitest run sync.test.ts -t 'in bulk'`.
+describe.skipIf(!process.env.BV_LOAD_TEST)('a bulk action on a large vault (D347)', () => {
+  const ITEMS = 2000;
+
+  it(
+    'brings a bulk trash of 2,000 items × 20 versions to the other device in one live transfer',
+    async () => {
+      const { clock, x, y, shared } = await peers();
+      const ids = [shared];
+      for (let i = 1; i < ITEMS; i++) ids.push(await x.createItem(login(`Item ${String(i)}`)));
+      // Each bulk tag stores one Item Version of every item: 20 of them fill every history.
+      for (let i = 0; i < HISTORY_LIMIT; i++) {
+        clock.t += MINUTE;
+        expect(await x.addTag(ids, `t${String(i)}`)).toBe(ITEMS);
+      }
+      for (const id of ids.slice(0, 3)) expect(await history(x, id)).toHaveLength(HISTORY_LIMIT);
+      await sync(x, y);
+      expect(await held(y)).toEqual(await held(x));
+
+      const live = await liveSync(x, y);
+      clock.t += MINUTE;
+      const start = performance.now();
+      await x.trashItems(ids);
+      const committed = performance.now() - start;
+      await vi.waitFor(
+        () => {
+          expect(ids.every((id) => y.item(id)?.inTrash)).toBe(true);
+        },
+        { timeout: 10 * MINUTE, interval: 50 },
+      );
+      const arrived = performance.now() - start;
+      expect(await held(y)).toEqual(await held(x));
+      await live.end();
+      console.log(
+        `[load] node, fake-indexeddb: bulk trash of ${String(ITEMS)} items committed in ${String(Math.round(committed))} ms, merged on the other device after ${String(Math.round(arrived))} ms`,
+      );
+    },
+    30 * MINUTE,
+  );
+});
