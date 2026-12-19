@@ -38,6 +38,13 @@ export {
   toFrames,
 } from './frames';
 export { type LinkFields } from './link-fields';
+export {
+  type Mailbox,
+  type MemoryRelay,
+  type MemoryRelayOptions,
+  RELAY_TOPIC_LENGTH,
+  memoryRelay,
+} from './mailbox';
 export { type Direction, type MemoryPair, type MemoryPairOptions, memoryPair } from './memory';
 export { type MemoryBlobStore, memoryBlobStore } from './memory-blobs';
 export {
