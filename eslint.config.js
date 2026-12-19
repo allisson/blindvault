@@ -90,6 +90,28 @@ export default defineConfig(
     rules: { 'no-console': 'error' },
   },
   {
+    // D350: `connect-src` allows `wss:` for the relays, so only the mailbox adapters open a
+    // WebSocket, through packages/sync/src/websocket.ts. Nothing else the app ships names it.
+    files: ['apps/*/src/**', 'apps/web/public/**', 'packages/*/src/**'],
+    ignores: ['packages/sync/src/websocket.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'WebSocket',
+          message: 'Only packages/sync/src/websocket.ts opens a WebSocket (D350).',
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[property.name='WebSocket']",
+          message: 'Only packages/sync/src/websocket.ts opens a WebSocket (D350).',
+        },
+      ],
+    },
+  },
+  {
     // packages/storage persists sealed records and Local Config: crypto types only, no domain, no UI.
     files: ['packages/storage/**'],
     rules: {

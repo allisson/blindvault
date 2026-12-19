@@ -3,7 +3,7 @@ import { type ReadResult, prepareZXingModule, readBarcodes } from 'zxing-wasm/re
 // Reads a QR code from a camera frame, with zxing-wasm alone (D208): Safari has no BarcodeDetector,
 // and one decoder behaves the same in every engine. The library would fetch its WASM from a CDN by
 // default; the app always passes where its own copy is served (`qr-wasm.ts`), and the CSP's
-// `connect-src 'self'` refuses any other origin anyway.
+// `connect-src`, this origin and `wss:` only (D350), refuses that fetch anyway.
 
 /** The RGBA pixels of a frame, as `ImageData` holds them. */
 export interface Pixels {

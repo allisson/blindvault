@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { CryptoNotReadyError, EncodingError } from './errors';
-import { ID_LENGTH, initCrypto, lib, randomBytes, randomId } from './sodium';
+import { ID_LENGTH, initCrypto, lib, randomBytes, randomId, sha256 } from './sodium';
 
 describe('libsodium initialization', () => {
   it('refuses every operation before initCrypto() resolves', () => {
@@ -34,5 +34,20 @@ describe('RNG', () => {
   it.each([0, -1, 1.5, Number.NaN, 2 ** 53])('rejects length %s', async (length) => {
     await initCrypto();
     expect(() => randomBytes(length)).toThrow(EncodingError);
+  });
+});
+
+describe('SHA-256', () => {
+  const hex = (bytes: Uint8Array) =>
+    Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+  it('matches the FIPS 180-2 vectors', async () => {
+    await initCrypto();
+    expect(hex(sha256(new Uint8Array(0)))).toBe(
+      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    );
+    expect(hex(sha256(new TextEncoder().encode('abc')))).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
   });
 });

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { startScreen } from './create';
 
-// The policy of overview §11 (D83, D91), written out here rather than imported from the build.
+// The policy of overview §11 (D83, D91, D350), written out here rather than imported from the build.
 const POLICY = [
   "default-src 'none'",
   "script-src 'self' 'wasm-unsafe-eval'",
@@ -10,7 +10,7 @@ const POLICY = [
   "img-src 'self' data: blob:",
   "worker-src 'self'",
   "manifest-src 'self'",
-  "connect-src 'self'",
+  "connect-src 'self' wss:",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",
@@ -46,7 +46,7 @@ test('blocks an inline script, and a connection and an image to another origin (
   page,
 }) => {
   const outside: string[] = [];
-  await page.route('https://outside.test/**', (route) => {
+  await page.route(/^https?:\/\/outside\.test\//, (route) => {
     outside.push(route.request().url());
     return route.fulfill({
       status: 200,
@@ -69,7 +69,8 @@ test('blocks an inline script, and a connection and an image to another origin (
     } catch {
       // Trusted Types refuse the script text itself where they are enforced.
     }
-    const fetched = await fetch('https://outside.test/connect').then(
+    // `http:`, since WebKit lets `wss:` match `https:` (D353): the test below covers that.
+    const fetched = await fetch('http://outside.test/connect').then(
       () => true,
       () => false,
     );
@@ -133,6 +134,61 @@ test('loads its fonts from its own origin and blocks a font from another (D316)'
   const loaded = fonts.filter((url) => !url.startsWith('https://outside.test/'));
   expect(loaded.length).toBeGreaterThan(0);
   for (const url of loaded) expect(new URL(url).origin).toBe(new URL(baseURL ?? '').origin);
+});
+
+// The relays are the user's (D349), so `connect-src` allows any `wss:` host (D350). CSP Level 3 also
+// matches `wss:` against `https:`, which WebKit follows and Chromium and Firefox do not (D353): the
+// test pins each engine, so a change in one fails here. `ws:` and `http:` stay closed everywhere.
+// No `routeWebSocket`: it replaces the page's WebSocket, which the CSP would then never see.
+test('allows wss: and refuses ws: and http: to another host; https: only in WebKit (D350, D353)', async ({
+  page,
+  browserName,
+}) => {
+  const outside: string[] = [];
+  await page.route(/^https?:\/\/outside\.test\//, (route) => {
+    outside.push(route.request().url());
+    return route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      body: 'ok',
+    });
+  });
+  await page.goto('/');
+  await startScreen(page);
+  const result = await page.evaluate(async () => {
+    const violations: string[] = [];
+    document.addEventListener('securitypolicyviolation', (e) => {
+      violations.push(`${e.effectiveDirective} ${e.blockedURI}`);
+    });
+    const fetched = (url: string) =>
+      fetch(url).then(
+        () => true,
+        () => false,
+      );
+    const http = await fetched('http://outside.test/connect');
+    const https = await fetched('https://outside.test/connect');
+    const open = (url: string) => {
+      try {
+        new WebSocket(url).onerror = () => undefined;
+      } catch {
+        // Some engines throw on a connection the CSP refuses; the violation is reported either way.
+      }
+    };
+    open('ws://outside.test/');
+    open('wss://relay.invalid/');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return { http, https, violations };
+  });
+  const refused = (prefix: string) =>
+    result.violations.some((each) => each.startsWith(`connect-src ${prefix}`));
+  const webkit = browserName === 'webkit';
+  expect(result.http).toBe(false);
+  expect(refused('http://outside.test')).toBe(true);
+  expect(result.https).toBe(webkit);
+  expect(refused('https://outside.test')).toBe(!webkit);
+  expect(refused('ws://outside.test'), result.violations.join(', ')).toBe(true);
+  expect(refused('wss://relay.invalid'), result.violations.join(', ')).toBe(false);
+  expect(outside).toEqual(webkit ? ['https://outside.test/connect'] : []);
 });
 
 test('requires Trusted Types where the browser supports them (D83)', async ({ page }) => {

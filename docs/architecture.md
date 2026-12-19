@@ -522,7 +522,7 @@ every project through the references in the root `tsconfig.json`.
   `ui/Qr.tsx` draws it (`QrCode`) and scans the other device's (`QrScanner`). `app/qr-reader.ts`
   wraps `zxing-wasm/reader` for QR codes only, and `app/qr-wasm.ts` points it at the WASM file the
   build emits under `assets/` and compiles it at startup, before the first unlock (D142, D334); the library's default
-  `locateFile` would fetch it from jsDelivr, which `connect-src 'self'` refuses anyway. `app/camera.ts`
+  `locateFile` would fetch it from jsDelivr, which `connect-src` (this origin and `wss:` only, D350) refuses anyway. `app/camera.ts`
   opens the camera and sorts its failures into `denied`, `none` and `failed`. The scanner reads a
   frame every 200 ms, at most 640 pixels wide, hands each text to the same `pairingAnswer` or
   `joinOffer` as a paste, and stops every track on success or unmount. Vitest reads back the drawn
@@ -587,6 +587,17 @@ every project through the references in the root `tsconfig.json`.
   `receiveReconnection` takes the first payload that opens and reports the others. `src/reconnect.ts`
   now seals to and opens from the bytes `version ‖ m`; `encodeReconnectionText` and
   `decodeReconnectionText` hold the base45 of the manual delivery. No new dependency.
+- **Mailbox and the Nostr adapter (Phase 12, `packages/sync`, D350, D351, D352).** `src/mailbox.ts`
+  defines `Mailbox` (publish, subscribe, close over a 32-byte topic), `memoryRelay()` for the
+  protocol tests and `mailboxFilter`, which drops bytes out of bounds or seen in the last 10
+  minutes, 1,000 at most. `src/relay-socket.ts` keeps one relay connected on the schedule of
+  `sync-protocol.md` §4.5 over an injected `OpenRelaySocket`; `src/websocket.ts` is the browser's
+  WebSocket behind it and the one file an ESLint rule lets name `WebSocket`. `src/nostr.ts`
+  (`nostrMailbox`) signs each event with a fresh key through `@noble/curves`, the key and the
+  auxiliary randomness from libsodium, and the event `id` through `sha256` of `packages/crypto`,
+  libsodium's `crypto_hash_sha256`. The unit tests serve the relays through a fake socket; the
+  signature is checked against the BIP-340 vectors in `test-vectors/bip340.csv`, from
+  `bitcoin/bips`.
 - **Manual sync flow (Phase 5, D216).** `packages/sync/src/connection.ts` has a link level,
   `offerLink` and `answerLink`, over the `LinkFields` both payloads share; `startInitiator` and
   `startResponder` build the pairing payload on it, with its bytes unchanged. `packages/vault`

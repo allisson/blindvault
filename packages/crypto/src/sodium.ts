@@ -24,6 +24,11 @@ export function randomBytes(length: number): Uint8Array {
   return lib().randombytes_buf(length);
 }
 
+/** SHA-256 of `bytes`, for formats outside BlindVault that name it (a Nostr event's `id`, D351). */
+export function sha256(bytes: Uint8Array): Uint8Array {
+  return lib().crypto_hash_sha256(bytes);
+}
+
 export const ID_LENGTH = 16;
 
 /** A random 16-byte identifier (`vaultId`, `localConfigId`, item and folder IDs, …). */
