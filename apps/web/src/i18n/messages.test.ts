@@ -79,6 +79,19 @@ describe('UI copy (D165)', () => {
     );
   });
 
+  it('never makes a {count} agree with a plural that a count of 1 contradicts', () => {
+    for (const language of LANGUAGES) {
+      for (const [path, value] of leaves(MESSAGES[language])) {
+        expect(String(value), path).not.toMatch(/\{count\} \p{L}/u);
+      }
+    }
+    expect(format(MESSAGES.en.bulk.count, { count: '1' })).toBe('Items marked: 1');
+    expect(format(MESSAGES['pt-BR'].bulk.count, { count: '1' })).toBe('Itens marcados: 1');
+    expect(format(MESSAGES['pt-BR'].readmission.rejected, { n: '1', records: 'Item ab' })).toBe(
+      'Registros do outro aparelho rejeitados e não mesclados (1): Item ab. O resto foi mesclado.',
+    );
+  });
+
   it('fills placeholders, leaving unknown ones as they are', () => {
     expect(format('{bits} bits, {x}', { bits: '66' })).toBe('66 bits, {x}');
   });
