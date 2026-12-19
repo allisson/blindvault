@@ -621,8 +621,8 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ### Tasks
 
-- [ ] How the CSP's `connect-src 'self'` lets the app reach the relays the user configures, in Caddy, nginx, `_headers` and the extension, decided in a new decision first (D348)
-- [ ] `@noble/curves` (secp256k1 Schnorr, for Nostr) justified in `docs/architecture.md` and explicitly approved as a security-sensitive dependency (D348)
+- [x] How the CSP's `connect-src 'self'` lets the app reach the relays the user configures, in Caddy, nginx, `_headers` and the extension, decided in a new decision first (D348, D350)
+- [x] `@noble/curves` (secp256k1 Schnorr, for Nostr) justified in `docs/architecture.md` and explicitly approved as a security-sensitive dependency (D348, D350)
 - [ ] `sync-protocol.md`: the mailbox interface and each adapter's wire format (the Nostr event and its tags, the MQTT topic), the relay settings in Local Config and their format version (D164), before any code
 - [ ] `K_relayTopic` (`bvmaster`, ID 6) and the relay topic in `packages/crypto`, with a vector in `crypto-v1.json` (`crypto-spec.md` §5, D349)
 - [ ] Mailbox interface in `packages/sync`, with an in-memory mailbox for the protocol tests (D215)
