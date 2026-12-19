@@ -2,7 +2,7 @@ import { type Browser, type BrowserContext, type Page, expect, test } from '@pla
 
 import { PAIRING_URL } from '../playwright.config';
 import { createVault, openSettingsPage } from './create';
-import { list, newLogin, nostrRelay, pair, turnOn } from './relay';
+import { RELAY, list, newLogin, nostrRelay, pair, turnOn } from './relay';
 
 // Automatic sync (D349, D355) between three installations, each in its own browser context, over a
 // Nostr relay the test serves through `routeWebSocket`: A creates the vault and pairs B and C by
@@ -82,4 +82,78 @@ test('three devices with automatic sync on converge with no code exchanged, unti
   await newLogin(a, 'After End');
   await list(b);
   await expect(button(b, 'After End')).toHaveCount(0);
+});
+
+const MQTT = 'wss://mqtt.test/mqtt';
+
+/**
+ * Every WebSocket a context opens, to any address, answered by the test so none leaves, and every
+ * http(s) request to a host other than the app's.
+ */
+function watch() {
+  const sockets: string[] = [];
+  const requests: string[] = [];
+  let open = 0;
+  return {
+    sockets,
+    requests,
+    open: () => open,
+    attach: async (context: BrowserContext) => {
+      context.on('request', (request) => {
+        const url = new URL(request.url());
+        if (url.protocol.startsWith('http') && url.origin !== PAIRING_URL) requests.push(url.href);
+      });
+      await context.routeWebSocket(
+        () => true,
+        (ws) => {
+          sockets.push(ws.url());
+          open++;
+          ws.onClose(() => {
+            open--;
+          });
+        },
+      );
+    },
+  };
+}
+
+test('with automatic sync off, no request leaves for any relay (D349)', async ({ browser }) => {
+  const watchA = watch();
+  const watchB = watch();
+  const a = await device(browser, watchA.attach);
+  const b = await device(browser, watchB.attach);
+  await createVault(a, PASSWORD);
+  await pair(a, b, PASSWORD);
+
+  // Both relays written, the switch left off.
+  await openSettingsPage(a, 'devices');
+  await a.getByTestId('relay-open').click();
+  await a.getByTestId('relay-nostr').fill(RELAY);
+  await a.getByTestId('relay-mqtt').fill(MQTT);
+  await a.getByTestId('relay-save').click();
+  await expect(a.getByTestId('relay-open')).toHaveAttribute('data-state', 'off');
+  await newLogin(b, 'Made on B');
+  // Past the adapters' first reconnection, at 5 s: a mailbox would have opened a socket by now.
+  await a.waitForTimeout(6_000);
+  expect(watchA.sockets).toEqual([]);
+  expect(watchB.sockets).toEqual([]);
+
+  // On, A reaches both relays, which shows the watch sees them; off again, it closes every socket
+  // and opens no other.
+  await openSettingsPage(a, 'devices');
+  await a.getByTestId('relay-open').click();
+  await a.getByTestId('relay-switch').check();
+  await a.getByTestId('relay-save').click();
+  await expect(a.getByTestId('relay-open')).toHaveAttribute('data-state', 'on');
+  await expect.poll(() => [...new Set(watchA.sockets)].sort()).toEqual([MQTT, RELAY].sort());
+  await a.getByTestId('relay-open').click();
+  await a.getByTestId('relay-switch').uncheck();
+  await a.getByTestId('relay-save').click();
+  await expect(a.getByTestId('relay-open')).toHaveAttribute('data-state', 'off');
+  await expect.poll(() => watchA.open()).toBe(0);
+  const opened = watchA.sockets.length;
+  await a.waitForTimeout(6_000);
+  expect(watchA.sockets).toHaveLength(opened);
+  expect(watchB.sockets).toEqual([]);
+  expect([...watchA.requests, ...watchB.requests]).toEqual([]);
 });
