@@ -39,6 +39,7 @@ encrypted backups and synchronized records (§3).
 | Reads the local password saved by the browser | Partially protected | Depends on how the browser protects saved passwords; the UI warns against saving it wherever a local password is set (D175) | overview §5.3 |
 | Tampers with a record header (LWW, deletion, replay) | Protected | Whole header bound through AAD (D21) | `crypto-spec.md` §8, §9.5 |
 | Tampers with Local Config | Protected | Encrypted part under a Master Key subkey; local wraps bound to `localConfigId`, so no part moves to another device of the vault (D58, D121) | `crypto-spec.md` §12 |
+| Learns whether a relay is set, or which | Protected | The relay setting sits in the encrypted part of Local Config, and every Local Config is written with `localConfigFormatVersion` 2, set or not (D351) | `sync-protocol.md` §4.6 |
 | Tampers with Argon2id parameters to exhaust memory | Protected | Accepted range checked before deriving | `crypto-spec.md` §6 |
 | Reads a copy of the storage taken before a local password change or a passkey removal | Accepted | The copy still opens with the old password or passkey; a change protects later copies only (D266) | overview §5.3 |
 | Points the STUN list at its own server, with write access to `localStorage` | Limited, accepted | The list is not authenticated; the screen shows the list in use, and the server learns the public IP at the next pairing or sync (D209, D266) | overview §9.2 |
@@ -120,6 +121,7 @@ encrypted backups and synchronized records (§3).
 | Threat | Status | Mitigation | Specified in |
 | --- | --- | --- | --- |
 | Script injection | Protected | Strict CSP, Trusted Types, text-only rendering, `http:`/`https:` URLs only (D83) | overview §11 |
+| Sends data out through a connection to any host, if script ever runs in the page | Limited | `connect-src` allows `wss:` to any host for the user's relays, and in WebKit `https:` too; `script-src 'self'` and Trusted Types keep foreign script out, an ESLint rule keeps `WebSocket` in the mailbox adapters, and a host that wants no relay may send `connect-src 'self'` as a header (D350, D353) | overview §9.1, §11 |
 | Reverse tabnabbing, Referer leak | Protected | `noopener`, `noreferrer`, `no-referrer` (D147) | overview §13 |
 | Clickjacking | Limited | The app does not open inside a frame (D83, D193) | overview §11 |
 | Runs a hostile attachment in the app's origin | Protected | No preview: an attachment is only downloaded, as `application/octet-stream` whatever its `mediaType`, under a sanitized name, through an object URL revoked after the click (D273, CRYPTO-INV-025) | `attachments.md` §7, §9 |
@@ -166,6 +168,18 @@ encrypted backups and synchronized records (§3).
 | Captures the screen, or reads the app's thumbnail in Recents | Protected | `FLAG_SECURE` on every activity (D290) | `android.md` §3 |
 | Calls the bridge from a page loaded in the WebView | Protected | The WebView loads only the app's origin; the bridge answers that origin's main frame only, with strictly validated messages, and there is no `addJavascriptInterface` (D290) | `android.md` §3, §9 |
 | Learns that the user has the app of a site | Accepted | Fetching `assetlinks.json` tells the site that its app is used; it carries no vault data, and is made only for the domain of the request or of the login the user picked (D269, D290) | `android.md` §7.4 |
+
+### A11. Relay operator, or anyone who reads or posts to a relay
+
+| Threat | Status | Mitigation | Specified in |
+| --- | --- | --- | --- |
+| Reads a reconnection payload | Protected | Encrypted to its peer with `Noise_Kpsk0`, whose `psk` is a Master Key subkey; it carries network details only and no identity in the clear; no adapter sends a `deviceId`, a device name or an account (D17, D213, D340, D351) | `sync-protocol.md` §4.2, §4.5 |
+| Links one vault's traffic over time, and learns addresses, timing and how many devices come online | Accepted | One topic per vault, fixed in time, from the Master Key subkey `K_relayTopic`, so only a reader of the relays links it, and a re-founding changes it; a device coming online publishes one payload to each peer it holds; each Nostr event is signed with a key of its own and each MQTT connection has a random client identifier, so nothing but the topic and the address links sessions; the same trust as STUN (D348, D349, D351) | overview §9.1, `sync-protocol.md` §4.4, §4.5 |
+| Impersonates a device or injects records | Protected | The relay is not trusted: a Nostr signature is never checked, authentication comes only from `Noise_Kpsk0` and `Noise_XKpsk3`, and a payload that opens under no Device record's key is dropped without a notice (D349, D350, D351) | `sync-protocol.md` §4.5 |
+| Replays an earlier payload | Limited | Nostr events before `EOSE` and retained MQTT messages dropped, and bytes seen in the last 10 minutes dropped before decryption; an older payload that opens ends its session at DTLS or `Noise_XKpsk3`, though the browser may first send ICE and STUN checks to the old addresses; a replayed offer of a peer makes this device publish its own again once per offer, no more than the relay sends (D266, D348, D351, D354) | `sync-protocol.md` §4.4, §4.5 |
+| Floods the topic, which anyone who reads the relays can post to | Limited | Bytes outside 134 to 763 bytes dropped; at most 1,000 different bytes remembered; a payload is tried only while fewer than 30 were refused in the minute before it, and is otherwise dropped untried, a genuine offer included: a flood can keep automatic sync from starting, never the manual sync (D349, D351, D352) | `sync-protocol.md` §4.5 |
+| Drops, delays or withholds payloads, or goes down | Accepted | A relay can only disrupt connectivity; several relays add availability, though most public Nostr relays run the same software; a relay that fails is reconnected without stopping the others; the manual sync still works (D348, D349, D351) | overview §9.1, `sync-protocol.md` §4.5 |
+| Exhausts a tab with oversized frames | Protected | A Nostr frame above 16 KiB, or an MQTT packet whose remaining length is above 1,024 bytes, closes that connection (D351) | `sync-protocol.md` §4.5 |
 
 ## Non-adversarial risks
 
