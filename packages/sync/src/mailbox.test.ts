@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Mailbox, RELAY_TOPIC_LENGTH, memoryRelay } from './mailbox';
+import {
+  MAILBOX_SEEN_LIMIT,
+  type Mailbox,
+  RELAY_TOPIC_LENGTH,
+  mailboxFilter,
+  memoryRelay,
+} from './mailbox';
 
 const topic = new Uint8Array(RELAY_TOPIC_LENGTH).fill(0x11);
 const otherTopic = new Uint8Array(RELAY_TOPIC_LENGTH).fill(0x22);
@@ -161,5 +167,84 @@ describe('the in-memory mailbox', () => {
     injected.fill(0);
     await settle();
     expect(received).toEqual([bytes(5)]);
+  });
+});
+
+describe('the mailbox filter', () => {
+  const MINUTE = 60_000;
+  const numbered = (n: number, length = 200) => {
+    const each = new Uint8Array(length);
+    each[0] = n >> 8;
+    each[1] = n & 0xff;
+    return each;
+  };
+  const clock = () => {
+    let now = 0;
+    return { now: () => now, advance: (ms: number) => (now += ms) };
+  };
+
+  it('takes bytes once, and drops the same bytes again for 10 minutes', () => {
+    const time = clock();
+    const take = mailboxFilter(time.now);
+    expect(take(numbered(1))).toBe(true);
+    expect(take(numbered(1))).toBe(false);
+    expect(take(numbered(2))).toBe(true);
+    time.advance(10 * MINUTE - 1);
+    expect(take(numbered(2))).toBe(false);
+  });
+
+  it('takes them again 10 minutes after they were last seen', () => {
+    const time = clock();
+    const take = mailboxFilter(time.now);
+    take(numbered(1));
+    time.advance(9 * MINUTE);
+    expect(take(numbered(1))).toBe(false);
+    time.advance(9 * MINUTE);
+    expect(take(numbered(1))).toBe(false);
+    time.advance(10 * MINUTE);
+    expect(take(numbered(1))).toBe(true);
+  });
+
+  it('tells apart bytes that differ in their last byte or their length', () => {
+    const take = mailboxFilter(() => 0);
+    const changed = numbered(1);
+    changed[199] = 1;
+    expect(take(numbered(1))).toBe(true);
+    expect(take(changed)).toBe(true);
+    expect(take(numbered(1, 201))).toBe(true);
+  });
+
+  it('keys by the bytes, not the array: changing them after a take does not unsee them', () => {
+    const take = mailboxFilter(() => 0);
+    const each = numbered(1);
+    take(each);
+    each.fill(0);
+    expect(take(numbered(1))).toBe(false);
+  });
+
+  it('drops bytes outside 134 to 763, the payload bounds plus the version byte', () => {
+    const take = mailboxFilter(() => 0);
+    expect(take(numbered(1, 133))).toBe(false);
+    expect(take(numbered(1, 764))).toBe(false);
+    expect(take(new Uint8Array(0))).toBe(false);
+    expect(take(numbered(1, 134))).toBe(true);
+    expect(take(numbered(1, 763))).toBe(true);
+  });
+
+  it('remembers at most 1,000 different bytes, forgetting the oldest first (D352)', () => {
+    const take = mailboxFilter(() => 0);
+    for (let n = 0; n <= MAILBOX_SEEN_LIMIT; n++) expect(take(numbered(n))).toBe(true);
+    expect(take(numbered(0))).toBe(true);
+    expect(take(numbered(2))).toBe(false);
+    expect(take(numbered(MAILBOX_SEEN_LIMIT))).toBe(false);
+  });
+
+  it('a repeat counts as recent again, so it is forgotten after newer bytes', () => {
+    const take = mailboxFilter(() => 0);
+    for (let n = 0; n < MAILBOX_SEEN_LIMIT; n++) take(numbered(n));
+    expect(take(numbered(0))).toBe(false);
+    take(numbered(MAILBOX_SEEN_LIMIT));
+    expect(take(numbered(0))).toBe(false);
+    expect(take(numbered(1))).toBe(true);
   });
 });

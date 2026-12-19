@@ -1,7 +1,9 @@
-// The mailbox (`sync-protocol.md` §4.5, D348, D349, D351): opaque bytes between the devices of one
+// The mailbox (`sync-protocol.md` §4.5, D348, D349, D351, D352): opaque bytes between the devices of one
 // vault, through the relays of this device's Local Config. It reads nothing in the bytes; the mesh
 // above it reads each one as a reconnection payload. A relay may lose, duplicate, reorder, replay or
 // inject bytes, and authentication comes only from `Noise_Kpsk0` and `Noise_XKpsk3`.
+
+import { MAX_RECONNECTION_MESSAGE_LENGTH, MIN_RECONNECTION_MESSAGE_LENGTH } from './reconnect';
 
 /** The relay topic's length: `BLAKE2b-256` of `K_relayTopic` and the `vaultId` (§4.4). */
 export const RELAY_TOPIC_LENGTH = 32;
@@ -19,6 +21,43 @@ export interface Mailbox {
   subscribe(topic: Uint8Array, onBytes: (bytes: Uint8Array) => void): () => void;
   /** Closes every relay connection. Idempotent. */
   close(): void;
+}
+
+/** How long bytes a relay delivered are remembered: the payload timeout (§4.5, §12). */
+export const MAILBOX_SEEN_WINDOW_MS = 10 * 60_000;
+/** How many different bytes are remembered at most, the oldest forgotten first (D352). */
+export const MAILBOX_SEEN_LIMIT = 1_000;
+
+const toHex = (bytes: Uint8Array) =>
+  Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Whether bytes a relay delivered are worth reading (§4.5): within the payload's bounds plus the
+ * `version` byte, and not seen in the last 10 minutes, which a repeat restarts. Bytes it refuses are
+ * dropped before any decryption and do not count toward the cap of 30 a minute.
+ */
+export function mailboxFilter(now: () => number = Date.now): (bytes: Uint8Array) => boolean {
+  const seen = new Map<string, number>();
+  return (bytes) => {
+    if (bytes.length < MIN_RECONNECTION_MESSAGE_LENGTH + 1) return false;
+    if (bytes.length > MAX_RECONNECTION_MESSAGE_LENGTH + 1) return false;
+    const at = now();
+    for (const [key, when] of seen) {
+      if (at - when < MAILBOX_SEEN_WINDOW_MS) break;
+      seen.delete(key);
+    }
+    const key = toHex(bytes);
+    const repeat = seen.has(key);
+    seen.delete(key);
+    seen.set(key, at);
+    if (seen.size > MAILBOX_SEEN_LIMIT) {
+      for (const oldest of seen.keys()) {
+        seen.delete(oldest);
+        break;
+      }
+    }
+    return !repeat;
+  };
 }
 
 function checkTopic(topic: Uint8Array): void {

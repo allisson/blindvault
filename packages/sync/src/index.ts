@@ -39,10 +39,13 @@ export {
 } from './frames';
 export { type LinkFields } from './link-fields';
 export {
+  MAILBOX_SEEN_LIMIT,
+  MAILBOX_SEEN_WINDOW_MS,
   type Mailbox,
   type MemoryRelay,
   type MemoryRelayOptions,
   RELAY_TOPIC_LENGTH,
+  mailboxFilter,
   memoryRelay,
 } from './mailbox';
 export { type Direction, type MemoryPair, type MemoryPairOptions, memoryPair } from './memory';
