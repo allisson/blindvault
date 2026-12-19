@@ -416,6 +416,21 @@ One authenticated connection over which two devices holding the same vault excha
 _pt-BR_: sincronização
 _Avoid_: live session, connection
 
+**Peer**:
+The other device of a sync session, pairing or re-admission.
+_pt-BR_: o outro aparelho
+_Avoid_: remote, partner
+
+**Automatic sync**:
+Sync over a relay with every registered device that has the vault open at the same time.
+_pt-BR_: sincronização automática
+_Avoid_: mesh, background sync
+
+**Relay**:
+A server the user chooses that passes reconnection payloads between their devices, never vault data.
+_pt-BR_: relay
+_Avoid_: signaling server, mailbox server
+
 **LAN-only mode**:
 A network setting where devices sync only on the same local network, without contacting any STUN server.
 _pt-BR_: somente na mesma rede

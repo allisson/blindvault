@@ -133,6 +133,7 @@ a derivation takes a new context, not a new ID.
 | `bvmaster` | Master Key | 3 | `K_readmission` | re-admission key-confirmation MAC (section 13) |
 | `bvmaster` | Master Key | 4 | `K_localConfig` | encrypted part of Local Config (section 12) |
 | `bvmaster` | Master Key | 5 | `K_syncPsk` | keys the `psk` of `Noise_XKpsk3` and `Noise_Kpsk0` (section 13, D337) |
+| `bvmaster` | Master Key | 6 | `K_relayTopic` | keys the vault's relay topic (below, D349) |
 | `bvrphras` | phrase entropy | 1 | Recovery KEK | parent of the next three rows (§5.4) |
 | `bvrckek_` | Recovery KEK | 1 | `K_envelope` | wraps the Master Key in the Recovery Envelope |
 | `bvrckek_` | Recovery KEK | 2 | X25519 keyslot seed | `crypto_box_seed_keypair` → recovery keyslot key pair of an envelope made before D337 (D16) |
@@ -142,6 +143,10 @@ a derivation takes a new context, not a new ID.
 
 The Master Key is never used directly as an encryption key, and neither are the phrase entropy, the
 Recovery KEK, the PRF output or the Keystore secret.
+
+**Relay topic (D349).** `topic = BLAKE2b-256(key = K_relayTopic, layout("bv.relay.topic.v1",
+vaultId))`, one per vault and fixed in time; every device of the vault publishes and subscribes
+there (`sync-protocol.md` §4.4). It is derived only when the relay is on, and comes with the relay.
 
 ### 5.1 Recovery Phrase (§5.4, D2)
 

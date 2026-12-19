@@ -36,9 +36,9 @@ Rules for using it:
 
 ## Current phase
 
-Maintenance after v1.0: fixes and v1.x releases, under the compatibility of D342. The "After v1"
-work in `docs/roadmap.md` has no phase yet; it starts when the roadmap gives it one, with its tasks
-and gate. Update this line when a gate passes or a phase starts.
+Phase 12 — Automatic sync (`docs/roadmap.md`), alongside maintenance after v1.0: fixes and v1.x
+releases, under the compatibility of D342. The rest of the "After v1" work has no phase yet; it starts
+when the roadmap gives it one, with its tasks and gate. Update this line when a gate passes or a phase starts.
 
 ## Repository layout
 
