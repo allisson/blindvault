@@ -627,7 +627,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] `K_relayTopic` (`bvmaster`, ID 6) and the relay topic in `packages/crypto`, with a vector in `crypto-v1.json` (`crypto-spec.md` §5, D349)
 - [x] Mailbox interface in `packages/sync`, with an in-memory mailbox for the protocol tests (D215)
 - [x] Nostr adapter: ephemeral events to several relays at once, only events received after `EOSE`, a fresh key per event (D348)
-- [ ] MQTT adapter: 3.1.1 over WSS, QoS 0, no retain (D348)
+- [x] MQTT adapter: 3.1.1 over WSS, QoS 0, no retain (D348)
 - [ ] The mesh: one sync session per peer at once, offers on coming online, crossing offers kept by the smaller `deviceId`, trial decryption under every held Device record with the cap on refused payloads, forwarding of what a merge wrote, reconnection after a closed channel; a manual sync, a pairing or a re-admission ending every automatic session (§3, §4.4, §10, §12, D349)
 - [ ] UI: the relay page in Settings (relays, the switch, off by default), the bar naming every connected peer with End, the sync result adding up every session; copy in en and pt-BR with the glossary's terms (Automatic sync, Relay, Peer)
 - [ ] `threat-model.md`: the relay entry (the fixed topic linking a vault's traffic, a flood, a relay that drops, delays or replays), and `security-invariants.md` for any invariant the mesh adds

@@ -587,7 +587,7 @@ every project through the references in the root `tsconfig.json`.
   `receiveReconnection` takes the first payload that opens and reports the others. `src/reconnect.ts`
   now seals to and opens from the bytes `version ‖ m`; `encodeReconnectionText` and
   `decodeReconnectionText` hold the base45 of the manual delivery. No new dependency.
-- **Mailbox and the Nostr adapter (Phase 12, `packages/sync`, D350, D351, D352).** `src/mailbox.ts`
+- **Mailbox, the Nostr and MQTT adapters (Phase 12, `packages/sync`, D350, D351, D352).** `src/mailbox.ts`
   defines `Mailbox` (publish, subscribe, close over a 32-byte topic), `memoryRelay()` for the
   protocol tests and `mailboxFilter`, which drops bytes out of bounds or seen in the last 10
   minutes, 1,000 at most. `src/relay-socket.ts` keeps one relay connected on the schedule of
@@ -597,7 +597,9 @@ every project through the references in the root `tsconfig.json`.
   auxiliary randomness from libsodium, and the event `id` through `sha256` of `packages/crypto`,
   libsodium's `crypto_hash_sha256`. The unit tests serve the relays through a fake socket; the
   signature is checked against the BIP-340 vectors in `test-vectors/bip340.csv`, from
-  `bitcoin/bips`.
+  `bitcoin/bips`. `src/mqtt.ts` (`mqttMailbox`) writes and reads the few MQTT 3.1.1 packets it
+  needs itself (`CONNECT`, `SUBSCRIBE`, `PUBLISH`, `PINGREQ` out; `CONNACK`, `SUBACK`, `PUBLISH`,
+  `PINGRESP` in) over the same `relayLink`, with the subprotocol `mqtt`: no MQTT client library.
 - **Manual sync flow (Phase 5, D216).** `packages/sync/src/connection.ts` has a link level,
   `offerLink` and `answerLink`, over the `LinkFields` both payloads share; `startInitiator` and
   `startResponder` build the pairing payload on it, with its bytes unchanged. `packages/vault`

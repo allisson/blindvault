@@ -362,6 +362,14 @@ path (as `wss://host:8084/mqtt`):
   stored by the broker, so it is dropped. `PINGREQ` goes out after 30 seconds with nothing sent;
   `PINGRESP` is read and ignored. Any other packet type, or a packet whose remaining length is
   above 1,024 bytes, closes the connection.
+- Framing follows MQTT 3.1.1 §6: a WebSocket frame may hold several packets or part of one, so
+  each connection keeps a buffer, emptied when it reconnects, and a text frame closes the
+  connection. Nothing but `PINGREQ` goes out before a `CONNACK` with code 0, and any packet before
+  it but that `CONNACK` closes the connection, as does a second one; a payload published before it
+  is lost, as on a relay waiting to reconnect. A `CONNACK` holds exactly 2 bytes and a `SUBACK`
+  exactly 3, its packet identifier and one code; the identifiers of `SUBSCRIBE` count from 1 on
+  each connection. Unsubscribing sends no `UNSUBSCRIBE`: a `PUBLISH` on a topic no one listens to
+  any more is dropped.
 
 ### 4.6 Relay settings (D349, D351)
 

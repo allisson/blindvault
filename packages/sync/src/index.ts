@@ -48,6 +48,13 @@ export {
   mailboxFilter,
   memoryRelay,
 } from './mailbox';
+export {
+  MAX_MQTT_REMAINING_LENGTH,
+  MQTT_PING_AFTER_MS,
+  MQTT_SUBPROTOCOL,
+  type MqttMailboxOptions,
+  mqttMailbox,
+} from './mqtt';
 export { MAX_NOSTR_FRAME_BYTES, NOSTR_KIND, type NostrMailboxOptions, nostrMailbox } from './nostr';
 export {
   type OpenRelaySocket,
