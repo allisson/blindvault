@@ -321,7 +321,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 - [x] `docs/sync-protocol.md`: reconnection payload, messages, summaries, ordering, idempotency, versioning (§3 to §14, D213)
 - [x] Transport-agnostic reconnection payload, encrypted to the peer with `Noise_K` (D12, D17, D214)
-- [x] Keep payload delivery behind an interface so a mailbox transport (Nostr, ntfy) can be added after v1 without protocol changes (§4.4, D215)
+- [x] Keep payload delivery behind an interface so a mailbox transport (Nostr, MQTT) can be added after v1 without protocol changes (§4.4, D215)
 - [x] Manual sync flow: start sync on both devices, exchange the reconnection payload by QR or copy/paste in both directions (§3, D216)
 - [x] `Noise_KK` handshake with the registered identities (CRYPTO-INV-008, §5, D217)
 - [x] End the session right after `Noise_KK` when the peer's Device record is retired; a retired Device record always beats a non-retired one in merge (D31, CRYPTO-INV-015, §6, D219)
@@ -616,4 +616,4 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ## After v1
 
-Optional signaling relay for automatic sync (D12: mailbox interface, Nostr adapter first, then ntfy; off by default, no official instance), device revocation via `keyEpoch`, master key rotation, the Android app as a destination of a FIDO Credential Exchange transfer (D326), cloud storage plugins, and sharing between people. Details in the overview, section 20 "Planned and out-of-scope work".
+Optional signaling relay for automatic sync (D12: mailbox interface, Nostr adapter first, then MQTT, no ntfy (D348); off by default, no official instance), device revocation via `keyEpoch`, master key rotation, the Android app as a destination of a FIDO Credential Exchange transfer (D326), cloud storage plugins, and sharing between people. Details in the overview, section 20 "Planned and out-of-scope work".
