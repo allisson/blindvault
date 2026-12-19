@@ -272,6 +272,6 @@ test('README screenshots', async ({ browser }) => {
   await a.getByRole('radio', { name: 'Bitwarden' }).check();
   await a.getByTestId('import-file').setInputFiles(EXPORT);
   await a.getByTestId('file-continue').click();
-  await expect(a.getByTestId('import-preview')).toContainText('3 items to import');
+  await expect(a.getByTestId('import-preview')).toContainText('Items to import into a new folder');
   await shoot(a, 'import');
 });

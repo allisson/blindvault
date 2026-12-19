@@ -113,7 +113,7 @@ describe('a re-admission or a sync with a peer that sends what this device rejec
       { reason: 'unsupported-format' },
     ]);
     expect(text).toBe(
-      '4 records from the other device were rejected and not merged: Item cdcdcdcd (does not verify), Item cdcdcdcd (dated ahead of this device’s clock), Vault Key cdcdcdcd (a changed copy of a record that never changes), a record that does not decode (from a newer version of BlindVault: update this device). The rest merged.',
+      'Records from the other device rejected and not merged (4): Item cdcdcdcd (does not verify), Item cdcdcdcd (dated ahead of this device’s clock), Vault Key cdcdcdcd (a changed copy of a record that never changes), a record that does not decode (from a newer version of BlindVault: update this device). The rest merged.',
     );
   });
 
