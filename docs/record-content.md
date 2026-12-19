@@ -248,7 +248,7 @@ exactly the keys below, which CRYPTO-INV-019 allows:
 
 | Key | Type | Rule |
 | --- | --- | --- |
-| `localConfigFormatVersion` | uint | 1; an unknown value refuses unlock and tells the user to update the app (D164) |
+| `localConfigFormatVersion` | uint | 1 or 2; written as 2 from the release with automatic sync, which allows `relay` (`sync-protocol.md` §4.6, D351); an unknown value refuses unlock and tells the user to update the app (D164) |
 | `vaultId` | ID | |
 | `localConfigId` | ID | new with each Local Config |
 | `kek` | map | `salt` (bytes 16), `opslimit` (uint), `memlimit` (uint), `mkWrap` (`{n, c}`, `crypto-spec.md` §12) |
@@ -263,7 +263,8 @@ exactly the keys listed; `opslimit` and `memlimit` are checked against the accep
 (`crypto-spec.md` §6), not here.
 
 The **encrypted part** holds the v1 keys below. Keys a later phase uses are defined now and stay
-absent until written, so no phase changes `localConfigFormatVersion`.
+absent until written, so no phase up to v1 changed `localConfigFormatVersion`; the `relay` key of
+Phase 12 came after v1 and takes version 2 (D351).
 
 | Key | Type | Phase | Content |
 | --- | --- | --- | --- |
@@ -276,6 +277,7 @@ absent until written, so no phase changes `localConfigFormatVersion`.
 | `seenDevices` | array of ID, optional | 4 | Device records seen, ascending (D47, D48) |
 | `seenRetiredDevices` | array of ID, optional | 4 | Device records seen as retired, ascending |
 | `rejectedPeers` | array of ID, optional | 5 | peers whose records were rejected for format or type, ascending (D68, D81, D115) |
+| `relay` | map, optional | 12 | `on` and `relays`, this device's relay settings (`sync-protocol.md` §4.6, D349, D351); only in format version 2 |
 
 `preferences` always holds its three keys, written with their defaults at creation. A preference
 outside its range is refused when written and makes unlock report the Local Config as corrupt when

@@ -82,6 +82,7 @@ export {
   pairingSas,
   readmissionMac,
   reconnectionPrologue,
+  relayTopic,
   syncPrologue,
 } from './transcripts';
 export {

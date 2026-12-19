@@ -35,6 +35,8 @@ export interface MasterSubkeys {
   readonly localConfig: SymmetricKey;
   /** `K_syncPsk`: keys the psk of `Noise_XKpsk3` and `Noise_Kpsk0` (crypto-spec.md §13). */
   readonly syncPsk: SymmetricKey;
+  /** `K_relayTopic`: keys the vault's relay topic (crypto-spec.md §5, D349). */
+  readonly relayTopic: SymmetricKey;
 }
 
 export function deriveMasterSubkeys(keyring: Keyring, masterKey: SymmetricKey): MasterSubkeys {
@@ -44,6 +46,7 @@ export function deriveMasterSubkeys(keyring: Keyring, masterKey: SymmetricKey): 
     readmission: deriveSubkey(keyring, masterKey, KdfContext.master, 3),
     localConfig: deriveSubkey(keyring, masterKey, KdfContext.master, 4),
     syncPsk: deriveSubkey(keyring, masterKey, KdfContext.master, 5),
+    relayTopic: deriveSubkey(keyring, masterKey, KdfContext.master, 6),
   };
 }
 

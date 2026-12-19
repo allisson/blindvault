@@ -280,8 +280,8 @@ defines it as an interface: send this device's payload, receive each payload del
 - **v1: manual.** The device shows its payload as base45 text (section 4.1), as a QR code or to copy;
   the user reads the peer's QR code or pastes its text. A text that is not base45, or empty, is
   refused at once (`malformed`).
-- **After v1: a mailbox** (Nostr, MQTT, §9.1 of the overview, D348) implements the same interface. Its
-  adapters are designed then; the payload, `Noise_Kpsk0`, `Noise_XKpsk3` and every message of this
+- **After v1: a mailbox** (Nostr, MQTT, §9.1 of the overview, D348) implements the same interface,
+  as section 4.5 specifies; the payload, `Noise_Kpsk0`, `Noise_XKpsk3` and every message of this
   document stay as they are. Its topic is one per vault, `BLAKE2b-256(key = K_relayTopic,
   layout("bv.relay.topic.v1", vaultId))` (`crypto-spec.md` §5). The receiver tries an offer under the
   key of every Device record it holds, the retired ones included, and an answer under the peers it
@@ -302,6 +302,83 @@ section 12 ends the session. This is safe without any help from the delivery:
   old certificate, or at `Noise_XKpsk3`, whose prologue binds that old payload, before any message
   (section 5, D17). The browser may still send ICE and STUN checks to the old addresses before
   that (D266).
+
+### 4.5 Mailbox (D348, D349, D350, D351)
+
+A **mailbox** passes opaque bytes between the devices of one vault through the relays of this
+device's Local Config (section 4.6). `packages/sync` defines it as an interface, below the delivery
+of section 4.4:
+
+- `publish(topic, bytes)`: sends `bytes` to every relay connected now; a relay that is not connected
+  misses it, and nothing is queued.
+- `subscribe(topic, onBytes)`: calls `onBytes` with each `bytes` a relay delivers on `topic`, until
+  it is unsubscribed.
+- `close()`: closes every relay connection.
+
+`topic` is the 32-byte relay topic of section 4.4, and `bytes` is a reconnection payload, `version ‖
+m` of section 4.1, as raw bytes, not base45. The mailbox reads nothing in them. The mesh of D349
+sits above it: it reads each payload as in section 4.3, trying the keys of section 4.4, and hands
+the one that opens to its session as that session's delivery. Bytes that a relay delivers again,
+or that two relays both deliver, are dropped before any decryption while the same bytes were seen
+in the last 10 minutes, the payload timeout of section 12, and do not count toward the cap of 30 a
+minute. Bytes shorter than 134 or longer than 763, the bounds of section 4.3 plus the `version`
+byte, are dropped there too.
+
+Each adapter connects only to the relays of section 4.6, only while the relay is on and the vault
+unlocked, and only through `wss:` (D350). A relay that fails or closes does not stop the others and
+is reconnected after 5 seconds, 30 seconds and then every 2 minutes, while those hold. Locking the
+vault or turning the relay off closes every connection. No adapter sends anything but the topic and
+payloads: no `deviceId`, no device name, no account.
+
+**Nostr (NIP-01).** Over one WebSocket per relay, with the messages of NIP-01:
+
+- Publishing sends `["EVENT", event]`, where `event` is kind **25051**, in the ephemeral range,
+  `tags` exactly `[["t", topicHex]]` with `topicHex` the topic in lowercase hex, `content` the
+  payload in standard base64 with padding, `created_at` this device's clock in seconds, `pubkey`
+  the x-only public key of a secp256k1 key made for this event only, and `id` and `sig` as NIP-01
+  sets them, `sig` a BIP-340 signature by `@noble/curves`. The private key and BIP-340's auxiliary
+  randomness come from libsodium's RNG, and the key is forgotten once the event is signed. The
+  relay's `OK` answer is not awaited: a refusal is the same as a lost payload.
+- Subscribing sends `["REQ", subId, {"kinds": [25051], "#t": [topicHex]}]`, with `subId` 16 random
+  bytes in lowercase hex, new for each connection. Every `EVENT` the relay sends before its
+  `EOSE` for that `subId` is dropped, since relays replay ephemeral events (D348); an `EVENT` after
+  it is taken only when its kind is 25051, its `tags` are exactly `[["t", topicHex]]` and its
+  `content` decodes as strict base64. Its `id`, `pubkey`, `created_at` and `sig` are not checked:
+  the relay is not trusted, and authentication comes only from `Noise_Kpsk0` and `Noise_XKpsk3`.
+- `NOTICE`, `OK` and any other message are ignored; `CLOSED` for `subId`, a frame that is not
+  JSON or a frame above 16 KiB closes that connection, which is then reconnected as above.
+
+**MQTT 3.1.1.** Over one WebSocket per relay, with the subprotocol `mqtt`, the address naming its
+path (as `wss://host:8084/mqtt`):
+
+- `CONNECT` with clean session, a keep-alive of 60 seconds, a client identifier of `bv` and 20
+  random lowercase hex characters, new for each connection, and no will, user name or password: a
+  broker that asks for them is not supported. Any `CONNACK` code but 0 closes the connection.
+- The topic is `bv/` and `topicHex`. `SUBSCRIBE` asks for it at QoS 0; a `SUBACK` code but 0
+  closes the connection. `PUBLISH` sends the payload as the raw application message, at QoS 0,
+  with retain and DUP off.
+- A received `PUBLISH` is taken only on that topic, at QoS 0, with retain off: a retained message is
+  stored by the broker, so it is dropped. `PINGREQ` goes out after 30 seconds with nothing sent;
+  `PINGRESP` is read and ignored. Any other packet type, or a packet whose remaining length is
+  above 1,024 bytes, closes the connection.
+
+### 4.6 Relay settings (D349, D351)
+
+The relays and the switch are per device, in the encrypted part of Local Config as the key
+`relay` (`record-content.md` §9), absent until the user saves them:
+
+| Key | Type | Rule |
+| --- | --- | --- |
+| `on` | bool | the relay's switch; off by default, which is `relay` absent |
+| `relays` | array of maps | 0 to 8 entries, each exactly `kind` (`"nostr"` or `"mqtt"`) and `url`; `on` needs at least one |
+
+A `url` is an absolute `wss:` URL of at most 256 characters, with a host and no user name,
+password or fragment, kept as the URL parser serializes it; two entries never have the same
+`url`. Anything else is refused when saved, and makes unlock report the Local Config as corrupt
+when read (D151). From the release with automatic sync, every Local Config is written with
+`localConfigFormatVersion` 2, which allows `relay`; a version 1 is still read and becomes 2 at its
+next write. An earlier app then refuses it with its notice to update the app rather than as
+corrupt, and the version, in the clear, says nothing of whether a relay is set (D164).
 
 ## 5. Connection and handshake
 
@@ -719,6 +796,10 @@ R's first channel message decrypted (section 5).
 | Layer | Version | Unknown value |
 | --- | --- | --- |
 | Reconnection payload | `version` byte, 3 | refused before the connection; the UI asks to update the app |
+| Relay topic | label `bv.relay.topic.v1` | another topic: no payload reaches the device |
+| Nostr event | kind 25051, tag `t` | dropped by the adapter (section 4.5) |
+| MQTT topic | prefix `bv/` | another topic: no payload reaches the device |
+| Relay settings | `localConfigFormatVersion` 2 (section 4.6) | an earlier app refuses unlock and asks to update the app |
 | `Noise_Kpsk0` prologue and `psk` | labels `bv.reconnect.v3`, `bv.reconnect.psk.v3` | the payload does not decrypt (`not-from-peer`) |
 | `Noise_XKpsk3` prologue and `psk` | labels `bv.sync.v3`, `bv.sync.psk.v3` | the handshake fails |
 | Messages | `v`, 2 | `abort` with `version` |
@@ -774,3 +855,12 @@ session, a payload to another device dropped without a notice, the cap on refuse
 retired peer told through the relay, a merge forwarded to the other sessions but never back to its
 origin and stopping at a record already held, a forwarded retirement sending the retired peer only
 its record, and a manual sync, a pairing and a re-admission ending every automatic session.
+Mailbox adapters (D351), each against a relay served by the test: a payload published reaching a
+subscriber; the same bytes from two relays tried once; bytes out of the bounds of section 4.5
+dropped untried; for Nostr, an event before `EOSE` dropped, a wrong kind, tag or base64 dropped,
+a fresh `pubkey` for each event, and the signature checked against the BIP-340 test vectors; for
+MQTT, a retained message dropped, a `CONNACK` or `SUBACK` refusal closing the connection, and an
+oversized packet closing it; a closed relay reconnected on the schedule of section 4.5 while the
+others go on; no connection with the relay off or the vault locked. Relay settings: every rule of
+section 4.6 refused when saved and reported as corrupt when read, and a version 1 Local Config
+read and rewritten as 2.
