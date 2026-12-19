@@ -149,6 +149,8 @@ export {
   type RecoveryView,
   type RegenerateOptions,
   type RecordSummary,
+  type MeshDevice,
+  type MeshGrant,
   type SyncGrant,
   type SyncResult,
   type SyncPurpose,

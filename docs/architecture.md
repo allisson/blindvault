@@ -610,9 +610,18 @@ every project through the references in the root `tsconfig.json`.
   hands each session a `PayloadDelivery`, so a session runs over the relay as over the manual
   delivery. It tries each payload as an answer under the offers awaiting one, matching their
   `sessionId`, then as an offer under every Device record the caller lists, the retired ones
-  included; it keeps one session per peer, settles crossing offers by the smaller `deviceId`, drops
-  its own publications and caps refused payloads at 30 in a sliding minute. Forwarding, reconnection
-  and ending the sessions belong to the coordinator in `apps/web`.
+  included; it keeps one session per peer, settles crossing offers by the smaller `deviceId` and
+  publishes the kept offer again (D354), drops its own publications and caps refused payloads at 30
+  in a sliding minute. Forwarding, reconnection and ending the sessions belong to the coordinator in
+  `apps/web`. `mailboxes` joins the Nostr and MQTT adapters of one Local Config into one `Mailbox`.
+- **The mesh coordinator (Phase 12, `apps/web`, D349, D354).** `src/app/mesh.ts` runs one `Syncing`
+  per peer over the router's deliveries: the flow takes a `relay` delivery in place of the manual
+  one, reports what each merge wrote, and takes what the other sessions wrote as it takes local
+  writes. `VaultSession.openMesh()` hands the router this device's keys, the topic and every other
+  Device record; each session still opens with `openSync`. The controller runs the mesh exactly
+  while the vault is unlocked, the device registered and not retired, the relay on, no manual flow
+  running and End not pressed, checked at every status change; its `RelayPort` holds no camera,
+  unlike the manual sync's port (D296). No new dependency.
 - **Manual sync flow (Phase 5, D216).** `packages/sync/src/connection.ts` has a link level,
   `offerLink` and `answerLink`, over the `LinkFields` both payloads share; `startInitiator` and
   `startResponder` build the pairing payload on it, with its bytes unchanged. `packages/vault`

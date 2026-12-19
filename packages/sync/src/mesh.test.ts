@@ -237,6 +237,57 @@ describe('mesh router (sync-protocol.md §3, §4.4, D349)', () => {
     expect(opened?.reconnection.sessionId).toEqual(fromA);
   });
 
+  it('publishes its kept offer again when it drops a crossing one, for a peer that missed it (D354)', async () => {
+    const relay = memoryRelay();
+    const [a, b, c] = [device(1), device(2), device(3)];
+    const na = node(relay, a, () => [b, c]);
+    const nc = node(relay, c, () => [a, b]);
+    const sent: Uint8Array[] = [];
+    relay.mailbox().subscribe(topic, (bytes) => sent.push(bytes));
+    // A offers while B is offline: B misses it.
+    const fromA = randomBytes(16);
+    const toB = na.router.offer(b.peer, fromA);
+    if (!toB) throw new Error('no delivery');
+    const offer = seal(a, b, 'initiator', fromA);
+    await toB.send(offer);
+    await flush();
+    // B comes online and offers in turn; A keeps its own and publishes it again, once.
+    const nb = node(relay, b, () => [a, c]);
+    const fromB = randomBytes(16);
+    const toA = nb.router.offer(a.peer, fromB);
+    if (!toA) throw new Error('no delivery');
+    await toA.send(seal(b, a, 'initiator', fromB));
+    await flush();
+    await flush();
+    expect(
+      sent.filter((each) => each.length === offer.length && each.every((v, i) => v === offer[i])),
+    ).toHaveLength(2);
+    expect(na.offers).toHaveLength(0);
+    expect(nb.offers.map((each) => each.peer.deviceId)).toEqual([a.peer.deviceId]);
+    expect(await held(toA)).toEqual([]);
+    // C saw A's offer the first time: the copy is dropped untried, not counted as refused.
+    expect(nc.offers).toHaveLength(0);
+  });
+
+  it('publishes nothing again for an offer dropped once its own was answered', async () => {
+    const relay = memoryRelay();
+    const [a, b] = [device(1), device(2)];
+    const na = node(relay, a, () => [b]);
+    const sessionId = randomBytes(16);
+    const toB = na.router.offer(b.peer, sessionId);
+    if (!toB) throw new Error('no delivery');
+    await toB.send(seal(a, b, 'initiator', sessionId));
+    relay.inject(topic, seal(b, a, 'responder', sessionId));
+    await flush();
+    const sent: Uint8Array[] = [];
+    relay.mailbox().subscribe(topic, (bytes) => sent.push(bytes));
+    relay.inject(topic, seal(b, a, 'initiator', randomBytes(16)));
+    await flush();
+    await flush();
+    expect(sent).toHaveLength(1);
+    expect(na.offers).toHaveLength(0);
+  });
+
   it('keeps an offer that was answered: an old offer replayed cannot end it', async () => {
     const relay = memoryRelay();
     const [a, b] = [device(1), device(2)];

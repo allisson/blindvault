@@ -28,6 +28,8 @@ import {
   type LinkFields,
   type LinkOffer,
   type LiveSession,
+  type ManualDelivery,
+  type PayloadDelivery,
   type PayloadExpectation,
   ReconnectionError,
   type ReconnectionKeys,
@@ -134,6 +136,13 @@ export interface SyncFlowOptions {
   readonly role: Role;
   /** The stage changed. */
   readonly onChange: () => void;
+  /**
+   * Automatic sync (D349): the relay's delivery in place of the manual one, which reports no
+   * refusal; on I, with the `sessionId` the router takes the answer for.
+   */
+  readonly relay?: { readonly delivery: PayloadDelivery; readonly sessionId?: Uint8Array };
+  /** The envelopes a merge of this session wrote, once committed, for the other sessions (D349). */
+  readonly onWritten?: (written: readonly Uint8Array[]) => void;
 }
 
 /** One device's side of one sync session (§12: a payload belongs to one session). */
@@ -142,7 +151,9 @@ export class Syncing {
   readonly #options: SyncFlowOptions;
   readonly #connection: ConnectionOptions;
   readonly #abort = new AbortController();
-  readonly #delivery = manualDelivery();
+  readonly #delivery: PayloadDelivery;
+  /** The delivery the user reads and pastes through; none for automatic sync. */
+  readonly #manual: ManualDelivery | undefined;
   /** Who waits for the outcome of each text submitted, in the order the delivery reads them. */
   #checks: ((check: SyncCheck) => void)[] = [];
   #link: { close(): void } | undefined;
@@ -156,6 +167,11 @@ export class Syncing {
   #retiring = false;
   /** This device's own record arrived retired and merged: the session ends as `retired` (D69). */
   #retired = false;
+  /**
+   * That merge, under way: the peer's `abort` right behind its `retired` may end the session first,
+   * through a send that fails, and the session shows why only once it committed.
+   */
+  #ownMerge: Promise<unknown> = Promise.resolve();
   /** The record that failed verification as this device was about to send it (§8). */
   #unsent: RecordKey | undefined;
   /** Stops reporting local writes (§10). */
@@ -167,6 +183,8 @@ export class Syncing {
 
   constructor(options: SyncFlowOptions) {
     this.#options = options;
+    this.#manual = options.relay ? undefined : manualDelivery();
+    this.#delivery = options.relay?.delivery ?? this.#manual ?? manualDelivery();
     this.#stage = options.role === 'initiator' ? { kind: 'preparing' } : { kind: 'scan' };
     this.#connection = {
       iceServers: iceServers(options.sameNetwork, options.stun),
@@ -202,9 +220,12 @@ export class Syncing {
    */
   submit(text: string): Promise<SyncCheck> {
     const kind = this.#stage.kind;
-    if (this.#over || (kind !== 'offer' && kind !== 'scan')) return Promise.resolve('unavailable');
+    const manual = this.#manual;
+    if (!manual || this.#over || (kind !== 'offer' && kind !== 'scan')) {
+      return Promise.resolve('unavailable');
+    }
     try {
-      this.#delivery.submit(text);
+      manual.submit(text);
     } catch (error) {
       if (error instanceof ReconnectionError) return Promise.resolve(error.reason);
       throw error;
@@ -245,6 +266,16 @@ export class Syncing {
     });
   }
 
+  /**
+   * Records another session merged, as one transfer (D349): sent as a local write is, queued from
+   * the summary on and pushed once live, after the check of §6. Before the summary, it is in it.
+   */
+  forward(envelopes: readonly Uint8Array[]): void {
+    if (this.#over || !this.#unwatch) return;
+    if (this.#live) this.#push(this.#live, envelopes);
+    else this.#pending.push(envelopes);
+  }
+
   get #keys(): ReconnectionKeys {
     const { grant } = this.#options;
     return {
@@ -256,7 +287,8 @@ export class Syncing {
   }
 
   async #initiate(): Promise<void> {
-    const offer = await this.#options.port.offerLink(randomBytes(16), this.#connection);
+    const sessionId = this.#options.relay?.sessionId ?? randomBytes(16);
+    const offer = await this.#options.port.offerLink(sessionId, this.#connection);
     if (!this.#gathered(offer)) return;
     const mine = await this.#show(offer.link, (text) => ({ kind: 'offer', text }));
     const answer = await this.#receive({ role: 'responder', sessionId: offer.link.sessionId });
@@ -295,7 +327,7 @@ export class Syncing {
   async #show(link: LinkFields, stage: (text: string) => SyncStage): Promise<SessionPayload> {
     const sealed = sealReconnection(link, this.#keys);
     await this.#delivery.send(sealed.bytes);
-    this.#set(stage(this.#delivery.text ?? ''));
+    this.#set(stage(this.#manual?.text ?? ''));
     return { message: sealed.message, fingerprint: link.fingerprint };
   }
 
@@ -391,6 +423,7 @@ export class Syncing {
         retired: (envelope) => this.#ownRetirement(envelope),
       });
     } catch (error) {
+      await this.#ownMerge;
       this.#ended(error);
       return;
     }
@@ -398,6 +431,7 @@ export class Syncing {
       await this.#endRetired(session);
       return;
     }
+    this.#written(result);
     if (await this.#checkPeer(session)) return;
     try {
       await session.send({ t: 'committed' });
@@ -437,6 +471,7 @@ export class Syncing {
     try {
       await live.done;
     } catch (error) {
+      await this.#ownMerge;
       this.#ended(error);
     }
   }
@@ -455,9 +490,12 @@ export class Syncing {
   }
 
   /** A `retired` of the peer: this device's own record, merged (§6, D219). */
-  async #ownRetirement(envelope: Uint8Array): Promise<void> {
-    await this.#vault(() => this.#options.grant.mergeOwnRetirement(envelope));
-    this.#retired = true;
+  #ownRetirement(envelope: Uint8Array): Promise<void> {
+    const merged = this.#vault(() => this.#options.grant.mergeOwnRetirement(envelope)).then(() => {
+      this.#retired = true;
+    });
+    this.#ownMerge = merged.catch(() => undefined);
+    return merged;
   }
 
   /** A merge retired this device's own record: the session ends (D69). */
@@ -476,6 +514,7 @@ export class Syncing {
       await this.#endRetired(session);
       return;
     }
+    this.#written(merged);
     if (await this.#checkPeer(session)) return;
     const stage = this.#stage;
     if (stage.kind !== 'synced') return;
@@ -484,6 +523,11 @@ export class Syncing {
       result: addResults(stage.result, merged),
       unseen: stage.unseen || hasNotice(merged),
     });
+  }
+
+  /** What a merge wrote goes to the other sessions; a record already held wrote nothing (D349). */
+  #written(result: SyncResult): void {
+    if (result.written.length > 0) this.#options.onWritten?.(result.written);
   }
 
   /** A received blob did not match its `blobId`: shown with the rejected records (D278). */

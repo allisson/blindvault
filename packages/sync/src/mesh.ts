@@ -56,6 +56,8 @@ interface Slot {
   readonly queue: PayloadQueue;
   /** This device's offer awaiting its answer, or `null` once answered or for a session as R. */
   sessionId: Uint8Array | null;
+  /** What this device last published for the session: its offer, while that awaits its answer. */
+  sent?: Uint8Array;
 }
 
 const toHex = (bytes: Uint8Array) =>
@@ -93,14 +95,20 @@ export function meshRouter(options: MeshRouterOptions): MeshRouter {
     }
   };
 
+  const publish = (bytes: Uint8Array) => {
+    const at = now();
+    forget(at);
+    // Delete first: `own` is kept in the order each was last published, for `forget`.
+    own.delete(toHex(bytes));
+    own.set(toHex(bytes), at);
+    options.mailbox.publish(options.topic, bytes);
+  };
+
   const delivery = (key: string, slot: Slot): PayloadDelivery => ({
     send(payload) {
       if (slot.queue.closed) return Promise.reject(new DeliveryClosedError());
-      const at = now();
-      forget(at);
-      const bytes = payload.slice();
-      own.set(toHex(bytes), at);
-      options.mailbox.publish(options.topic, bytes);
+      slot.sent = payload.slice();
+      publish(slot.sent);
       return Promise.resolve();
     },
     receive: () => slot.queue.drain(),
@@ -121,7 +129,13 @@ export function meshRouter(options: MeshRouterOptions): MeshRouter {
   const offered = (peer: MeshPeer, bytes: Uint8Array) => {
     const current = sessions.get(toHex(peer.deviceId));
     if (current) {
-      if (current.sessionId === null || before(options.deviceId, peer.deviceId)) return;
+      if (current.sessionId === null) return;
+      if (before(options.deviceId, peer.deviceId)) {
+        // The peer offered without answering this device's offer: it may have missed it, offline
+        // when it went out, so it goes out again (D354).
+        if (current.sent) publish(current.sent);
+        return;
+      }
       current.queue.close();
     }
     const { slot, delivery: theirs } = open(peer, null);

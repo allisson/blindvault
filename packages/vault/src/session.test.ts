@@ -4330,6 +4330,7 @@ describe('lock (CRYPTO-INV-010)', () => {
       setRelay: () => session.setRelay(undefined),
       relay: () => session.relay,
       relayTopic: () => session.relayTopic(),
+      openMesh: () => session.openMesh(),
       vaultId: () => session.vaultId,
       deviceId: () => session.deviceId,
       preferences: () => session.preferences,
@@ -5954,6 +5955,41 @@ describe('sync (sync-protocol.md §3, D113, D216)', () => {
     expect(refusal(session, peer.deviceId)).toBe('retired-peer');
   });
 
+  function meshRefusal(session: VaultSession): string {
+    try {
+      session.openMesh();
+    } catch (error) {
+      if (error instanceof SyncRefusedError) return error.reason;
+      throw error;
+    }
+    return 'opened';
+  }
+
+  it("opens the mesh with this device's identity, the topic and every other record, retired ones included (§4.4, D349)", async () => {
+    const { session, peer } = await withPeer();
+    const mesh = session.openMesh();
+    expect(mesh.deviceId).toEqual(session.deviceId);
+    expect(deviceId(mesh.identity.publicKey)).toEqual(session.deviceId);
+    expect(mesh.vaultId).toEqual(session.vaultId);
+    expect(mesh.topic).toEqual(session.relayTopic());
+    expect(mesh.peers()).toEqual([
+      { deviceId: peer.deviceId, publicKey: peer.publicKey, retired: false },
+    ]);
+    // Read at each call: a retirement shows at once, and the record stays a peer (D45, D219).
+    await session.retireDevice(peer.deviceId);
+    expect(mesh.peers()).toEqual([
+      { deviceId: peer.deviceId, publicKey: peer.publicKey, retired: true },
+    ]);
+    // Copies: changing them changes nothing held.
+    mesh.peers()[0]?.publicKey.fill(0);
+    mesh.topic.fill(0);
+    expect(session.openMesh().peers()[0]?.publicKey).toEqual(peer.publicKey);
+    expect(session.openMesh().topic).toEqual(session.relayTopic());
+    session.lock();
+    expect(() => session.openMesh()).toThrow(VaultLockedError);
+    expect(() => mesh.peers()).toThrow(VaultLockedError);
+  });
+
   it('refuses a device with no Device record of its own, or a retired one (D41, D113)', async () => {
     const x = await withPeer();
     const file = await x.session.exportBackup({ kek: kek(new Keyring()), method: 'password' });
@@ -5970,6 +6006,7 @@ describe('sync (sync-protocol.md §3, D113, D216)', () => {
     open.push(restored);
     expect(restored.registered).toBe(false);
     expect(refusal(restored, x.peer.deviceId)).toBe('unregistered');
+    expect(meshRefusal(restored)).toBe('unregistered');
 
     const own = x.session.deviceId;
     const ownKey = must(x.session.devices().find((d) => idKey(d.deviceId) === idKey(own))).device
@@ -5979,6 +6016,7 @@ describe('sync (sync-protocol.md §3, D113, D216)', () => {
     const retired = await unlock(x.store, x.clock);
     expect(retired.retired).toBe(true);
     expect(refusal(retired, x.peer.deviceId)).toBe('retired');
+    expect(meshRefusal(retired)).toBe('retired');
   });
 
   it('opens while read-only for a clock gone back, and while a record is kept aside (§3, §7)', async () => {

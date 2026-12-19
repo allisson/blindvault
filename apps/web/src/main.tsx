@@ -1,6 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { answerLink, offerLink, startInitiator, startResponder } from '@blindvault/sync';
+import {
+  answerLink,
+  mailboxes,
+  mqttMailbox,
+  nostrMailbox,
+  offerLink,
+  startInitiator,
+  startResponder,
+} from '@blindvault/sync';
 import { App, supported } from './App';
 import { startAppearance } from './app/appearance';
 import { manifestHash } from './app/build-info';
@@ -82,6 +90,16 @@ function start(root: HTMLElement): void {
           // The side that shows the first code holds the camera before it gathers (D296).
           pairing: { startInitiator: heldCameraFirst(camera, startInitiator), startResponder },
           sync: { offerLink: heldCameraFirst(camera, offerLink), answerLink },
+          relay: {
+            port: { offerLink, answerLink },
+            mailbox: (relays) => {
+              const of = (kind: string) => relays.filter((r) => r.kind === kind).map((r) => r.url);
+              return mailboxes([
+                nostrMailbox({ relays: of('nostr') }),
+                mqttMailbox({ relays: of('mqtt') }),
+              ]);
+            },
+          },
         }),
   });
   const monitor = new UpdateMonitor({

@@ -45,6 +45,7 @@ import {
   deleteDatabase,
   requestPersistence,
 } from '@blindvault/storage';
+import { type Mailbox } from '@blindvault/sync';
 import {
   type BlobRestore,
   ContentInvalidError,
@@ -68,6 +69,8 @@ import {
   RegenerationBlockedError,
   RetirementRefusedError,
   RestoreRejectedError,
+  type MeshGrant,
+  type RelaySettings,
   type SyncGrant,
   type SyncPurpose,
   type SyncRefusal,
@@ -104,6 +107,7 @@ import {
 import { type Ready } from './ready';
 import { StorageMonitor } from './storage-state';
 import { type StunSettings } from './stun-settings';
+import { Mesh, type MeshSession } from './mesh';
 import { type SyncCheck, type SyncPort, type SyncStage, Syncing } from './sync';
 import {
   PasskeyCancelledError,
@@ -414,6 +418,15 @@ export interface ControllerDeps {
   readonly pairing?: PairingPort;
   /** WebRTC, for sync (§9.1, D216); absent where the browser has none. */
   readonly sync?: SyncPort;
+  /** Automatic sync (D349); absent where the browser has no WebRTC. */
+  readonly relay?: RelayPort;
+}
+
+/** What automatic sync runs on: no camera is held, since no code is shown or read (D296). */
+export interface RelayPort {
+  readonly port: SyncPort;
+  /** Opens the relays of Local Config (sync-protocol.md §4.5). */
+  readonly mailbox: (relays: RelaySettings['relays']) => Mailbox;
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -527,6 +540,10 @@ export class VaultController {
    * One flow at a time: a sync and a pairing or re-admission end each other.
    */
   #sync: { readonly flow: Syncing; readonly peer: SyncPeer } | undefined;
+  /** Automatic sync, while this device is online and no manual flow runs (D349). */
+  #mesh: Mesh | undefined;
+  /** The user pressed End: no automatic sync until the next unlock (D349). */
+  #meshEnded = false;
 
   /** Until writing resumes on a vault read-only because the clock went back (D73, D221). */
   readonly #writable = new WritableTimer(
@@ -559,6 +576,7 @@ export class VaultController {
     this.#status = status;
     if (status.kind === 'unlocked') this.#eraseFailure = undefined;
     this.#writable.set(status.kind === 'unlocked' ? status.session.writableAt : null);
+    this.#reconcileMesh();
     this.#notify();
   }
 
@@ -1111,6 +1129,7 @@ export class VaultController {
       if (backup.openedWith === 'password') this.#afterRestore = 'check-phrase';
       // The backup may hold the sync's peer retired (D69, D220).
       this.#sync?.flow.recheck();
+      this.#mesh?.recheck();
       this.#set({ ...status });
       const blobs = await this.#restoreBlobs(status.session, backup);
       return { kind: 'ok', result, blobs };
@@ -1660,6 +1679,8 @@ export class VaultController {
     this.#pairing = undefined;
     // The peer learns why the sync ended (sync-protocol.md §11.2, D93).
     this.#dropSync('locked');
+    this.#stopMesh('locked');
+    this.#meshEnded = false;
     const status = this.#status;
     if (status.kind === 'unlocked') status.session.lock();
     if (status.kind === 'unlocked' || status.kind === 'unlocking') this.#set({ kind: 'locked' });
@@ -2637,6 +2658,77 @@ export class VaultController {
     this.#sync = undefined;
   }
 
+  // --- automatic sync ----------------------------------------------------------------------------
+
+  /** The automatic sessions, one per peer, as the bar shows them (D349). */
+  get meshSessions(): MeshSession[] {
+    return this.#mesh?.sessions ?? [];
+  }
+
+  /** End: every automatic session ends, and none starts until the next unlock (D349). */
+  endMesh(): void {
+    this.#meshEnded = true;
+    this.#stopMesh();
+    this.#set({ ...this.#status });
+  }
+
+  /** Saves this device's relay settings (§4.6); the mesh starts again over the relays saved. */
+  async setRelay(relay: RelaySettings | undefined): Promise<void> {
+    const status = this.#status;
+    if (status.kind !== 'unlocked') return;
+    await status.session.setRelay(relay);
+    this.#stopMesh();
+    this.#set({ ...this.#status });
+  }
+
+  #stopMesh(reason: 'ended' | 'locked' = 'ended'): void {
+    this.#mesh?.end(reason);
+    this.#mesh = undefined;
+  }
+
+  /**
+   * Runs the mesh exactly while this device is online, with its relay on, and no manual flow, End
+   * or lock stops it (sync-protocol.md §3, D349). Called at every status change: each manual flow
+   * is set before the status change that shows it, and begins after, so its start ends every
+   * automatic session, and its end lets the mesh come back.
+   */
+  #reconcileMesh(): void {
+    if (this.#mesh?.over) this.#mesh = undefined;
+    const status = this.#status;
+    const relay = this.#deps.relay;
+    const online =
+      status.kind === 'unlocked' &&
+      relay !== undefined &&
+      !this.#meshEnded &&
+      this.#pairing === undefined &&
+      this.#sync === undefined &&
+      status.session.relay?.on === true;
+    if (!online) {
+      this.#stopMesh();
+      return;
+    }
+    if (this.#mesh) return;
+    const { session } = status;
+    const { port, mailbox } = relay;
+    let grant: MeshGrant;
+    try {
+      grant = session.openMesh();
+    } catch (error) {
+      if (error instanceof SyncRefusedError) return;
+      throw error;
+    }
+    const mesh = new Mesh({
+      port,
+      mailbox: mailbox(session.relay?.relays ?? []),
+      grant,
+      openSync: (peer, purpose) => session.openSync(peer, purpose),
+      stun: this.#stun(),
+      onChange: this.#pairingChanged,
+    });
+    this.#mesh = mesh;
+    mesh.start();
+  }
+
   // --- re-founding --------------------------------------------------------------------------------
 
   /**
@@ -2834,6 +2926,7 @@ export class VaultController {
       throw error;
     }
     this.#sync?.flow.recheck();
+    this.#mesh?.recheck();
     this.#set({ ...status });
     return 'ok';
   }
