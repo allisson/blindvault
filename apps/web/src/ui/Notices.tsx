@@ -468,8 +468,8 @@ export function StatusCard({
 }
 
 /**
- * A phone's status line above the item list (D316): the notices in a warning tone, else the live
- * sync, else the last backup; the header beside it shows the lock state.
+ * A phone's status line above the item list (D316, D357): the notices in a warning tone, under them
+ * the live sync, and the last backup when neither shows; the header beside it shows the lock state.
  */
 export function StatusLine({
   controller,
@@ -485,29 +485,31 @@ export function StatusLine({
   const live = useLive(controller);
   const backup = useLastBackup(session);
   const first = notices[0];
-  if (first) {
+  if (first || live) {
     return (
-      <button
-        type="button"
-        className="flex min-h-11 items-center gap-2 rounded-card bg-warning-soft px-3 py-2 text-start text-sm font-semibold text-warning-text"
-        onClick={() => {
-          nav.openMain({ name: 'notices' });
-        }}
-        data-testid="notices-open"
-      >
-        <Icon name="triangle-alert" className="size-4 shrink-0" />
-        <span className="min-w-0 flex-1">
-          {countText(m, notices.length)} · {first.summary}
-        </span>
-        <Icon name="chevron-right" className="size-4 shrink-0" />
-      </button>
-    );
-  }
-  if (live) {
-    return (
-      <div className="rounded-card bg-subtle px-3 py-2 text-sm">
-        <LiveLine controller={controller} nav={nav} live={live} />
-      </div>
+      <>
+        {first ? (
+          <button
+            type="button"
+            className="flex min-h-11 items-center gap-2 rounded-card bg-warning-soft px-3 py-2 text-start text-sm font-semibold text-warning-text"
+            onClick={() => {
+              nav.openMain({ name: 'notices' });
+            }}
+            data-testid="notices-open"
+          >
+            <Icon name="triangle-alert" className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1">
+              {countText(m, notices.length)} · {first.summary}
+            </span>
+            <Icon name="chevron-right" className="size-4 shrink-0" />
+          </button>
+        ) : null}
+        {live ? (
+          <div className="rounded-card bg-subtle px-3 py-2 text-sm">
+            <LiveLine controller={controller} nav={nav} live={live} />
+          </div>
+        ) : null}
+      </>
     );
   }
   return (
