@@ -12,9 +12,17 @@ import {
   derivePrfKek,
   generateRecoveryPhrase,
   initCrypto,
+  randomBytes,
 } from '@blindvault/crypto';
 import { VaultDatabase } from '@blindvault/storage';
-import { type MemoryPair, type MemoryRelay, memoryPair, memoryRelay } from '@blindvault/sync';
+import {
+  type MemoryPair,
+  type MemoryRelay,
+  type MemoryRelayOptions,
+  SESSION_TIMEOUT_MS,
+  memoryPair,
+  memoryRelay,
+} from '@blindvault/sync';
 import {
   type BackupFile,
   type ItemInput,
@@ -241,14 +249,14 @@ function online(
   return { mesh, merges };
 }
 
-async function mesh3() {
+async function mesh3(options: MemoryRelayOptions = {}) {
   const { x, y, z } = await vault();
   const names = new Map([
     [hex(x.deviceId), 'X'],
     [hex(y.deviceId), 'Y'],
     [hex(z.deviceId), 'Z'],
   ]);
-  const relay = memoryRelay();
+  const relay = memoryRelay(options);
   const net = network();
   const start = (session: VaultSession, name: string) => online(session, name, relay, net, names);
   return { x, y, z, relay, net, start };
@@ -470,6 +478,60 @@ describe('automatic sync over a relay (D349)', { timeout: 60_000 }, () => {
     await vi.advanceTimersByTimeAsync(10 * MESH_RETRY_MS[2]);
     expect(withPeer(my.mesh, 'X')).toEqual([]);
     expect(net.connected).toHaveLength(1);
+  });
+
+  it('a relay that changes, replays, floods, drops or delays offers only delays sync (D349, D358)', async () => {
+    let relayIs: 'hostile' | 'holding' | 'honest' = 'hostile';
+    let topic: Uint8Array = new Uint8Array(32);
+    const changed: Uint8Array[] = [];
+    const held: Uint8Array[] = [];
+    const { x, y, relay, net, start } = await mesh3({
+      intercept: (on, bytes) => {
+        topic = on;
+        if (relayIs === 'holding') {
+          held.push(bytes);
+          return [];
+        }
+        if (relayIs === 'honest') return [bytes];
+        // The original dropped; one bit of it changed, then every change before it replayed.
+        const one = bytes.slice();
+        one[one.length - 1] = (one.at(-1) ?? 0) ^ 1;
+        changed.push(one);
+        return [one, ...changed.slice(0, -1)];
+      },
+    });
+    const before = x.items();
+    // Date too: the cap of refused payloads counts by the clock.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const mx = start(x, 'X');
+    const my = start(y, 'Y');
+    await until(() => {
+      expect(changed.length).toBeGreaterThanOrEqual(2);
+    });
+    // A flood of payloads of a valid length that nobody sealed.
+    for (let i = 0; i < 40; i++) relay.inject(topic, randomBytes(200));
+    await y.createItem(login('Made on Y'));
+
+    // The offers expire unanswered; the first retry is held back.
+    await vi.advanceTimersByTimeAsync(SESSION_TIMEOUT_MS);
+    relayIs = 'holding';
+    await vi.advanceTimersByTimeAsync(MESH_RETRY_MS[0]);
+    expect(held.length).toBeGreaterThan(0);
+    // Nothing authenticated, nothing merged, no record changed.
+    expect(net.connected).toEqual([]);
+    expect([...live(mx.mesh), ...live(my.mesh)]).toEqual([]);
+    expect([...mx.merges, ...my.merges]).toEqual([]);
+    expect(x.items()).toEqual(before);
+
+    // Delivered late, by a relay now honest: the retry connects them.
+    relayIs = 'honest';
+    for (const bytes of held) relay.inject(topic, bytes);
+    await until(() => {
+      expect(live(mx.mesh)).toEqual(['Y']);
+      expect(live(my.mesh)).toEqual(['X']);
+      expect(titles(x)).toContain('Made on Y');
+    });
+    expect(titles(x)).toEqual(titles(y));
   });
 });
 
