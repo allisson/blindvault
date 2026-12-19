@@ -630,7 +630,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] MQTT adapter: 3.1.1 over WSS, QoS 0, no retain (D348)
 - [x] The mesh: one sync session per peer at once, offers on coming online, crossing offers kept by the smaller `deviceId`, trial decryption under every held Device record with the cap on refused payloads, forwarding of what a merge wrote, reconnection after a closed channel; a manual sync, a pairing or a re-admission ending every automatic session (§3, §4.4, §10, §12, D349)
 - [x] UI: the relay page in Settings (relays, the switch, off by default), the bar naming every connected peer with End, the sync result adding up every session; copy in en and pt-BR with the glossary's terms (Automatic sync, Relay, Peer) (D355)
-- [ ] `threat-model.md`: the relay entry (the fixed topic linking a vault's traffic, a flood, a relay that drops, delays or replays), and `security-invariants.md` for any invariant the mesh adds
+- [x] `threat-model.md`: the relay entry (the fixed topic linking a vault's traffic, a flood, a relay that drops, delays or replays), and `security-invariants.md` for any invariant the mesh adds
 - [ ] Review of the new screens in the PWA, the extension in Chrome and Firefox, and the Android app on the A54, in both themes, as in D312–D314
 - [ ] Release v1.x with automatic sync
 

@@ -38,7 +38,7 @@ BlindVault is derived from BlindPass: it reuses the cryptographic model and doma
 
 **Protected assets:** vault contents, secrets, passwords, credentials, recovery material, cryptographic keys, encrypted backups and synchronized records.
 
-**Threats considered:** loss or theft of a device, access to a locked device, network interception, malicious peers, MITM during pairing, compromised STUN, corrupted sync data, browser storage eviction, accidental deletion, stale devices reconnecting, malicious application hosting, hostile import files, plaintext export files left on disk, compromised dependencies (D243), and traffic or backups recorded today and decrypted later, by a quantum computer or a break of X25519 or of ML-KEM (D337).
+**Threats considered:** loss or theft of a device, access to a locked device, network interception, malicious peers, MITM during pairing, compromised STUN, corrupted sync data, browser storage eviction, accidental deletion, stale devices reconnecting, malicious application hosting, hostile import files, plaintext export files left on disk, compromised dependencies (D243), relays that read, replay, drop, delay or flood reconnection payloads (D349), and traffic or backups recorded today and decrypted later, by a quantum computer or a break of X25519 or of ML-KEM (D337).
 
 **Out of scope (MUST be documented to users):** a compromised operating system, malware that reads browser memory, malicious extensions, an attacker holding an unlocked device, keyloggers, a malicious browser, and a malicious JavaScript bundle executed before integrity verification, including the first load (TOFU, see D5).
 
@@ -57,6 +57,7 @@ Cryptographic confidentiality and application integrity are separate properties.
 | Recorded traffic or backup decrypted later (quantum computer, break of X25519 or of ML-KEM) | Protected | Every Noise handshake mixes X25519, an X-Wing exchange (X25519 + ML-KEM-768) and a symmetric secret through its `psk`; the recovery keyslot uses X-Wing (D337). Limited: the DTLS layer is the browser's and carries nothing of trust; a Recovery Envelope made before D337 keeps its X25519 keyslot until the phrase is regenerated |
 | MITM during pairing | Protected | SAS derived from the handshake + user confirmation |
 | Malicious STUN provider | Limited | No vault data; optional LAN-only mode |
+| Malicious or curious relay | Limited | Off by default, no official instance; payloads opaque and authentication only from `Noise_XKpsk3`; a flood bounded per minute; the fixed topic links one vault's traffic over time, and a relay can delay or drop automatic sync (D349, D351, D352) |
 | Browser storage eviction | Partially protected | Persistent storage + backup + replication |
 | Weak password | Partially protected | Argon2id + password-strength checks |
 | Lost device | Partially protected | Local password + auto-lock, or the authenticator's user verification when WebAuthn unlock is set up (D75), and for a synced passkey the security of its platform account (D84); a weak local password, weak user verification or a device lost unlocked is a Master Key compromise (section 14) |
