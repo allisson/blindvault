@@ -603,7 +603,10 @@ export class Syncing {
   }
 }
 
-/** Two merges of one session as one: counts summed, notices and rejected records listed together. */
+/**
+ * Two merges of one session as one: counts summed, notices and rejected records listed together,
+ * and no envelopes.
+ */
 export function addResults(a: SyncResult, b: SyncResult): SyncResult {
   const superseded = b.phraseSuperseded ?? a.phraseSuperseded;
   return {
@@ -617,6 +620,8 @@ export function addResults(a: SyncResult, b: SyncResult): SyncResult {
     droppedLosers: [...a.droppedLosers, ...b.droppedLosers],
     rejected: [...a.rejected, ...b.rejected],
     ownRetired: a.ownRetired || b.ownRetired,
+    // The sum is for the result shown: each merge's envelopes are forwarded once, never kept (D349).
+    written: [],
   };
 }
 

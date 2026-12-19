@@ -196,8 +196,11 @@ leaves the device. Each code is shown as a QR code and as text, and read with th
 
 **Automatic sync (D349).** With a relay on, a device whose vault is unlocked and which holds its own
 Device record, not retired, offers as I to every peer whose Device record it holds, not retired, on
-coming online, and answers as R every offer that opens: one sync session per peer at once. When the
-offers of one pair cross, the session whose I has the smaller `deviceId`, bytewise, is kept. This is
+coming online, and answers as R every offer that opens: one sync session per peer at once. An offer
+from a peer that already has a session with this device is dropped: a peer that lost its channel
+offers again once this device sees it closed too (section 12), and a relay replaying an old offer
+cannot end a live session. When the offers of one pair cross, the session whose I has the smaller
+`deviceId`, bytewise, is kept. This is
 the one exception to one flow at a time: a manual sync, a pairing or a re-admission ends every
 automatic session and pauses the offers until it ends.
 
@@ -286,7 +289,9 @@ defines it as an interface: send this device's payload, receive each payload del
   layout("bv.relay.topic.v1", vaultId))` (`crypto-spec.md` §5). The receiver tries an offer under the
   key of every Device record it holds, the retired ones included, and an answer under the peers it
   offered to; a payload that opens under none is dropped without a notice, at most 30 a minute are
-  tried and the rest are dropped untried, and no refusal is shown (D349).
+  tried and the rest are dropped untried, and no refusal is shown (D349). The minute is a sliding
+  window: a payload is tried only while fewer than 30 refused ones were tried in the 60 seconds
+  before it.
 - **The pairing payload is never delivered this way.** It travels in the clear and is checked by the
   SAS; it stays a QR code or copy/paste (`pairing-protocol.md` §3.4).
 

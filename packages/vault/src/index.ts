@@ -94,8 +94,13 @@ export {
   type LocalConfigCleartext,
   type LocalConfigEncrypted,
   type LocalConfigState,
+  MAX_RELAYS,
+  MAX_RELAY_URL_LENGTH,
   PREFERENCE_RANGES,
   type Preferences,
+  type RelayEntry,
+  type RelayKind,
+  type RelaySettings,
   UnsupportedLocalConfigError,
   localConfigStateToCbor,
   localConfigToCbor,
@@ -105,6 +110,7 @@ export {
   readLocalConfig,
   readLocalConfigEncrypted,
   readLocalConfigState,
+  relaySettingsValid,
 } from './local-config';
 export {
   type Commit,

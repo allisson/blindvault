@@ -95,6 +95,7 @@ import { idKey } from './ids';
 import { type AttachmentValue, TITLE_MAX, itemToCbor } from './item';
 import {
   DEFAULT_PREFERENCES,
+  type RelaySettings,
   localConfigStateToCbor,
   localConfigToCbor,
   parseLocalConfig,
@@ -4326,6 +4327,9 @@ describe('lock (CRYPTO-INV-010)', () => {
       keystoreSetUp: () => session.keystoreSetUp,
       forgetReplacedVault: () => session.forgetReplacedVault(),
       setPreferences: () => session.setPreferences(session.preferences),
+      setRelay: () => session.setRelay(undefined),
+      relay: () => session.relay,
+      relayTopic: () => session.relayTopic(),
       vaultId: () => session.vaultId,
       deviceId: () => session.deviceId,
       preferences: () => session.preferences,
@@ -4553,6 +4557,71 @@ describe('local settings (D151, D168)', () => {
     expect(store.commits).toHaveLength(commits);
     session.lock();
     expect((await unlock(store)).preferences).toEqual(next);
+  });
+
+  it('sets relay settings, keeps them across unlocks and clears them (sync-protocol.md §4.6, D351)', async () => {
+    const { session, store } = await create();
+    expect(session.relay).toBeUndefined();
+    const relay: RelaySettings = {
+      on: true,
+      relays: [
+        { kind: 'nostr', url: 'wss://relay.example/' },
+        { kind: 'mqtt', url: 'wss://broker.example:8084/mqtt' },
+      ],
+    };
+    await session.setRelay(relay);
+    expect(session.relay).toEqual(relay);
+    expect(store.commits.at(-1)?.put).toEqual([]);
+    const commits = store.commits.length;
+    await session.setRelay({ on: true, relays: relay.relays.map((r) => ({ ...r })) });
+    expect(store.commits).toHaveLength(commits);
+    session.lock();
+    const again = await unlock(store);
+    expect(again.relay).toEqual(relay);
+    await again.setRelay(undefined);
+    expect(again.relay).toBeUndefined();
+    expect(store.commits).toHaveLength(commits + 1);
+    again.lock();
+    expect((await unlock(store)).relay).toBeUndefined();
+  });
+
+  it('refuses relay settings that break §4.6, writing nothing', async () => {
+    const { session, store } = await create();
+    const commits = store.commits.length;
+    await expect(session.setRelay({ on: true, relays: [] })).rejects.toThrow(RangeError);
+    await expect(
+      session.setRelay({ on: false, relays: [{ kind: 'nostr', url: 'ws://relay.example/' }] }),
+    ).rejects.toThrow(RangeError);
+    expect(store.commits).toHaveLength(commits);
+    expect(session.relay).toBeUndefined();
+  });
+
+  it('unlocks a version 1 Local Config and writes it as version 2 next (D164, D351)', async () => {
+    const { session, store } = await create();
+    session.lock();
+    store.localConfig = encodeCbor(
+      new Map(localConfigToCbor(parseLocalConfig(store.localConfig))).set(
+        'localConfigFormatVersion',
+        1,
+      ),
+    );
+    expect(parseLocalConfig(store.localConfig).formatVersion).toBe(1);
+    const again = await unlock(store);
+    await again.setPreferences({ ...DEFAULT_PREFERENCES, autoLockMinutes: 7 });
+    expect(parseLocalConfig(store.localConfig).formatVersion).toBe(2);
+  });
+
+  it('reads relay settings in a version 1 Local Config as corrupt (D351)', async () => {
+    const { session, store } = await create();
+    await session.setRelay({ on: false, relays: [] });
+    session.lock();
+    store.localConfig = encodeCbor(
+      new Map(localConfigToCbor(parseLocalConfig(store.localConfig))).set(
+        'localConfigFormatVersion',
+        1,
+      ),
+    );
+    await expect(unlock(store)).rejects.toThrow(new ContentInvalidError('relay'));
   });
 
   it.each([
@@ -6220,6 +6289,44 @@ describe('sync transfer (sync-protocol.md §7 to §9, D69, D73, D109, D222)', ()
     // A second exchange changes nothing but the date.
     const again = await x.grant.merge(await y.grant.records(await y.grant.summary()));
     expect(again).toMatchObject({ added: 0, replaced: 0, versions: 0, rejected: [] });
+  });
+
+  it('reports the envelopes a merge wrote, Item Versions included, and none it already held (D349)', async () => {
+    const { clock, x, y } = await peers();
+    const edited = must(y.session.items().find((i) => i.item?.title === 'From X')).id;
+    clock.t = T0 + DAY;
+    await y.session.updateItem(edited, login('Edited on Y'));
+    await y.session.createItem(login('New on Y'));
+    const fromY = await y.grant.records(await y.grant.summary());
+    const result = await x.grant.merge(fromY);
+    const commit = must(x.store.commits[x.store.commits.length - 1]);
+    expect(result.written).toEqual(commit.put.map((p) => p.envelope));
+    const types = commit.put.map((p) => p.recordType);
+    expect(types).toContain(RecordType.item);
+    expect(types).toContain(RecordType.itemVersion);
+    // Forwarding ends by itself: what is held writes nothing and is reported as nothing.
+    expect((await x.grant.merge(fromY)).written).toEqual([]);
+    expect((await x.grant.mergeLive(fromY)).written).toEqual([]);
+
+    await y.session.createItem(login('Live on Y'));
+    const live = await x.grant.mergeLive(await y.grant.records(await y.grant.summary()));
+    const liveCommit = must(x.store.commits[x.store.commits.length - 1]);
+    expect(live.written).toEqual(liveCommit.put.map((p) => p.envelope));
+    expect(live.written).toHaveLength(1);
+  });
+
+  it('gives every device of a vault one relay topic, another vault another (§4.4, D349)', async () => {
+    const { x, y } = await peers();
+    const topic = x.session.relayTopic();
+    expect(topic).toHaveLength(32);
+    expect(y.session.relayTopic()).toEqual(topic);
+    const { session: other } = await create();
+    expect(other.relayTopic()).not.toEqual(topic);
+    // A copy: changing it changes nothing held.
+    topic.fill(0);
+    expect(x.session.relayTopic()).toEqual(y.session.relayTopic());
+    x.session.lock();
+    expect(() => x.session.relayTopic()).toThrow(VaultLockedError);
   });
 
   it('rejects and reports a record that fails verification, is newer or breaks D42, merging the rest (§9, D68)', async () => {

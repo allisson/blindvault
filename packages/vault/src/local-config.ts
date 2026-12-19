@@ -14,7 +14,9 @@ import { ContentInvalidError } from './errors';
 import { checkHlc } from './hlc';
 import { compareBytes, isBytes, isId, isTextKeyed, isUint, uintIn } from './text';
 
-export const LOCAL_CONFIG_FORMAT_VERSION = 1;
+/** Written by this app; version 1 is still read and becomes 2 at its next write (D164, D351). */
+export const LOCAL_CONFIG_FORMAT_VERSION = 2;
+const READ_FORMAT_VERSIONS: readonly number[] = [1, 2];
 
 /** Thrown for a `localConfigFormatVersion` this app does not know (D164). */
 export class UnsupportedLocalConfigError extends ContentInvalidError {
@@ -25,6 +27,8 @@ export class UnsupportedLocalConfigError extends ContentInvalidError {
 }
 
 export interface LocalConfigCleartext {
+  /** The version read from storage; every write is `LOCAL_CONFIG_FORMAT_VERSION`. */
+  readonly formatVersion?: number;
   readonly vaultId: Uint8Array;
   readonly localConfigId: Uint8Array;
   readonly kek: {
@@ -73,6 +77,51 @@ export const DEFAULT_PREFERENCES: Preferences = {
   clipboardClearSeconds: 30,
 };
 
+export type RelayKind = 'nostr' | 'mqtt';
+
+export interface RelayEntry {
+  readonly kind: RelayKind;
+  /** An absolute `wss:` URL as the URL parser serializes it. */
+  readonly url: string;
+}
+
+/** This device's relay settings (sync-protocol.md §4.6, D349, D351); absent means off. */
+export interface RelaySettings {
+  readonly on: boolean;
+  readonly relays: readonly RelayEntry[];
+}
+
+export const MAX_RELAYS = 8;
+export const MAX_RELAY_URL_LENGTH = 256;
+const RELAY_KINDS: readonly string[] = ['nostr', 'mqtt'];
+
+function relayUrlValid(url: string): boolean {
+  if (url.length > MAX_RELAY_URL_LENGTH || url.includes('#')) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return (
+    parsed.protocol === 'wss:' &&
+    parsed.username === '' &&
+    parsed.password === '' &&
+    parsed.href === url
+  );
+}
+
+/** Whether `relay` keeps every rule of sync-protocol.md §4.6. */
+export function relaySettingsValid(relay: RelaySettings): boolean {
+  const { relays } = relay;
+  if (relays.length > MAX_RELAYS || (relay.on && relays.length === 0)) return false;
+  const urls = new Set(relays.map((r) => r.url));
+  return (
+    urls.size === relays.length &&
+    relays.every((r) => RELAY_KINDS.includes(r.kind) && relayUrlValid(r.url))
+  );
+}
+
 /** The encrypted part without its device identity, which only `packages/crypto` reads as bytes. */
 export interface LocalConfigState {
   readonly preferences: Preferences;
@@ -83,6 +132,8 @@ export interface LocalConfigState {
   readonly seenDevices?: readonly Uint8Array[];
   readonly seenRetiredDevices?: readonly Uint8Array[];
   readonly rejectedPeers?: readonly Uint8Array[];
+  /** Only in format version 2 (D351). */
+  readonly relay?: RelaySettings;
 }
 
 export interface LocalConfigEncrypted extends LocalConfigState {
@@ -117,7 +168,7 @@ export function readLocalConfig(value: CborValue): LocalConfigCleartext {
   check(isTextKeyed(value), 'local config');
   const version = value.get('localConfigFormatVersion');
   check(isUint(version), 'localConfigFormatVersion');
-  if (version !== LOCAL_CONFIG_FORMAT_VERSION) throw new UnsupportedLocalConfigError();
+  if (!READ_FORMAT_VERSIONS.includes(Number(version))) throw new UnsupportedLocalConfigError();
   check(
     onlyKeys(value, [
       'localConfigFormatVersion',
@@ -145,6 +196,7 @@ export function readLocalConfig(value: CborValue): LocalConfigCleartext {
   const out: {
     -readonly [K in keyof LocalConfigCleartext]: LocalConfigCleartext[K];
   } = {
+    formatVersion: Number(version),
     vaultId,
     localConfigId,
     kek: { salt, opslimit, memlimit, mkWrap: sealed(kek.get('mkWrap'), WRAP_LENGTH) },
@@ -195,6 +247,7 @@ const STATE_KEYS = [
   'seenDevices',
   'seenRetiredDevices',
   'rejectedPeers',
+  'relay',
 ] as const;
 const ENCRYPTED_KEYS = ['deviceIdentity', ...STATE_KEYS] as const;
 
@@ -221,8 +274,31 @@ export function readLocalConfigEncrypted(value: CborValue): LocalConfigEncrypted
   return { deviceIdentity: { publicKey, privateKey }, ...readLocalConfigState(state) };
 }
 
-/** The encrypted part as `openLocalConfigPart` returns it: everything but the device identity. */
-export function readLocalConfigState(value: CborValue): LocalConfigState {
+function readRelay(value: CborValue | undefined): RelaySettings {
+  check(isTextKeyed(value) && exactKeys(value, ['on', 'relays']), 'relay');
+  const on = value.get('on');
+  const list = value.get('relays');
+  check(typeof on === 'boolean' && Array.isArray(list), 'relay');
+  const relays = list.map((each) => {
+    check(isTextKeyed(each) && exactKeys(each, ['kind', 'url']), 'relay');
+    const kind = each.get('kind');
+    const url = each.get('url');
+    check(typeof kind === 'string' && typeof url === 'string', 'relay');
+    return { kind: kind as RelayKind, url };
+  });
+  const relay = { on, relays };
+  check(relaySettingsValid(relay), 'relay');
+  return relay;
+}
+
+/**
+ * The encrypted part as `openLocalConfigPart` returns it: everything but the device identity.
+ * `formatVersion` is the cleartext's: `relay` is refused in version 1 (D351).
+ */
+export function readLocalConfigState(
+  value: CborValue,
+  formatVersion: number = LOCAL_CONFIG_FORMAT_VERSION,
+): LocalConfigState {
   check(isTextKeyed(value) && onlyKeys(value, STATE_KEYS), 'encrypted part');
   const prefs = value.get('preferences');
   check(isTextKeyed(prefs) && exactKeys(prefs, Object.keys(PREFERENCE_RANGES)), 'preferences');
@@ -265,6 +341,10 @@ export function readLocalConfigState(value: CborValue): LocalConfigState {
   }
   for (const key of ['seenDevices', 'seenRetiredDevices', 'rejectedPeers'] as const) {
     if (value.has(key)) out[key] = idList(value.get(key), key);
+  }
+  if (value.has('relay')) {
+    check(formatVersion >= 2, 'relay');
+    out.relay = readRelay(value.get('relay'));
   }
   return out;
 }
@@ -342,6 +422,24 @@ export function localConfigStateToCbor(state: LocalConfigState): CborMap {
   for (const key of ['seenDevices', 'seenRetiredDevices', 'rejectedPeers'] as const) {
     const ids = state[key];
     if (ids) map.set(key, [...ids]);
+  }
+  if (state.relay) {
+    map.set(
+      'relay',
+      new Map<CborValue, CborValue>([
+        ['on', state.relay.on],
+        [
+          'relays',
+          state.relay.relays.map(
+            (r) =>
+              new Map<CborValue, CborValue>([
+                ['kind', r.kind],
+                ['url', r.url],
+              ]),
+          ),
+        ],
+      ]),
+    );
   }
   readLocalConfigState(map);
   return map;
