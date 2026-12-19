@@ -2,12 +2,17 @@
 
 import { type Page } from '@playwright/test';
 
-import { type Open } from './audit';
+import { type Open, type OpenOptions } from './audit';
 import { PASSWORD_A } from './env';
 import { unlock } from './ui';
 
-export async function unlocked(open: Open, state = 'vault', password = PASSWORD_A): Promise<Page> {
-  const page = await open(state);
+export async function unlocked(
+  open: Open,
+  state = 'vault',
+  password = PASSWORD_A,
+  options?: OpenOptions,
+): Promise<Page> {
+  const page = await open(state, options);
   await unlock(page, password);
   return page;
 }
