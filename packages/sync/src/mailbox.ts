@@ -23,6 +23,24 @@ export interface Mailbox {
   close(): void;
 }
 
+/** Several mailboxes as one: the Nostr relays and the MQTT brokers of one Local Config (§4.6). */
+export function mailboxes(list: readonly Mailbox[]): Mailbox {
+  return {
+    publish(topic, bytes) {
+      for (const mailbox of list) mailbox.publish(topic, bytes);
+    },
+    subscribe(topic, onBytes) {
+      const unsubscribes = list.map((mailbox) => mailbox.subscribe(topic, onBytes));
+      return () => {
+        for (const unsubscribe of unsubscribes) unsubscribe();
+      };
+    },
+    close() {
+      for (const mailbox of list) mailbox.close();
+    },
+  };
+}
+
 /** How long bytes a relay delivered are remembered: the payload timeout (§4.5, §12). */
 export const MAILBOX_SEEN_WINDOW_MS = 10 * 60_000;
 /** How many different bytes are remembered at most, the oldest forgotten first (D352). */

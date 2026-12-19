@@ -753,6 +753,24 @@ describe('retired peer (sync-protocol.md §6, D31, D45, D219)', () => {
     expect(sent.slice(3).filter((d) => d === 'a-to-b')).toHaveLength(2);
   });
 
+  it('shows I retired when R tells it so first, however long its merge takes (§6, D69)', async () => {
+    // R's `retired` and `abort` both arrive before I's own summary has gone: the session ends while
+    // the merge is still under way, and I still knows why once it commits.
+    const { i, r } = await retiring(
+      () => ({
+        mergeOwnRetirement: () =>
+          new Promise<MergeResult>((resolve) =>
+            setTimeout(() => {
+              resolve(MERGED);
+            }, 50),
+          ),
+      }),
+      () => ({ peerRetirement: () => Promise.resolve(RETIRED.slice()) }),
+    );
+    expect(await stage(r, 'failed')).toEqual({ kind: 'failed', reason: 'retired-peer' });
+    expect(await stage(i, 'failed')).toEqual({ kind: 'failed', reason: 'retired' });
+  });
+
   it('aborts with protocol-error, merging nothing, on a retired the vault refuses', async () => {
     const { i, r } = await retiring(
       () => ({ peerRetirement: () => Promise.resolve(RETIRED.slice()) }),

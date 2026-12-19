@@ -13,6 +13,7 @@ import {
 } from '@blindvault/crypto';
 import {
   type ConnectionOptions,
+  type Mailbox,
   type MemoryPair,
   type Payload,
   decodeBase45,
@@ -20,6 +21,7 @@ import {
   encodeBase45,
   encodePayloadText,
   memoryPair,
+  memoryRelay,
 } from '@blindvault/sync';
 import { VaultDatabase } from '@blindvault/storage';
 import { parseLocalConfig } from '@blindvault/vault';
@@ -147,8 +149,10 @@ function network() {
       });
     },
   };
-  // A sync's link, made by I's offer and opened by I's accept for R.
+  // A sync's link, made by I's offer and opened by I's accept for R; each automatic session's by its
+  // own `sessionId`, since several are offered at once (D349).
   let syncLink: { pair: MemoryPair; open: () => void; opened: Promise<void> } | undefined;
+  const syncLinks = new Map<string, NonNullable<typeof syncLink>>();
   const sync: SyncPort = {
     offerLink: (sessionId, connection) => {
       options.push(connection);
@@ -158,6 +162,7 @@ function network() {
       });
       const pair = memoryPair();
       syncLink = { pair, open, opened };
+      syncLinks.set(hex(sessionId), syncLink);
       return Promise.resolve({
         link: {
           role: 'initiator',
@@ -178,8 +183,9 @@ function network() {
     },
     answerLink: (offer, connection) => {
       options.push(connection);
-      if (!syncLink) return Promise.reject(new Error('no session'));
-      const { pair, opened } = syncLink;
+      const found = syncLinks.get(hex(offer.sessionId)) ?? syncLink;
+      if (!found) return Promise.reject(new Error('no session'));
+      const { pair, opened } = found;
       return Promise.resolve({
         link: {
           role: 'responder',
@@ -196,7 +202,10 @@ function network() {
       });
     },
   };
-  return { a, b, sync, options, closed, secrets };
+  // The relay both devices reach, once on (D349).
+  const relay = memoryRelay();
+  const mailbox = () => relay.mailbox();
+  return { a, b, sync, mailbox, options, closed, secrets };
 }
 
 const controllers: VaultController[] = [];
@@ -213,6 +222,7 @@ function controller(
   stun?: () => StunSettings,
   sync?: SyncPort,
   keystore?: KeystorePort,
+  mailbox?: () => Mailbox,
 ) {
   const c = new VaultController({
     factory,
@@ -224,6 +234,7 @@ function controller(
     ...(stun ? { stun } : {}),
     ...(sync ? { sync } : {}),
     ...(keystore ? { keystore } : {}),
+    ...(sync && mailbox ? { relay: { port: sync, mailbox } } : {}),
   });
   controllers.push(c);
   return c;
@@ -262,8 +273,26 @@ async function toSas(
   factoryB = new IDBFactory(),
   net = network(),
 ) {
-  const a = controller('a', new IDBFactory(), net.a, undefined, undefined, net.sync);
-  const b = controller('b', factoryB, net.b, undefined, undefined, net.sync);
+  const a = controller(
+    'a',
+    new IDBFactory(),
+    net.a,
+    undefined,
+    undefined,
+    net.sync,
+    undefined,
+    net.mailbox,
+  );
+  const b = controller(
+    'b',
+    factoryB,
+    net.b,
+    undefined,
+    undefined,
+    net.sync,
+    undefined,
+    net.mailbox,
+  );
   await vaultOnA(a);
   await session(a).createItem({
     templateId: 'login',
@@ -1266,6 +1295,104 @@ describe('sync through the controller (§9.1, sync-protocol.md §3 to §5, D216)
     await syncStage(b, 'offer');
     b.leaveSync();
     expect(b.sync).toBeUndefined();
+  });
+
+  describe('automatic sync (D349)', () => {
+    const RELAY = { on: true, relays: [{ kind: 'nostr' as const, url: 'wss://relay.example/' }] };
+
+    const liveWith = (c: VaultController) =>
+      c.meshSessions
+        .filter((s) => s.stage.kind === 'synced' && s.stage.live)
+        .map((s) => s.peer.name);
+
+    async function online() {
+      const { a, b, idA, idB } = await paired();
+      expect(a.meshSessions).toEqual([]);
+      await a.setRelay(RELAY);
+      await b.setRelay(RELAY);
+      await vi.waitFor(() => {
+        expect(liveWith(a)).toEqual(['Firefox on Linux']);
+        expect(liveWith(b)).toEqual(['Chrome on macOS']);
+      });
+      return { a, b, idA, idB };
+    }
+
+    it('runs once the relay is on, and an edit reaches the peer with no code exchanged', async () => {
+      const { a, b } = await online();
+      const id = await session(a).createItem({
+        templateId: 'login',
+        templateVersion: 1,
+        title: 'Made on A',
+        fields: [],
+        tags: [],
+      });
+      await vi.waitFor(() => {
+        expect(session(b).item(id)?.item?.title).toBe('Made on A');
+      });
+      // The relay off: no session, no relay read.
+      await a.setRelay({ ...RELAY, on: false });
+      expect(a.meshSessions).toEqual([]);
+    });
+
+    it('a manual sync or a pairing ends every automatic session until it ends, as a re-admission does', async () => {
+      const { a, b, idB } = await online();
+      expect(a.startSync(idB, 'initiator', { sameNetwork: true })).toBe('ok');
+      expect(a.meshSessions).toEqual([]);
+      // B learns of the end and does not offer again: A offers once its flow ends.
+      await vi.waitFor(() => {
+        expect(b.meshSessions).toEqual([]);
+      });
+      a.cancelSync();
+      await vi.waitFor(() => {
+        expect(liveWith(a)).toEqual(['Firefox on Linux']);
+        expect(liveWith(b)).toEqual(['Chrome on macOS']);
+      });
+
+      expect(
+        await a.startPairing(
+          { kind: 'password', password: PASSWORD_A },
+          { sameNetwork: true, defaultName: 'Own name' },
+        ),
+      ).toBe('ok');
+      expect(a.meshSessions).toEqual([]);
+      await vi.waitFor(() => {
+        expect(b.meshSessions).toEqual([]);
+      });
+      a.cancelPairing();
+      await vi.waitFor(() => {
+        expect(liveWith(a)).toEqual(['Firefox on Linux']);
+      });
+    });
+
+    it('a lock ends every automatic session as locked; End stops them until the next unlock', async () => {
+      const { a, b } = await online();
+      a.endMesh();
+      expect(a.meshSessions).toEqual([]);
+      await vi.waitFor(() => {
+        expect(b.meshSessions).toEqual([]);
+      });
+      // An edit changes nothing: End holds until the next unlock.
+      await session(a).createItem({
+        templateId: 'login',
+        templateVersion: 1,
+        title: 'After End',
+        fields: [],
+        tags: [],
+      });
+      expect(a.meshSessions).toEqual([]);
+
+      a.lock();
+      expect(await a.unlock(PASSWORD_A)).toBe('ok');
+      await vi.waitFor(() => {
+        expect(liveWith(a)).toEqual(['Firefox on Linux']);
+        expect(liveWith(b)).toEqual(['Chrome on macOS']);
+      });
+      a.lock();
+      expect(a.meshSessions).toEqual([]);
+      await vi.waitFor(() => {
+        expect(b.meshSessions).toEqual([]);
+      });
+    });
   });
 
   it('refuses a peer it holds no record of, itself, and a retired peer (§3, D31)', async () => {

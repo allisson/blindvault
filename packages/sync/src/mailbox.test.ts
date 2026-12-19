@@ -5,6 +5,7 @@ import {
   type Mailbox,
   RELAY_TOPIC_LENGTH,
   mailboxFilter,
+  mailboxes,
   memoryRelay,
 } from './mailbox';
 
@@ -246,5 +247,47 @@ describe('the mailbox filter', () => {
     take(numbered(MAILBOX_SEEN_LIMIT));
     expect(take(numbered(0))).toBe(false);
     expect(take(numbered(1))).toBe(true);
+  });
+});
+
+describe('several mailboxes as one', () => {
+  it('publishes to every one, delivers from every one, and closes every one (§4.5, §4.6)', async () => {
+    const nostr = memoryRelay();
+    const mqtt = memoryRelay();
+    const both = mailboxes([nostr.mailbox(), mqtt.mailbox()]);
+    const onNostr = collect(nostr.mailbox());
+    const onMqtt = collect(mqtt.mailbox());
+    const onBoth = collect(both);
+    both.publish(topic, bytes(1));
+    nostr.mailbox().publish(topic, bytes(2));
+    mqtt.mailbox().publish(topic, bytes(3));
+    await settle();
+    expect(onNostr.received).toEqual([bytes(1), bytes(2)]);
+    expect(onMqtt.received).toEqual([bytes(1), bytes(3)]);
+    // The same bytes from two relays arrive twice: the mesh's filter drops the second.
+    expect(onBoth.received).toEqual([bytes(1), bytes(1), bytes(2), bytes(3)]);
+
+    onBoth.unsubscribe();
+    nostr.mailbox().publish(topic, bytes(4));
+    await settle();
+    expect(onBoth.received).toHaveLength(4);
+
+    const later = collect(both);
+    both.close();
+    both.close();
+    both.publish(topic, bytes(5));
+    nostr.mailbox().publish(topic, bytes(6));
+    await settle();
+    expect(later.received).toEqual([]);
+    expect(onNostr.received).toEqual([bytes(1), bytes(2), bytes(4), bytes(6)]);
+  });
+
+  it('with none, publishes nowhere and delivers nothing', () => {
+    const none = mailboxes([]);
+    const { received, unsubscribe } = collect(none);
+    none.publish(topic, bytes(1));
+    unsubscribe();
+    none.close();
+    expect(received).toEqual([]);
   });
 });

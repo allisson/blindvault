@@ -645,6 +645,28 @@ export interface SyncGrant {
   readonly blobs: BlobGrant;
 }
 
+/** A Device record this device holds, not its own, as automatic sync reads it (D349). */
+export interface MeshDevice {
+  readonly deviceId: Uint8Array;
+  readonly publicKey: Uint8Array;
+  readonly retired: boolean;
+}
+
+/**
+ * Automatic sync on this device (sync-protocol.md §4.4, D349): the keys a payload from any peer is
+ * read with, and the relay topic. No key leaves the session but the handles.
+ */
+export interface MeshGrant {
+  readonly deviceId: Uint8Array;
+  readonly identity: DeviceIdentity;
+  /** `K_syncPsk`; wiped on lock with the session. */
+  readonly syncPskKey: SymmetricKey;
+  readonly vaultId: Uint8Array;
+  readonly topic: Uint8Array;
+  /** Every Device record held but this device's own, the retired ones included, read at each call. */
+  peers(): MeshDevice[];
+}
+
 /** A sync, or a sync that only tells a retired peer it is retired (sync-protocol.md §3, D219). */
 export type SyncPurpose = 'sync' | 'retirement';
 
@@ -2862,6 +2884,35 @@ export class VaultSession {
         return () => {
           this.#watchers.delete(own);
         };
+      },
+    };
+  }
+
+  /**
+   * What automatic sync needs to read payloads from every peer at once (sync-protocol.md §3, §4.4,
+   * D349): refused as `openSync` refuses this device, unregistered or retired. Each session still
+   * takes its own grant from `openSync`.
+   */
+  openMesh(): MeshGrant {
+    this.#unlocked();
+    if (!this.registered) throw new SyncRefusedError('unregistered');
+    if (this.retired) throw new SyncRefusedError('retired');
+    const own = idKey(this.#identity.deviceId);
+    return {
+      deviceId: this.#identity.deviceId.slice(),
+      identity: this.#identity,
+      syncPskKey: this.#subkeys.syncPsk,
+      vaultId: this.vaultId,
+      topic: this.relayTopic(),
+      peers: () => {
+        this.#unlocked();
+        return [...this.#state.devices.entries()]
+          .filter(([key]) => key !== own)
+          .map(([, held]) => ({
+            deviceId: held.header.recordId.slice(),
+            publicKey: held.device.value.publicKey.slice(),
+            retired: held.device.value.retired,
+          }));
       },
     };
   }

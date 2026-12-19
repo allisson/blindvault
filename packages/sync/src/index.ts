@@ -46,6 +46,7 @@ export {
   type MemoryRelayOptions,
   RELAY_TOPIC_LENGTH,
   mailboxFilter,
+  mailboxes,
   memoryRelay,
 } from './mailbox';
 export {

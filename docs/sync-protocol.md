@@ -200,7 +200,8 @@ coming online, and answers as R every offer that opens: one sync session per pee
 from a peer that already has a session with this device is dropped: a peer that lost its channel
 offers again once this device sees it closed too (section 12), and a relay replaying an old offer
 cannot end a live session. When the offers of one pair cross, the session whose I has the smaller
-`deviceId`, bytewise, is kept. This is
+`deviceId`, bytewise, is kept, and its I publishes that offer again, the same bytes: the peer may
+have been offline when it first went out (D354). This is
 the one exception to one flow at a time: a manual sync, a pairing or a re-admission ends every
 automatic session and pauses the offers until it ends.
 
@@ -297,7 +298,9 @@ defines it as an interface: send this device's payload, receive each payload del
   awaiting one, and reaches it only with that offer's `sessionId`. The mailbox delivers this
   device's own payloads back: they are remembered for 10 minutes, the payload timeout, and dropped
   untried, so they do not count toward the cap. An offer wins over this device's own offer to the
-  same peer only while that offer awaits its answer; once answered, it is a session.
+  same peer only while that offer awaits its answer; once answered, it is a session. An offer that
+  loses to this device's own makes this device publish its own again, the same bytes, each time
+  (D354).
 - **The pairing payload is never delivered this way.** It travels in the clear and is checked by the
   SAS; it stays a QR code or copy/paste (`pairing-protocol.md` §3.4).
 
@@ -635,7 +638,9 @@ While the session is open (§9.1):
   receives them at the next sync. In automatic sync, a merge of a sync session sends the records it
   wrote, the Item Versions included, as one transfer to every other live session, never back to the
   session it came from, in commit order and each after that session's check of section 6; a record
-  already held writes nothing and is not sent on (D349);
+  already held writes nothing and is not sent on (D349). A session that has sent its summary but is
+  not live yet holds them with its own local writes, sent once it is live; before its summary, the
+  summary carries them;
 - the receiver accepts, after the peer's `committed`, only transfers and `retired`; it merges each
   transfer as section 9 does, in one storage transaction that records the sync again (D34), and
   sends no acknowledgement; then it runs the check of section 6 again (D220), and a merge that
@@ -798,8 +803,11 @@ with `ended`, a lock sends `locked`, and the connection closes once the `abort` 
   automatic session and stops the offers until the next unlock (D349).
 - **Automatic reconnection.** An automatic session ended by a closed channel, not by End, a lock or
   a retirement, is offered again, with a new payload, after 5 seconds, 30 seconds and then every 2
-  minutes, until a session with that peer opens, the vault locks or the user presses End. Any other
-  automatic offer that expires is not published again (D349).
+  minutes, until a session with that peer opens, the vault locks or the user presses End. An offer
+  of the previous attempt still awaiting its answer is replaced, untold, by the new one, whose
+  candidates follow the network; a session already connecting is left alone. Any other automatic
+  offer that expires is not published again (D349), but for a crossing offer that loses to it
+  (section 3, D354).
 - **Lock.** A lock on either device sends `abort` with `locked` when the channel is open and ends
   the session at once (D93).
 - **Single use.** A payload belongs to one session and one connection, as in pairing. A device
