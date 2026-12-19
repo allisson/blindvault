@@ -143,6 +143,8 @@ export interface SyncFlowOptions {
   readonly relay?: { readonly delivery: PayloadDelivery; readonly sessionId?: Uint8Array };
   /** The envelopes a merge of this session wrote, once committed, for the other sessions (D349). */
   readonly onWritten?: (written: readonly Uint8Array[]) => void;
+  /** Each merge's result, and each blob rejected, as it lands: the mesh adds them up (D349). */
+  readonly onResult?: (result: SyncResult) => void;
 }
 
 /** One device's side of one sync session (§12: a payload belongs to one session). */
@@ -527,11 +529,13 @@ export class Syncing {
 
   /** What a merge wrote goes to the other sessions; a record already held wrote nothing (D349). */
   #written(result: SyncResult): void {
+    this.#options.onResult?.(result);
     if (result.written.length > 0) this.#options.onWritten?.(result.written);
   }
 
   /** A received blob did not match its `blobId`: shown with the rejected records (D278). */
   #blobsRejected(rejected: readonly RejectedRecord[]): void {
+    this.#options.onResult?.({ ...NO_RESULT, rejected: [...rejected] });
     const stage = this.#stage;
     if (stage.kind !== 'synced') return;
     this.#set({
@@ -669,8 +673,22 @@ export function addResults(a: SyncResult, b: SyncResult): SyncResult {
   };
 }
 
+/** A merge that wrote nothing: the start of a sum. */
+export const NO_RESULT: SyncResult = {
+  added: 0,
+  replaced: 0,
+  versions: 0,
+  phraseChanged: false,
+  newDevices: [],
+  retiredDevices: [],
+  droppedLosers: [],
+  rejected: [],
+  ownRetired: false,
+  written: [],
+};
+
 /** Whether a merge calls for a notice of sync-protocol.md §1.6, or rejected a record. */
-function hasNotice(result: SyncResult): boolean {
+export function hasNotice(result: SyncResult): boolean {
   return (
     result.phraseChanged ||
     result.phraseSuperseded !== undefined ||

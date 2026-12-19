@@ -26,8 +26,8 @@ import {
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { MESH_RETRY_MS, Mesh } from './mesh';
-import { type SyncPort } from './sync';
+import { MESH_RETRY_MS, Mesh, addMeshResult } from './mesh';
+import { NO_RESULT, type SyncPort } from './sync';
 
 beforeAll(initCrypto);
 
@@ -470,5 +470,18 @@ describe('automatic sync over a relay (D349)', { timeout: 60_000 }, () => {
     await vi.advanceTimersByTimeAsync(10 * MESH_RETRY_MS[2]);
     expect(withPeer(my.mesh, 'X')).toEqual([]);
     expect(net.connected).toHaveLength(1);
+  });
+});
+
+describe('the automatic sync result (D349)', () => {
+  it('adds up every merge, and a notice stays new until seen', () => {
+    const one = addMeshResult(undefined, { ...NO_RESULT, added: 1, written: [new Uint8Array(1)] });
+    expect(one).toEqual({ result: { ...NO_RESULT, added: 1 }, unseen: false });
+    const two = addMeshResult(one, { ...NO_RESULT, replaced: 2, phraseChanged: true });
+    expect(two.result).toMatchObject({ added: 1, replaced: 2, phraseChanged: true, written: [] });
+    expect(two.unseen).toBe(true);
+    // A merge with no notice keeps the earlier one new.
+    expect(addMeshResult({ ...two, unseen: true }, NO_RESULT).unseen).toBe(true);
+    expect(addMeshResult({ ...two, unseen: false }, NO_RESULT).unseen).toBe(false);
   });
 });

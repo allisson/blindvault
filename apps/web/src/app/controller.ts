@@ -107,7 +107,7 @@ import {
 import { type Ready } from './ready';
 import { StorageMonitor } from './storage-state';
 import { type StunSettings } from './stun-settings';
-import { Mesh, type MeshSession } from './mesh';
+import { Mesh, type MeshSession, type MeshTotal, addMeshResult } from './mesh';
 import { type SyncCheck, type SyncPort, type SyncStage, Syncing } from './sync';
 import {
   PasskeyCancelledError,
@@ -544,6 +544,8 @@ export class VaultController {
   #mesh: Mesh | undefined;
   /** The user pressed End: no automatic sync until the next unlock (D349). */
   #meshEnded = false;
+  /** Every automatic session's merges since the unlock, as one result (D349). */
+  #meshTotal: MeshTotal | undefined;
 
   /** Until writing resumes on a vault read-only because the clock went back (D73, D221). */
   readonly #writable = new WritableTimer(
@@ -1681,6 +1683,7 @@ export class VaultController {
     this.#dropSync('locked');
     this.#stopMesh('locked');
     this.#meshEnded = false;
+    this.#meshTotal = undefined;
     const status = this.#status;
     if (status.kind === 'unlocked') status.session.lock();
     if (status.kind === 'unlocked' || status.kind === 'unlocking') this.#set({ kind: 'locked' });
@@ -2665,6 +2668,27 @@ export class VaultController {
     return this.#mesh?.sessions ?? [];
   }
 
+  /**
+   * What every automatic session merged since the unlock, added up, and whether a notice in it is
+   * new; undefined before the first merge (D349).
+   */
+  get meshTotal(): MeshTotal | undefined {
+    return this.#meshTotal;
+  }
+
+  /** The screen showed the automatic sync's result: its notices are no longer new (D349). */
+  seenMesh(): void {
+    if (!this.#meshTotal?.unseen) return;
+    this.#meshTotal = { ...this.#meshTotal, unseen: false };
+    this.#set({ ...this.#status });
+  }
+
+  /** This device's relay settings (§4.6): undefined when locked or never set, which means off. */
+  get relay(): RelaySettings | undefined {
+    const status = this.#status;
+    return status.kind === 'unlocked' ? status.session.relay : undefined;
+  }
+
   /** End: every automatic session ends, and none starts until the next unlock (D349). */
   endMesh(): void {
     this.#meshEnded = true;
@@ -2724,6 +2748,9 @@ export class VaultController {
       openSync: (peer, purpose) => session.openSync(peer, purpose),
       stun: this.#stun(),
       onChange: this.#pairingChanged,
+      onResult: (result) => {
+        this.#meshTotal = addMeshResult(this.#meshTotal, result);
+      },
     });
     this.#mesh = mesh;
     mesh.start();

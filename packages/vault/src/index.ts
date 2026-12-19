@@ -101,6 +101,7 @@ export {
   type RelayEntry,
   type RelayKind,
   type RelaySettings,
+  type RelayUrlProblem,
   UnsupportedLocalConfigError,
   localConfigStateToCbor,
   localConfigToCbor,
@@ -111,6 +112,7 @@ export {
   readLocalConfigEncrypted,
   readLocalConfigState,
   relaySettingsValid,
+  relayUrlProblem,
 } from './local-config';
 export {
   type Commit,

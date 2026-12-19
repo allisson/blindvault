@@ -27,6 +27,7 @@ const en = {
     lastBackup: 'Last backup: {date}',
     noBackup: 'No backup yet',
     live: 'Live with {name}',
+    automatic: 'Automatic sync with {names}',
     summary: {
       safariTab: 'Open in a plain Safari tab.',
       notKept: 'Only this device holds the vault.',
@@ -464,6 +465,30 @@ const en = {
       tooLong: '“{url}” is longer than 255 characters.',
       empty: 'Enter at least one STUN server, or choose the same network only.',
       tooMany: 'At most 8 STUN servers.',
+    },
+  },
+  relay: {
+    title: 'Automatic sync',
+    intro:
+      'With automatic sync on, this device syncs with every other device of the vault open at the same time, through these relays, with no code exchanged. Each relay sees this device’s address and a fixed topic of the vault, and nothing of the vault.',
+    switch: 'Automatic sync on this device',
+    nostr: 'Nostr relays, one per line, like wss://relay.example.org/',
+    mqtt: 'MQTT brokers, one per line, like wss://broker.example.org/mqtt',
+    footnote:
+      'Off by default. BlindVault runs no relay: use public ones or your own. At most 8 relays. Each device keeps its own.',
+    save: 'Save',
+    cancel: 'Cancel',
+    notSaved: 'The relays were not saved.',
+    problems: {
+      tooLong: '“{url}” is longer than 256 characters.',
+      fragment: '“{url}”: nothing after “#” is accepted.',
+      notUrl: '“{url}” is not a URL: write wss://host/ or wss://host/path.',
+      scheme: '“{url}” is not a relay: write a wss:// address.',
+      credentials: '“{url}”: a user name or password is not accepted.',
+      form: '“{url}” is not a valid address.',
+      duplicate: '“{url}” is in both lists: a relay is Nostr or MQTT.',
+      empty: 'Enter at least one relay, or turn automatic sync off.',
+      tooMany: 'At most 8 relays.',
     },
   },
   join: {
@@ -1404,6 +1429,13 @@ const en = {
     devicesSyncing: 'Syncing now',
     devicesLive: 'Live',
     devicesLiveHint: 'Changes arrive at once while BlindVault is open on both.',
+    devicesAutoTitle: 'Automatic sync',
+    devicesAutoOn:
+      'On: this device syncs through its relays with every other device open at the same time.',
+    devicesAutoOff:
+      'Off: choose relays to sync with every other device open at the same time, with no code.',
+    devicesAutoOpen: 'Relays',
+    devicesAutoResult: 'Synced automatically since unlocking',
     devicesEnd: 'End',
     devicesMore: 'More actions',
     devicesPendingBadge: 'Pairing not confirmed',
@@ -1579,6 +1611,7 @@ const ptBR: Messages = {
     lastBackup: 'Último backup: {date}',
     noBackup: 'Nenhum backup ainda',
     live: 'Ao vivo com {name}',
+    automatic: 'Sincronização automática com {names}',
     summary: {
       safariTab: 'Aberto numa aba comum do Safari.',
       notKept: 'Só este aparelho tem o cofre.',
@@ -2020,6 +2053,30 @@ const ptBR: Messages = {
       tooLong: '“{url}” tem mais de 255 caracteres.',
       empty: 'Informe pelo menos um servidor STUN, ou escolha somente a mesma rede.',
       tooMany: 'No máximo 8 servidores STUN.',
+    },
+  },
+  relay: {
+    title: 'Sincronização automática',
+    intro:
+      'Com a sincronização automática ligada, este aparelho sincroniza com todo outro aparelho do cofre aberto ao mesmo tempo, por esses relays, sem trocar código. Cada relay vê o endereço deste aparelho e um tópico fixo do cofre, e nada do cofre.',
+    switch: 'Sincronização automática neste aparelho',
+    nostr: 'Relays Nostr, um por linha, como wss://relay.example.org/',
+    mqtt: 'Brokers MQTT, um por linha, como wss://broker.example.org/mqtt',
+    footnote:
+      'Desligada por padrão. O BlindVault não mantém relay: use públicos ou os seus. No máximo 8 relays. Cada aparelho guarda os seus.',
+    save: 'Salvar',
+    cancel: 'Cancelar',
+    notSaved: 'Os relays não foram salvos.',
+    problems: {
+      tooLong: '“{url}” tem mais de 256 caracteres.',
+      fragment: '“{url}”: nada depois de “#” é aceito.',
+      notUrl: '“{url}” não é um URL: escreva wss://host/ ou wss://host/caminho.',
+      scheme: '“{url}” não é um relay: escreva um endereço wss://.',
+      credentials: '“{url}”: usuário ou senha não são aceitos.',
+      form: '“{url}” não é um endereço válido.',
+      duplicate: '“{url}” está nas duas listas: um relay é Nostr ou MQTT.',
+      empty: 'Informe pelo menos um relay, ou desligue a sincronização automática.',
+      tooMany: 'No máximo 8 relays.',
     },
   },
   join: {
@@ -2970,6 +3027,13 @@ const ptBR: Messages = {
     devicesSyncing: 'Sincronizando agora',
     devicesLive: 'Ao vivo',
     devicesLiveHint: 'As alterações chegam na hora enquanto o BlindVault estiver aberto nos dois.',
+    devicesAutoTitle: 'Sincronização automática',
+    devicesAutoOn:
+      'Ligada: este aparelho sincroniza pelos seus relays com todo outro aparelho aberto ao mesmo tempo.',
+    devicesAutoOff:
+      'Desligada: escolha relays para sincronizar com todo outro aparelho aberto ao mesmo tempo, sem código.',
+    devicesAutoOpen: 'Relays',
+    devicesAutoResult: 'Sincronizado automaticamente desde o desbloqueio',
     devicesEnd: 'Encerrar',
     devicesMore: 'Mais ações',
     devicesPendingBadge: 'Pareamento não confirmado',

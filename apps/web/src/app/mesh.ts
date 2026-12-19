@@ -15,10 +15,11 @@ import {
   type SyncGrant,
   type SyncPurpose,
   SyncRefusedError,
+  type SyncResult,
 } from '@blindvault/vault';
 
 import { type StunSettings } from './stun-settings';
-import { type SyncPort, type SyncStage, Syncing } from './sync';
+import { NO_RESULT, type SyncPort, type SyncStage, Syncing, addResults, hasNotice } from './sync';
 
 /** The delays between offers to a peer whose channel closed (D349): then every 2 minutes. */
 export const MESH_RETRY_MS = [5_000, 30_000, 120_000] as const;
@@ -34,12 +35,28 @@ export interface MeshOptions {
   readonly stun: StunSettings;
   /** A session's stage changed, or one started or ended. */
   readonly onChange: () => void;
+  /** Each merge of any session, and each blob rejected, to add up (D349). */
+  readonly onResult?: (result: SyncResult) => void;
 }
 
 /** One automatic session, as the screens show it. */
 export interface MeshSession {
   readonly peer: { readonly deviceId: Uint8Array; readonly name: string };
   readonly stage: SyncStage;
+}
+
+/** Every automatic merge since the unlock as one result, and whether a notice in it is new. */
+export interface MeshTotal {
+  readonly result: SyncResult;
+  readonly unseen: boolean;
+}
+
+/** Adds one merge, or one rejected blob, to the total: its notices are new (D225, D349). */
+export function addMeshResult(total: MeshTotal | undefined, result: SyncResult): MeshTotal {
+  return {
+    result: total ? addResults(total.result, result) : addResults(NO_RESULT, result),
+    unseen: (total?.unseen ?? false) || hasNotice(result),
+  };
 }
 
 interface Entry {
@@ -160,6 +177,7 @@ export class Mesh {
         for (const other of this.#flows.values())
           if (other.flow !== flow) other.flow.forward(written);
       },
+      ...(this.#options.onResult ? { onResult: this.#options.onResult } : {}),
     });
     this.#flows.set(key, { flow, peer: { deviceId: grant.peerDeviceId, name: grant.peerName } });
     flow.begin();

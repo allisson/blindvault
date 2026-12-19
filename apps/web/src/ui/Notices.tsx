@@ -325,13 +325,32 @@ export function NoticesScreen({
   );
 }
 
-/** The live sync and its peer, wherever the user is in the vault (sync-protocol.md §10, D225). */
+/**
+ * The live sync and its peer, or every peer of a live automatic session, wherever the user is in
+ * the vault (sync-protocol.md §10, D225, D349): a manual sync ends every automatic one, so never both.
+ */
 function useLive(controller: VaultController) {
   const stage = useSyncExternalStore(controller.subscribe, () => controller.sync);
   const peer = useSyncExternalStore(controller.subscribe, () => controller.syncPeer);
-  return stage?.kind === 'synced' && stage.live && peer
-    ? { peer, unseen: stage.unseen }
-    : undefined;
+  // The names joined: a snapshot that compares by value.
+  const automatic = useSyncExternalStore(controller.subscribe, () =>
+    controller.meshSessions
+      .filter((s) => s.stage.kind === 'synced' && s.stage.live)
+      .map((s) => s.peer.name)
+      .join(', '),
+  );
+  const total = useSyncExternalStore(controller.subscribe, () => controller.meshTotal);
+  if (stage?.kind === 'synced' && stage.live && peer)
+    return { automatic: false, names: peer.name, unseen: stage.unseen };
+  if (automatic !== '')
+    return { automatic: true, names: automatic, unseen: total?.unseen ?? false };
+  return undefined;
+}
+
+function liveText(m: Messages, live: NonNullable<ReturnType<typeof useLive>>): string {
+  return live.automatic
+    ? format(m.shell.automatic, { names: live.names })
+    : format(m.shell.live, { name: live.names });
 }
 
 function useLastBackup(session: VaultSession): string {
@@ -344,7 +363,7 @@ function useLastBackup(session: VaultSession): string {
       });
 }
 
-/** The live sync's line with its two actions: Show opens Devices, End ends it. */
+/** The live sync's line with its two actions: Show opens Devices, End ends it, or every automatic one. */
 function LiveLine({
   controller,
   nav,
@@ -361,7 +380,7 @@ function LiveLine({
         <span className="flex h-5 shrink-0 items-center">
           <Icon name="refresh-cw" className="size-4" />
         </span>
-        <span className="min-w-0">{format(m.shell.live, { name: live.peer.name })}</span>
+        <span className="min-w-0">{liveText(m, live)}</span>
       </p>
       {live.unseen ? <p className="ps-6 text-xs">{m.sync.liveNotices}</p> : null}
       <div className="flex gap-1 ps-4">
@@ -379,7 +398,8 @@ function LiveLine({
           variant="quiet"
           className="px-2"
           onClick={() => {
-            controller.cancelSync();
+            if (live.automatic) controller.endMesh();
+            else controller.cancelSync();
           }}
           data-testid="live-sync-end"
         >
@@ -536,11 +556,11 @@ export function StatusPill({
         }}
         // The peer's name is what gives way to the bar's room; the whole text stays in the tooltip
         // and the button's name (D318).
-        title={format(m.shell.live, { name: live.peer.name })}
+        title={liveText(m, live)}
         data-testid="status-pill"
       >
         <Icon name="refresh-cw" className="size-4 shrink-0" />
-        <span className="truncate">{format(m.shell.live, { name: live.peer.name })}</span>
+        <span className="truncate">{liveText(m, live)}</span>
       </button>
     );
   }

@@ -1328,7 +1328,10 @@ describe('sync through the controller (§9.1, sync-protocol.md §3 to §5, D216)
       });
       await vi.waitFor(() => {
         expect(session(b).item(id)?.item?.title).toBe('Made on A');
+        expect(b.meshTotal?.result.added).toBe(1);
       });
+      expect(b.meshTotal?.unseen).toBe(false);
+      expect(a.relay).toEqual(RELAY);
       // The relay off: no session, no relay read.
       await a.setRelay({ ...RELAY, on: false });
       expect(a.meshSessions).toEqual([]);
@@ -1387,8 +1390,20 @@ describe('sync through the controller (§9.1, sync-protocol.md §3 to §5, D216)
         expect(liveWith(a)).toEqual(['Firefox on Linux']);
         expect(liveWith(b)).toEqual(['Chrome on macOS']);
       });
+      await session(b).createItem({
+        templateId: 'login',
+        templateVersion: 1,
+        title: 'Made on B',
+        fields: [],
+        tags: [],
+      });
+      await vi.waitFor(() => {
+        expect(a.meshTotal?.result.added).toBe(1);
+      });
       a.lock();
       expect(a.meshSessions).toEqual([]);
+      expect(a.meshTotal).toBeUndefined();
+      expect(a.relay).toBeUndefined();
       await vi.waitFor(() => {
         expect(b.meshSessions).toEqual([]);
       });

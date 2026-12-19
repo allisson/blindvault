@@ -622,6 +622,13 @@ every project through the references in the root `tsconfig.json`.
   while the vault is unlocked, the device registered and not retired, the relay on, no manual flow
   running and End not pressed, checked at every status change; its `RelayPort` holds no camera,
   unlike the manual sync's port (D296). No new dependency.
+- **Automatic sync screens (Phase 12, `apps/web`, D355).** `src/ui/AutomaticSync.tsx` holds the
+  relay page, over Devices as the STUN page is, and the sum of every automatic merge;
+  `src/app/relay-settings.ts` reads the two lists, naming each problem with `relayUrlProblem`, which
+  `packages/vault` exports beside `relaySettingsValid`. The controller adds up each session's results
+  as `Syncing` reports them, so the sum outlives the sessions, and clears it on lock; the bar of
+  `src/ui/Notices.tsx` and the Devices rows read `meshSessions`. The Playwright run serves a Nostr
+  relay from the test with `routeWebSocket`. No new dependency.
 - **Manual sync flow (Phase 5, D216).** `packages/sync/src/connection.ts` has a link level,
   `offerLink` and `answerLink`, over the `LinkFields` both payloads share; `startInitiator` and
   `startResponder` build the pairing payload on it, with its bytes unchanged. `packages/vault`

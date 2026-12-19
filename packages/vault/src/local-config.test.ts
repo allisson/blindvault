@@ -17,6 +17,7 @@ import {
   readLocalConfig,
   readLocalConfigState,
   relaySettingsValid,
+  relayUrlProblem,
 } from './local-config';
 
 const id = (byte: number) => new Uint8Array(16).fill(byte);
@@ -154,6 +155,22 @@ describe('relay settings (sync-protocol.md §4.6, D349, D351)', () => {
     }
     expect(MAX_RELAYS).toBe(8);
     expect(MAX_RELAY_URL_LENGTH).toBe(256);
+  });
+
+  it.each([
+    ['wss://a.example/', undefined],
+    ['wss://a.example/mqtt?x=1', undefined],
+    [`wss://a.example/${'x'.repeat(241)}`, 'too-long'],
+    ['wss://a.example/#x', 'fragment'],
+    ['a.example', 'not-url'],
+    ['ws://a.example/', 'scheme'],
+    ['https://a.example/', 'scheme'],
+    ['wss://me@a.example/', 'credentials'],
+    ['wss://:pw@a.example/', 'credentials'],
+    ['wss://A.example/', 'form'],
+    ['wss://a.example', 'form'],
+  ])('names the problem of %s as %s', (url, problem) => {
+    expect(relayUrlProblem(url)).toBe(problem);
   });
 
   it('takes 8 relays and a URL of 256 characters', () => {
