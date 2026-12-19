@@ -801,13 +801,14 @@ with `ended`, a lock sends `locked`, and the connection closes once the `abort` 
   end it (D225). A phone that hides the app locks it after the hidden-app delay (D54), which
   ends the session. An automatic session is not ended by another automatic one; End ends every
   automatic session and stops the offers until the next unlock (D349).
-- **Automatic reconnection.** An automatic session ended by a closed channel, not by End, a lock or
-  a retirement, is offered again, with a new payload, after 5 seconds, 30 seconds and then every 2
-  minutes, until a session with that peer opens, the vault locks or the user presses End. An offer
-  of the previous attempt still awaiting its answer is replaced, untold, by the new one, whose
-  candidates follow the network; a session already connecting is left alone. Any other automatic
-  offer that expires is not published again (D349), but for a crossing offer that loses to it
-  (section 3, D354).
+- **Automatic reconnection.** An automatic session ended by a closed channel or by expiring, not by
+  End, a lock or a retirement, is offered again, with a new payload, after 5 seconds, 30 seconds
+  and then every 2 minutes, until a session with that peer opens, the vault locks or the user
+  presses End. An offer of the previous attempt still awaiting its answer is replaced, untold, by
+  the new one, whose candidates follow the network; a session already connecting is left alone. An
+  offer that a relay dropped, changed or held back thus delays the session by its 10 minutes and
+  the first retry at most, and an offer to a peer that stays offline goes out again every 2 minutes
+  once the first expires (D349, D358).
 - **Lock.** A lock on either device sends `abort` with `locked` when the channel is open and ends
   the session at once (D93).
 - **Single use.** A payload belongs to one session and one connection, as in pairing. A device

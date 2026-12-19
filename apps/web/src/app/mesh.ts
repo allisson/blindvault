@@ -193,7 +193,11 @@ export class Mesh {
       // This device's own record arrived retired: it is no longer online (D69).
       if (stage.reason === 'retired') {
         this.end();
-      } else if (stage.reason === 'closed' && !this.#retries.has(key)) {
+      } else if (
+        (stage.reason === 'closed' || stage.reason === 'expired') &&
+        !this.#retries.has(key)
+      ) {
+        // An offer a relay dropped expires unanswered: offered again, as a closed channel (D358).
         this.#retry(key, 0);
       }
     }
