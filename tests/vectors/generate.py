@@ -3491,6 +3491,7 @@ def main() -> None:
     k_readmission = kdf(MASTER_KEY, 3, "bvmaster")
     k_localconfig = kdf(MASTER_KEY, 4, "bvmaster")
     k_syncpsk = kdf(MASTER_KEY, 5, "bvmaster")
+    k_relaytopic = kdf(MASTER_KEY, 6, "bvmaster")
     recovery_kek = kdf(PHRASE_ENTROPY, 1, "bvrphras")
     k_envelope = kdf(recovery_kek, 1, "bvrckek_")
     keyslot_seed = kdf(recovery_kek, 2, "bvrckek_")
@@ -3536,6 +3537,7 @@ def main() -> None:
             {"parent": "masterKey", "context": "bvmaster", "id": 3, "name": "readmission", "key": h(k_readmission)},
             {"parent": "masterKey", "context": "bvmaster", "id": 4, "name": "localConfig", "key": h(k_localconfig)},
             {"parent": "masterKey", "context": "bvmaster", "id": 5, "name": "syncPsk", "key": h(k_syncpsk)},
+            {"parent": "masterKey", "context": "bvmaster", "id": 6, "name": "relayTopic", "key": h(k_relaytopic)},
             {"parent": "phraseEntropy", "context": "bvrphras", "id": 1, "name": "recoveryKek", "key": h(recovery_kek)},
             {"parent": "recoveryKek", "context": "bvrckek_", "id": 1, "name": "envelope", "key": h(k_envelope)},
             {"parent": "recoveryKek", "context": "bvrckek_", "id": 2, "name": "keyslotSeed", "key": h(keyslot_seed)},
@@ -3784,6 +3786,15 @@ def main() -> None:
         "sync": {"syncPskKey": h(k_syncpsk), "sharedSecret": h(shared_secret),
                  "psk": h(sync_psk(k_syncpsk, shared_secret))},
         "reconnection": {"syncPskKey": h(k_syncpsk), "psk": h(reconnect_psk(k_syncpsk))},
+    }
+    # crypto-spec.md section 5: the vault's relay topic (D349), and that of another vault ID.
+    def relay_topic(key: bytes, vault_id: bytes) -> bytes:
+        return blake2b(layout(label("bv.relay.topic.v1"), vault_id), 32, key=key)
+
+    other_vault_id = seq(0xC0, 16)
+    v["transcripts"]["relayTopic"] = {
+        "relayTopicKey": h(k_relaytopic), "vaultId": h(VAULT_ID), "topic": h(relay_topic(k_relaytopic, VAULT_ID)),
+        "otherVaultId": h(other_vault_id), "otherTopic": h(relay_topic(k_relaytopic, other_vault_id)),
     }
     # sync-protocol.md section 4.2: prologue_K, and the Noise_Kpsk0 message of the first payload vector.
     sync = sync_vectors()

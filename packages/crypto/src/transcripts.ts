@@ -19,6 +19,7 @@ export const READMISSION_MAC_LENGTH = 32;
 /** The pairing secret of the initiator's payload, which keys the pairing psk (D337). */
 export const PAIRING_SECRET_LENGTH = 32;
 const PSK_LENGTH = 32;
+const RELAY_TOPIC_LENGTH = 32;
 const SHARED_SECRET_LENGTH = 32;
 
 function sized(value: Uint8Array, length: number, name: string): Uint8Array {
@@ -208,4 +209,16 @@ export function syncPsk(key: SymmetricKey, sharedSecret: Uint8Array): Uint8Array
  */
 export function reconnectionPsk(key: SymmetricKey): Uint8Array {
   return lib().crypto_generichash(PSK_LENGTH, layout(label('bv.reconnect.psk.v3')), keyBytes(key));
+}
+
+/**
+ * `topic = BLAKE2b-256(key = K_relayTopic, layout("bv.relay.topic.v1", vaultId))`: the vault's one
+ * relay topic, fixed in time, where every device of the vault publishes and subscribes (D349).
+ */
+export function relayTopic(key: SymmetricKey, vaultId: Uint8Array): Uint8Array {
+  return lib().crypto_generichash(
+    RELAY_TOPIC_LENGTH,
+    layout(label('bv.relay.topic.v1'), id(vaultId)),
+    keyBytes(key),
+  );
 }

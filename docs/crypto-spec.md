@@ -146,7 +146,9 @@ Recovery KEK, the PRF output or the Keystore secret.
 
 **Relay topic (D349).** `topic = BLAKE2b-256(key = K_relayTopic, layout("bv.relay.topic.v1",
 vaultId))`, one per vault and fixed in time; every device of the vault publishes and subscribes
-there (`sync-protocol.md` §4.4). It is derived only when the relay is on, and comes with the relay.
+there (`sync-protocol.md` §4.4). `K_relayTopic` is derived at unlock with the other Master Key
+subkeys, since a session holds no Master Key, and the topic is computed only while the relay is on.
+Vector: `crypto-v1.json`, `transcripts.relayTopic`.
 
 ### 5.1 Recovery Phrase (§5.4, D2)
 

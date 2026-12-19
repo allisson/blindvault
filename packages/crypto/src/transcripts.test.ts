@@ -17,6 +17,7 @@ import {
   readmissionMac,
   reconnectionPrologue,
   reconnectionPsk,
+  relayTopic,
   syncPrologue,
   syncPsk,
 } from './transcripts';
@@ -240,6 +241,46 @@ describe('prologue_XK (crypto-spec.md §13, sync-protocol.md §5, D217, D337)', 
     const [mi, mr, fi] = xk();
     expect(() => syncPrologue(mi, mr, fi, new Uint8Array(31))).toThrow(EncodingError);
     expect(() => syncPrologue(mi, mr, new Uint8Array(33), fi)).toThrow(EncodingError);
+  });
+});
+
+describe('the relay topic (crypto-spec.md §5, sync-protocol.md §4.4, D349)', () => {
+  const r = t.relayTopic;
+
+  it('reproduces the vector, keyed by K_relayTopic', () => {
+    const keyring = new Keyring();
+    const k = adoptKey(keyring, fromHex(r.relayTopicKey));
+    expect(toHex(relayTopic(k, fromHex(r.vaultId)))).toBe(r.topic);
+    expect(toHex(relayTopic(k, fromHex(r.otherVaultId)))).toBe(r.otherTopic);
+    keyring.wipeAll();
+  });
+
+  it('changes with the key and with the vault ID', () => {
+    const keyring = new Keyring();
+    const otherKey = fromHex(r.relayTopicKey);
+    otherKey[0] = (otherKey[0] ?? 0) ^ 1;
+    const other = adoptKey(keyring, otherKey);
+    expect(toHex(relayTopic(other, fromHex(r.vaultId)))).not.toBe(r.topic);
+    const k = adoptKey(keyring, fromHex(r.relayTopicKey));
+    const vaultId = fromHex(r.vaultId);
+    vaultId[15] = (vaultId[15] ?? 0) ^ 1;
+    expect(toHex(relayTopic(k, vaultId))).not.toBe(r.topic);
+    keyring.wipeAll();
+  });
+
+  it('is not the psk_K of the same key: the label separates them', () => {
+    const keyring = new Keyring();
+    const k = adoptKey(keyring, fromHex(r.relayTopicKey));
+    expect(toHex(relayTopic(k, fromHex(r.vaultId)))).not.toBe(toHex(reconnectionPsk(k)));
+    keyring.wipeAll();
+  });
+
+  it('refuses a vault ID that is not 16 bytes', () => {
+    const keyring = new Keyring();
+    const k = adoptKey(keyring, fromHex(r.relayTopicKey));
+    expect(() => relayTopic(k, new Uint8Array(15))).toThrow(EncodingError);
+    expect(() => relayTopic(k, new Uint8Array(17))).toThrow(EncodingError);
+    keyring.wipeAll();
   });
 });
 

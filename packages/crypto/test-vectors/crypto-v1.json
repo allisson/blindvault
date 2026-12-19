@@ -117,6 +117,13 @@
         "key": "57bc1721049609b4d039b0acd64df3ba038bf8db64adb747519abc43e63a893c"
       },
       {
+        "parent": "masterKey",
+        "context": "bvmaster",
+        "id": 6,
+        "name": "relayTopic",
+        "key": "c8dbf11220b95bdc731e7eb55cff40ca6c87219ba866ff7349121dc118ff2817"
+      },
+      {
         "parent": "phraseEntropy",
         "context": "bvrphras",
         "id": 1,
@@ -666,6 +673,13 @@
         "syncPskKey": "57bc1721049609b4d039b0acd64df3ba038bf8db64adb747519abc43e63a893c",
         "psk": "b1c7091e4b6455a1f4a68ec962beedffa07e6c8221cdc1426375e7c6877c1312"
       }
+    },
+    "relayTopic": {
+      "relayTopicKey": "c8dbf11220b95bdc731e7eb55cff40ca6c87219ba866ff7349121dc118ff2817",
+      "vaultId": "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf",
+      "topic": "675764fad5bd349a7945e6139b0e4df988053a796497dc38ee9ff1ca68824613",
+      "otherVaultId": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf",
+      "otherTopic": "64846804c6224c8c693347f5398ace038129b9836c65ece4bd5cf4d5251fdb58"
     },
     "prologueK": [
       {
