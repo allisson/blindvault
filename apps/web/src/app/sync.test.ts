@@ -110,6 +110,7 @@ const VAULT = new Uint8Array(16).fill(0x42);
 
 /** What a merge of nothing reports. */
 const SYNCED: SyncResult = {
+  written: [],
   added: 0,
   replaced: 0,
   versions: 0,
@@ -1372,6 +1373,7 @@ describe('adding up merges (D225)', () => {
       retiredDevices: [device],
       rejected: [{ reason: 'unsupported-format' }] as unknown as SyncResult['rejected'],
       ownRetired: true,
+      written: [new Uint8Array([1])],
     };
     expect(addResults(a, b)).toEqual({
       ...SYNCED,

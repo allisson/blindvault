@@ -820,13 +820,13 @@ def is_sealed(x, c_len: int | None = None) -> bool:
 def classify_local_cleartext(lc) -> str:
     if not isinstance(lc, dict) or not all(isinstance(k, str) for k in lc):
         return "corrupt"
-    if is_uint(lc.get("localConfigFormatVersion")) and lc["localConfigFormatVersion"] != 1:
+    if is_uint(lc.get("localConfigFormatVersion")) and lc["localConfigFormatVersion"] not in (1, 2):
         return "unsupported-version"
     allowed = {"localConfigFormatVersion", "vaultId", "localConfigId", "kek", "prf", "keystore", "replacesVaultId",
                "encrypted"}
     kek, prf, ks = lc.get("kek"), lc.get("prf"), lc.get("keystore")
     ok = (
-        lc.get("localConfigFormatVersion") == 1 and not set(lc) - allowed
+        lc.get("localConfigFormatVersion") in (1, 2) and not set(lc) - allowed
         and is_id(lc.get("vaultId")) and is_id(lc.get("localConfigId"))
         and isinstance(kek, dict) and set(kek) == {"salt", "opslimit", "memlimit", "mkWrap"}
         and isinstance(kek["salt"], bytes) and len(kek["salt"]) == 16
@@ -849,11 +849,27 @@ def strictly_ascending(xs) -> bool:
     return all(a < b for a, b in zip(xs, xs[1:]))
 
 
+def relay_valid(relay) -> bool:
+    """sync-protocol.md §4.6, for the URLs of these vectors: `wss:`, no user, password or fragment."""
+    if not (isinstance(relay, dict) and set(relay) == {"on", "relays"} and isinstance(relay["on"], bool)
+            and isinstance(relay["relays"], list) and len(relay["relays"]) <= 8):
+        return False
+    entries = relay["relays"]
+    if relay["on"] and not entries:
+        return False
+    if not all(isinstance(e, dict) and set(e) == {"kind", "url"} and e["kind"] in ("nostr", "mqtt")
+               and isinstance(e["url"], str) for e in entries):
+        return False
+    urls = [e["url"] for e in entries]
+    return len(set(urls)) == len(urls) and all(
+        u.startswith("wss://") and len(u) <= 256 and "#" not in u and "@" not in u for u in urls)
+
+
 def classify_local_encrypted(part) -> str:
     if not isinstance(part, dict) or not all(isinstance(k, str) for k in part):
         return "corrupt"
     allowed = {"deviceIdentity", "preferences", "hlc", "lastBackupAt", "lastPhraseId", "lastSyncByPeer",
-               "seenDevices", "seenRetiredDevices", "rejectedPeers"}
+               "seenDevices", "seenRetiredDevices", "rejectedPeers", "relay"}
     ident, prefs, hlc = part.get("deviceIdentity"), part.get("preferences"), part.get("hlc")
     def id_list(k):
         return k not in part or (isinstance(part[k], list) and all(is_id(x) for x in part[k])
@@ -877,6 +893,7 @@ def classify_local_encrypted(part) -> str:
                                             for p in peers)
             and strictly_ascending([p[0] for p in peers])))
         and id_list("seenDevices") and id_list("seenRetiredDevices") and id_list("rejectedPeers")
+        and ("relay" not in part or relay_valid(part["relay"]))
     )
     return "valid" if ok else "corrupt"
 
@@ -1148,7 +1165,8 @@ LOCAL_CLEARTEXT = [
     ("valid", "with Keystore KEK state", {**_LOCAL, "keystore": _KEYSTORE}),
     ("valid", "with PRF and Keystore KEK states", {**_LOCAL, "prf": _PRF, "keystore": _KEYSTORE}),
     ("valid", "with replacesVaultId", {**_LOCAL, "replacesVaultId": seq(0xA1, 16)}),
-    ("unsupported-version", "localConfigFormatVersion 2", {**_LOCAL, "localConfigFormatVersion": 2}),
+    ("valid", "localConfigFormatVersion 2", {**_LOCAL, "localConfigFormatVersion": 2}),
+    ("unsupported-version", "localConfigFormatVersion 3", {**_LOCAL, "localConfigFormatVersion": 3}),
     ("corrupt", "unknown cleartext key", {**_LOCAL, "nickname": "home"}),
     ("corrupt", "missing localConfigId", {k: v for k, v in _LOCAL.items() if k != "localConfigId"}),
     ("corrupt", "salt of 15 bytes", {**_LOCAL, "kek": {**_LOCAL["kek"], "salt": seq(0xF0, 15)}}),
@@ -1173,6 +1191,9 @@ LOCAL_ENCRYPTED = [
         "lastSyncByPeer": [[seq(0x01, 16), 1_760_000_000_000], [seq(0x02, 16), 1_760_000_000_001]],
         "seenDevices": [seq(0x01, 16), seq(0x02, 16)], "seenRetiredDevices": [seq(0x02, 16)],
         "rejectedPeers": [seq(0x03, 16)]}),
+    ("valid", "with relay settings", {**_E, "relay": {"on": True, "relays": [
+        {"kind": "nostr", "url": "wss://relay.example/"}, {"kind": "mqtt", "url": "wss://broker.example:8084/mqtt"}]}}),
+    ("valid", "with relay settings off and no relay", {**_E, "relay": {"on": False, "relays": []}}),
     ("valid", "preferences at their limits", {**_E, "preferences": {"autoLockMinutes": 60, "hiddenLockSeconds": 0,
                                                                      "clipboardClearSeconds": 120}}),
     ("corrupt", "unknown key", {**_E, "theme": "dark"}),
@@ -1186,6 +1207,14 @@ LOCAL_ENCRYPTED = [
     ("corrupt", "hlc counter beyond u32", {**_E, "hlc": [HLC[0], 2**32, HLC[2]]}),
     ("corrupt", "seenDevices not ascending", {**_E, "seenDevices": [seq(0x02, 16), seq(0x01, 16)]}),
     ("corrupt", "seenDevices with a duplicate", {**_E, "seenDevices": [seq(0x01, 16), seq(0x01, 16)]}),
+    ("corrupt", "relay on with no relay", {**_E, "relay": {"on": True, "relays": []}}),
+    ("corrupt", "relay over ws:", {**_E, "relay": {"on": False, "relays": [{"kind": "nostr", "url": "ws://relay.example/"}]}}),
+    ("corrupt", "relay of an unknown kind", {**_E, "relay": {"on": False, "relays": [
+        {"kind": "ntfy", "url": "wss://relay.example/"}]}}),
+    ("corrupt", "relay URL twice", {**_E, "relay": {"on": False, "relays": [
+        {"kind": "nostr", "url": "wss://relay.example/"}, {"kind": "mqtt", "url": "wss://relay.example/"}]}}),
+    ("corrupt", "relay URL with a fragment", {**_E, "relay": {"on": False, "relays": [
+        {"kind": "nostr", "url": "wss://relay.example/#a"}]}}),
     ("corrupt", "lastSyncByPeer not ascending", {**_E, "lastSyncByPeer": [[seq(0x02, 16), 1], [seq(0x01, 16), 1]]}),
 ]
 
@@ -1234,7 +1263,7 @@ def content_vectors() -> dict:
 
     return {
         "recordFormatVersion": RECORD_FORMAT_VERSION,
-        "localConfigFormatVersion": 1,
+        "localConfigFormatVersion": 2,
         "generator": "tests/vectors/generate.py",
         "items": items,
         "itemVersions": versions,

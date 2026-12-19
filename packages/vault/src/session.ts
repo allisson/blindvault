@@ -70,6 +70,7 @@ import {
   verifyRecord,
   versionId,
   wrapKey,
+  relayTopic as deriveRelayTopic,
 } from '@blindvault/crypto';
 
 import {
@@ -121,15 +122,18 @@ import {
   readItem,
 } from './item';
 import {
+  LOCAL_CONFIG_FORMAT_VERSION,
   DEFAULT_PREFERENCES,
   KEYSTORE_IV_LENGTH,
   KEYSTORE_SEALED_LENGTH,
   type LocalConfigCleartext,
   type LocalConfigState,
+  type RelaySettings,
   type Preferences,
   localConfigStateToCbor,
   localConfigToCbor,
   preferencesValid,
+  relaySettingsValid,
   readLocalConfigState,
 } from './local-config';
 import { incomingDeviceWins, incomingWins, sameVersion } from './merge';
@@ -571,6 +575,11 @@ export interface RecordSummary {
 export interface SyncResult extends ReadmissionResult {
   /** This device's own Device record arrived retired: the session ends after the commit (D69). */
   readonly ownRetired: boolean;
+  /**
+   * The envelopes the merge wrote, Item Versions included, in commit order: what automatic sync
+   * forwards to its other live sessions (D349). A record already held writes nothing.
+   */
+  readonly written: readonly Uint8Array[];
 }
 
 /**
@@ -789,6 +798,8 @@ interface Plan<T> {
   readonly seen?: Seen;
   /** A completed sync with a peer (D34): `[deviceId, date]`. */
   readonly lastSync?: readonly [Uint8Array, number];
+  /** New relay settings, or `null` to remove them (sync-protocol.md §4.6). */
+  readonly relay?: RelaySettings | null;
   /** The blobs of new attachments, committed with the writes (attachments.md §4). */
   readonly blobs?: readonly StoredBlob[];
 }
@@ -1450,7 +1461,10 @@ export class VaultSession {
           localConfig.encrypted,
         );
         identity = opened.identity;
-        localState = readLocalConfigState(opened.content);
+        localState = readLocalConfigState(
+          opened.content,
+          localConfig.formatVersion ?? LOCAL_CONFIG_FORMAT_VERSION,
+        );
       } catch (error) {
         if (error instanceof CryptoError) throw new ContentInvalidError('local config');
         throw error;
@@ -1547,7 +1561,10 @@ export class VaultSession {
           localConfig.encrypted,
         );
         identity = opened.identity;
-        localState = readLocalConfigState(opened.content);
+        localState = readLocalConfigState(
+          opened.content,
+          localConfig.formatVersion ?? LOCAL_CONFIG_FORMAT_VERSION,
+        );
       } catch (error) {
         // An envelope only a Master Key holder could write, or a damaged Local Config (D184).
         if (error instanceof CryptoError)
@@ -1778,6 +1795,36 @@ export class VaultSession {
       const held = this.#localState.preferences;
       const same = (Object.keys(next) as (keyof Preferences)[]).every((k) => next[k] === held[k]);
       return { writes: [], deletes: [], result: undefined, ...(same ? {} : { preferences: next }) };
+    });
+  }
+
+  /** This device's relay settings (sync-protocol.md §4.6, D349); `undefined` is off. A copy. */
+  get relay(): RelaySettings | undefined {
+    this.#unlocked();
+    const relay = this.#localState.relay;
+    return (
+      relay && { on: relay.on, relays: relay.relays.map((r) => ({ kind: r.kind, url: r.url })) }
+    );
+  }
+
+  /**
+   * Sets this device's relay settings, or removes them with `undefined` (sync-protocol.md §4.6,
+   * D351). Settings that break §4.6 are refused with `RangeError`; unchanged ones write nothing.
+   */
+  async setRelay(relay: RelaySettings | undefined): Promise<void> {
+    const next = relay && {
+      on: relay.on,
+      relays: relay.relays.map((r) => ({ kind: r.kind, url: r.url })),
+    };
+    if (next && !relaySettingsValid(next)) throw new RangeError('relay settings break §4.6');
+    await this.#run(() => {
+      const same = JSON.stringify(next) === JSON.stringify(this.#localState.relay);
+      return {
+        writes: [],
+        deletes: [],
+        result: undefined,
+        ...(same ? {} : { relay: next ?? null }),
+      };
     });
   }
 
@@ -2765,6 +2812,15 @@ export class VaultSession {
   }
 
   /**
+   * The relay topic of this vault (sync-protocol.md §4.4, D349): one per vault, the same on every
+   * device and fixed in time, from `K_relayTopic`. A copy.
+   */
+  relayTopic(): Uint8Array {
+    this.#unlocked();
+    return deriveRelayTopic(this.#subkeys.relayTopic, this.vaultId);
+  }
+
+  /**
    * Starts a sync with the peer the user picked (sync-protocol.md §3, D113, D216): refused with
    * `SyncRefusedError` unless this device holds its own Device record, not retired, and the peer's,
    * not retired. A read-only vault and a record kept aside as corrupt still sync (§1.5, §7). For a
@@ -2869,7 +2925,8 @@ export class VaultSession {
         idKey(w.header.recordId) === own &&
         this.#state.devices.get(own)?.device.value.retired !== true,
     );
-    return { ...plan, result: { ...plan.result, ownRetired } };
+    const written = plan.writes.map((w) => w.envelope.slice());
+    return { ...plan, result: { ...plan.result, ownRetired, written } };
   }
 
   /** §6: the peer's retired Device record as stored, verified again (D181), or nothing to send. */
@@ -3920,9 +3977,13 @@ export class VaultSession {
     lastBackupAt: number | bigint | undefined = this.#localState.lastBackupAt,
     seen: Seen = {},
     lastSync?: readonly [Uint8Array, number],
+    relay?: RelaySettings | null,
   ): { bytes: Uint8Array; localState: LocalConfigState } {
+    const { relay: heldRelay, ...held } = this.#localState;
+    const nextRelay = relay === undefined ? heldRelay : (relay ?? undefined);
     const localState: LocalConfigState = {
-      ...this.#localState,
+      ...held,
+      ...(nextRelay ? { relay: nextRelay } : {}),
       ...seen,
       ...(lastSync ? { lastSyncByPeer: withSync(this.#localState.lastSyncByPeer, lastSync) } : {}),
       preferences,
@@ -3964,7 +4025,8 @@ export class VaultSession {
         plan.preferences !== undefined ||
         plan.lastBackupAt !== undefined ||
         plan.seen !== undefined ||
-        plan.lastSync !== undefined;
+        plan.lastSync !== undefined ||
+        plan.relay !== undefined;
       if (plan.writes.length === 0 && plan.deletes.length === 0 && !local) return plan.result;
       const localConfig = this.#localConfig(
         plan.cleartext,
@@ -3972,6 +4034,7 @@ export class VaultSession {
         plan.lastBackupAt,
         plan.seen,
         plan.lastSync,
+        plan.relay,
       );
       await this.#store.commit({
         put: plan.writes.map((w) => ({

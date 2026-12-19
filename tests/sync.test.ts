@@ -1334,7 +1334,11 @@ describe('duplicate, out-of-order and repeated messages (sync-protocol.md §10, 
     const [, inOrder] = await sync(plain.x, plain.y);
     const { x, y } = await changed();
     const [, reversed] = await sync(x, y, (records) => [...records].reverse());
-    expect(reversed).toEqual(inOrder);
+    // Two vaults: the envelopes written differ in their bytes, but not in what they hold.
+    const { written: writtenReversed, ...rest } = reversed;
+    const { written: writtenInOrder, ...expected } = inOrder;
+    expect(rest).toEqual(expected);
+    expect(writtenReversed).toHaveLength(writtenInOrder.length);
     expect(paths(y)).toEqual(paths(plain.y));
     expect(await held(x)).toEqual(await held(y));
   });

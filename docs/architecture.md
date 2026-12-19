@@ -600,6 +600,12 @@ every project through the references in the root `tsconfig.json`.
   `bitcoin/bips`. `src/mqtt.ts` (`mqttMailbox`) writes and reads the few MQTT 3.1.1 packets it
   needs itself (`CONNECT`, `SUBSCRIBE`, `PUBLISH`, `PINGREQ` out; `CONNACK`, `SUBACK`, `PUBLISH`,
   `PINGRESP` in) over the same `relayLink`, with the subprotocol `mqtt`: no MQTT client library.
+- **The mesh's vault side (Phase 12, `packages/vault`, D349, D351).** A sync merge reports the
+  envelopes it wrote, Item Versions included, as `SyncResult.written`, which the mesh forwards to
+  its other live sessions; a record already held writes nothing, so forwarding ends by itself.
+  `VaultSession.relayTopic()` gives the vault's relay topic from `K_relayTopic`, and `relay` and
+  `setRelay` read and write the `relay` key of Local Config, now written as format version 2 while
+  version 1 is still read (`record-content.md` §9, `sync-protocol.md` §4.6).
 - **Manual sync flow (Phase 5, D216).** `packages/sync/src/connection.ts` has a link level,
   `offerLink` and `answerLink`, over the `LinkFields` both payloads share; `startInitiator` and
   `startResponder` build the pairing payload on it, with its bytes unchanged. `packages/vault`
