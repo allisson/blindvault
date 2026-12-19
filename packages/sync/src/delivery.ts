@@ -34,8 +34,8 @@ export class DeliveryClosedError extends Error {
   }
 }
 
-/** Payloads received and the reader waiting for the next one. */
-class PayloadQueue {
+/** Payloads received and the reader waiting for the next one. Internal to the package. */
+export class PayloadQueue {
   readonly #payloads: Uint8Array[] = [];
   #wake: (() => void) | null = null;
   #closed = false;

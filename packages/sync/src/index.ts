@@ -49,6 +49,14 @@ export {
   memoryRelay,
 } from './mailbox';
 export {
+  MESH_REFUSED_LIMIT,
+  MESH_REFUSED_WINDOW_MS,
+  type MeshPeer,
+  type MeshRouter,
+  type MeshRouterOptions,
+  meshRouter,
+} from './mesh';
+export {
   MAX_MQTT_REMAINING_LENGTH,
   MQTT_PING_AFTER_MS,
   MQTT_SUBPROTOCOL,
