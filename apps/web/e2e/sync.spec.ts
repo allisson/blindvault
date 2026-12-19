@@ -164,7 +164,7 @@ test('two paired devices connect from their sync codes, each with the other pick
   await expect(b.getByTestId('sync-done')).toBeVisible({ timeout: 30_000 });
   await expect(a.getByTestId('wizard-step')).toHaveText('Step 3 of 3: Sync');
   await expect(a.getByTestId('sync-live')).toContainText('Connected, identity verified.');
-  await expect(a.getByTestId('merge-result')).toContainText('Merged: 0 added, 0 replaced.');
+  await expect(a.getByTestId('merge-result')).toContainText('Merged. Added: 0. Replaced: 0.');
 
   // Ending on A ends B's sync with A's abort, inside the Noise channel (§11.2, D218).
   await a.getByTestId('sync-end').click();
@@ -376,7 +376,7 @@ test('an item created on A reaches B through a sync, and B shows the merge (D222
   await openSettingsPage(a, 'devices');
 
   await synced(a, b);
-  await expect(b.getByTestId('merge-result')).toContainText('Merged: 1 added, 0 replaced.');
+  await expect(b.getByTestId('merge-result')).toContainText('Merged. Added: 1. Replaced: 0.');
   await b.getByTestId('sync-end').click();
   await toList(b);
   // B still shows "Vault ready" from its pairing (D198).
@@ -426,7 +426,7 @@ test('an attachment reaches B in its pairing and another reaches A in a sync, an
   await attached(b, 'Deed', 'deed.pdf', DEED);
   await openSettingsPage(b, 'devices');
   await synced(a, b);
-  await expect(a.getByTestId('merge-result')).toContainText('Merged: 1 added, 0 replaced.');
+  await expect(a.getByTestId('merge-result')).toContainText('Merged. Added: 1. Replaced: 0.');
   await closed(a, b);
   expect(await downloaded(a, 'Deed', 'deed.pdf')).toBe(DEED);
   expect(await downloaded(a, 'Lease', 'lease.pdf')).toBe(LEASE);
@@ -547,8 +547,8 @@ test('concurrent edits converge in one sync: the newer wins on both, the other i
   await rename(b, 'ACME', 'ACME on B');
   for (const page of [a, b]) await openSettingsPage(page, 'devices');
   await synced(a, b);
-  await expect(a.getByTestId('merge-result')).toContainText('Merged: 0 added, 1 replaced.');
-  await expect(b.getByTestId('merge-result')).toContainText('Merged: 0 added, 0 replaced.');
+  await expect(a.getByTestId('merge-result')).toContainText('Merged. Added: 0. Replaced: 1.');
+  await expect(b.getByTestId('merge-result')).toContainText('Merged. Added: 0. Replaced: 0.');
 
   await closed(a, b);
   for (const page of [a, b]) {
@@ -782,7 +782,7 @@ test('a live sync outlives Settings: an item made in the vault reaches the peer 
 
   // Show opens the sync, with every merge added up.
   await b.getByTestId('live-sync-show').click();
-  await expect(b.getByTestId('merge-result')).toContainText('Merged: 1 added');
+  await expect(b.getByTestId('merge-result')).toContainText('Merged. Added: 1.');
   await a.getByTestId('live-sync-end').click();
   await expect(a.getByTestId('live-sync')).toHaveCount(0);
   await expect(b.getByTestId('sync-failed')).toHaveAttribute('data-reason', 'ended', {

@@ -75,7 +75,7 @@ test('three devices with automatic sync on converge with no code exchanged, unti
   }
   // Devices adds up every automatic merge since the unlock.
   await openSettingsPage(c, 'devices');
-  await expect(c.getByTestId('mesh-result')).toContainText('Merged: 1 added');
+  await expect(c.getByTestId('mesh-result')).toContainText('Merged. Added: 1.');
 
   await a.getByTestId('live-sync-end').click();
   await expect(a.getByTestId('live-sync')).toHaveCount(0);

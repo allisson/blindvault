@@ -71,6 +71,14 @@ describe('UI copy (D165)', () => {
     }
   });
 
+  it('sums a merge without a plural that a count of 1 contradicts', () => {
+    const one = { added: '1', replaced: '1' };
+    expect(format(MESSAGES.en.merge.done, one)).toBe('Merged. Added: 1. Replaced: 1.');
+    expect(format(MESSAGES['pt-BR'].merge.done, one)).toBe(
+      'Mesclado. Adicionados: 1. Substituídos: 1.',
+    );
+  });
+
   it('fills placeholders, leaving unknown ones as they are', () => {
     expect(format('{bits} bits, {x}', { bits: '66' })).toBe('66 bits, {x}');
   });

@@ -141,7 +141,7 @@ test('re-admits a restored device: both know each other and hold every item (§9
   await expect(b.getByTestId('readmission-done')).toContainText('Re-admitted with', {
     timeout: 60_000,
   });
-  await expect(a.getByTestId('merge-result')).toContainText('Merged: ');
+  await expect(a.getByTestId('merge-result')).toContainText('Merged. ');
   await expect(a.getByTestId('readmission-not-committed')).toHaveCount(0);
   await expect(a.getByTestId('readmission-rejected')).toHaveCount(0);
 
