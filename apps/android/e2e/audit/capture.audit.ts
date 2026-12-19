@@ -14,11 +14,14 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { stripVTControlCharacters } from 'node:util';
 
-import { type Locator, type Page, test } from '@playwright/test';
+import { type Locator, type Page, chromium, test } from '@playwright/test';
 
 import { type Violation, domChecks } from '../../../web/e2e/audit/lib/audit';
 import { L, setLanguage, variants } from '../../../web/e2e/audit/lib/i18n';
 import { TAGS } from '../../../web/e2e/axe';
+import { createVault } from '../../../web/e2e/create';
+import { RELAY, newLogin, nostrRelay, pair, turnOn } from '../../../web/e2e/relay';
+import { PAIRING_URL } from '../../../web/playwright.config';
 import { click, closeTab, openTab, reload, tapAutofill, tapSheet } from './lib/chrome';
 import { Device, adb, freshStart, launch, notify, prepare, restore, setTheme } from './lib/device';
 import {
@@ -424,10 +427,98 @@ async function providers(c: Capture): Promise<void> {
   await closeTab(login);
 }
 
+/**
+ * Automatic sync (D355): a PWA in Chromium on this Mac makes the vault and pairs the phone, both
+ * reach the Nostr relay the test serves (`routeWebSocket` over the WebView's DevTools), and the
+ * phone shows the relay page, the bar, its row and the result. AUDIT_ONLY=relay, with the web's
+ * preview at PAIRING_URL (`pnpm --filter @blindvault/web exec playwright test e2e/pairing.spec.ts`
+ * starts it, or `pnpm preview --port 4174 --host 127.0.0.1`).
+ */
+async function relay(c: Capture, device: Device): Promise<void> {
+  freshStart();
+  const phone = await device.page('index.html');
+  const serve = nostrRelay();
+  await serve(phone.context());
+  await phone.evaluate((key) => {
+    localStorage.setItem(key, 'en');
+  }, LANGUAGE_KEY);
+  await phone.reload();
+  // mDNS names would hide the Mac's address from the phone.
+  const browser = await chromium.launch({
+    args: ['--disable-features=WebRtcHideLocalIpsWithMdns'],
+  });
+  try {
+    const mac = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await serve(mac);
+    const pwa = await mac.newPage();
+    await pwa.goto(PAIRING_URL);
+    await createVault(pwa, PASSWORD);
+    await pair(pwa, phone, PASSWORD);
+    await button(phone, 'Open the vault').click();
+    const on = await c.part(
+      ['relay-card-off', 'relay-empty', 'relay-refused', 'relay-filled', 'relay-card-on'],
+      async () => {
+        await tab(phone, 'Devices');
+        const card = phone.getByTestId('relay-open');
+        await card.scrollIntoViewIfNeeded();
+        await c.snap(phone, 'relay-card-off');
+        await card.click();
+        await phone.getByTestId('relay-switch').waitFor();
+        await c.snap(phone, 'relay-empty');
+        await phone.getByTestId('relay-nostr').fill('ws://relay.test/');
+        await phone.getByTestId('relay-switch').check();
+        await phone.getByTestId('relay-save').click();
+        await phone.locator('[data-testid="relay-nostr"][aria-invalid="true"]').waitFor();
+        await c.snap(phone, 'relay-refused');
+        await phone.getByTestId('relay-nostr').fill(RELAY);
+        // The keyboard would take half the screen.
+        await phone.getByTestId('relay-nostr').blur();
+        await phone.waitForTimeout(600);
+        await c.snap(phone, 'relay-filled');
+        await phone.getByTestId('relay-save').click();
+        await phone.locator('[data-testid="relay-open"][data-state="on"]').waitFor();
+        await phone.getByTestId('relay-open').scrollIntoViewIfNeeded();
+        await c.snap(phone, 'relay-card-on');
+      },
+    );
+    if (!on) return;
+    await c.part(['auto-live', 'auto-devices', 'auto-ended'], async () => {
+      await turnOn(pwa);
+      // A notice takes the phone's status line before the live sync (D316): a vault just joined
+      // has "A backup is due", so the session is awaited on its row, and the list shows the line.
+      await tab(phone, 'Devices');
+      await phone.getByTestId('device-sync-state').waitFor({ timeout: 120_000 });
+      await tab(phone, 'Items');
+      await phone.getByTestId('scroller').evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await c.snap(phone, 'auto-live');
+      await newLogin(pwa, 'Made on the Mac');
+      await tab(phone, 'Devices');
+      const result = phone.getByTestId('mesh-result');
+      await result.waitFor({ timeout: 120_000 });
+      await result.scrollIntoViewIfNeeded();
+      await c.snap(phone, 'auto-devices');
+      await phone.getByTestId('device-end').click();
+      await phone.getByTestId('device-sync-state').waitFor({ state: 'detached', timeout: 30_000 });
+      await result.scrollIntoViewIfNeeded();
+      await c.snap(phone, 'auto-ended');
+    });
+  } finally {
+    await browser.close();
+  }
+}
+
 async function capture(device: Device): Promise<void> {
   const c = new Capture(device);
   const [en, pt] = RUNS;
   if (!en || !pt) return;
+
+  if (process.env.AUDIT_ONLY === 'relay') {
+    c.use(en);
+    await relay(c, device);
+    return;
+  }
 
   // AUDIT_ONLY=pt: the Portuguese run alone, on the vault an English run left on the phone.
   if (process.env.AUDIT_ONLY !== 'pt') {

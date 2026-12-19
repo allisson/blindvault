@@ -1,10 +1,11 @@
 // Devices, pairing, re-admission and sync in the screen audit (see seed.setup.ts): a vault alone and
 // a pair of devices, each device a copy of a saved state in a context of its own.
 
-import { expect } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 
 import { deniedCamera } from '../camera';
 import { fillPassword } from '../password';
+import { RELAY, nostrRelay } from '../relay';
 import { attempt, snap, test } from './lib/audit';
 import { PASSWORD_A, PASSWORD_B } from './lib/env';
 import { reachSas, readmitToSas, startReadmission, syncConnect } from './lib/devices';
@@ -213,5 +214,77 @@ test('a sync, live, then ended from the other device', async ({ open }) => {
     await openDevices(a);
     await expect(tid(a, 'sync-failed')).toBeVisible({ timeout: 30_000 });
     await snap(a, 'sync-ended');
+  });
+});
+
+/** The bar of a live sync: the phone's line, the tablet's pill or the status card (D225, D355). */
+async function liveBar(page: Page, text: string): Promise<void> {
+  const live = text.split('{')[0] ?? '';
+  const bar = tid(page, 'live-sync')
+    .or(tid(page, 'status-pill').filter({ hasText: live }))
+    .locator('visible=true')
+    .first();
+  await expect(bar).toContainText(live, { timeout: 60_000 });
+  // The list keeps its own scroll from earlier parts, under a sticky header: back to its top.
+  await bar.evaluate((el) => {
+    for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = 0;
+  });
+}
+
+test('automatic sync: the relay page, the bar, the rows and the result (D355)', async ({
+  open,
+}) => {
+  // Both devices reach the Nostr relay the test serves (automatic-sync.spec.ts).
+  const relay = { prepare: nostrRelay() };
+  const a = await unlocked(open, 'paired-a', undefined, relay);
+  const b = await unlocked(open, 'paired-b', PASSWORD_B, relay);
+  const on = await attempt(
+    ['relay-empty', 'relay-refused', 'relay-filled', 'relay-card-on'],
+    async () => {
+      await openDevices(a);
+      await expect(tid(a, 'relay-open')).toHaveAttribute('data-state', 'off');
+      await tid(a, 'relay-open').click();
+      await expect(tid(a, 'relay-switch')).toBeDisabled();
+      await snap(a, 'relay-empty');
+      await tid(a, 'relay-nostr').fill('ws://relay.test/');
+      await tid(a, 'relay-switch').check();
+      await tid(a, 'relay-save').click();
+      // The field names the problem (D355).
+      await expect(tid(a, 'relay-nostr')).toHaveAttribute('aria-invalid', 'true');
+      await snap(a, 'relay-refused');
+      await tid(a, 'relay-nostr').fill(RELAY);
+      await expect(tid(a, 'relay-switch')).toBeChecked();
+      await snap(a, 'relay-filled');
+      await tid(a, 'relay-save').click();
+      await expect(tid(a, 'relay-open')).toHaveAttribute('data-state', 'on');
+      await tid(a, 'relay-open').scrollIntoViewIfNeeded();
+      await snap(a, 'relay-card-on');
+    },
+  );
+  if (!on) return;
+  await attempt(['auto-live', 'auto-devices', 'auto-ended'], async () => {
+    await openDevices(b);
+    await tid(b, 'relay-open').click();
+    await tid(b, 'relay-nostr').fill(RELAY);
+    await tid(b, 'relay-switch').check();
+    await tid(b, 'relay-save').click();
+    await expect(tid(b, 'relay-open')).toHaveAttribute('data-state', 'on');
+    await toList(a);
+    await liveBar(a, variants('Automatic sync with {names}')[0] ?? '');
+    await snap(a, 'auto-live');
+    await toList(b);
+    await btn(b, 'New item').click();
+    await btn(b, 'Login').click();
+    await tid(b, 'item-title').fill('Made on B');
+    await btn(b, 'Save').click();
+    await openDevices(a);
+    await expect(tid(a, 'device-sync-state')).toHaveCount(1);
+    await expect(tid(a, 'mesh-result')).toBeVisible({ timeout: 60_000 });
+    await tid(a, 'mesh-result').scrollIntoViewIfNeeded();
+    await snap(a, 'auto-devices');
+    await tid(a, 'device-end').click();
+    await expect(tid(a, 'device-sync-state')).toHaveCount(0, { timeout: 30_000 });
+    await tid(a, 'mesh-result').scrollIntoViewIfNeeded();
+    await snap(a, 'auto-ended');
   });
 });
