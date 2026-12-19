@@ -273,7 +273,7 @@ defines it as an interface: send this device's payload, receive each payload del
 - **v1: manual.** The device shows its payload as base45 text (section 4.1), as a QR code or to copy;
   the user reads the peer's QR code or pastes its text. A text that is not base45, or empty, is
   refused at once (`malformed`).
-- **After v1: a mailbox** (Nostr, ntfy, §9.1 of the overview) implements the same interface. Its
+- **After v1: a mailbox** (Nostr, MQTT, §9.1 of the overview, D348) implements the same interface. Its
   topic and adapters are designed then; the payload, `Noise_Kpsk0`, `Noise_XKpsk3` and every message of this
   document stay as they are.
 - **The pairing payload is never delivered this way.** It travels in the clear and is checked by the
