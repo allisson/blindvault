@@ -28,6 +28,7 @@ Phase 9 Attachments ──► Attachments Gate
 Phase 10 Extension and Android ──► Extension and Android Gate
 Phase 11 New UX ──► New UX Gate
 Release ──► Release Gate ──► v1.0
+Phase 12 Automatic sync ──► Automatic Sync Gate
 ```
 
 ---
@@ -614,6 +615,36 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ---
 
+## Phase 12 — Automatic sync
+
+**Goal:** devices that have the vault open at the same time sync with each other through a relay the user chooses, with no code exchanged by hand (D12, D348, D349). Off by default, no official instance; ships in a v1.x release under the compatibility of D342.
+
+### Tasks
+
+- [ ] How the CSP's `connect-src 'self'` lets the app reach the relays the user configures, in Caddy, nginx, `_headers` and the extension, decided in a new decision first (D348)
+- [ ] `@noble/curves` (secp256k1 Schnorr, for Nostr) justified in `docs/architecture.md` and explicitly approved as a security-sensitive dependency (D348)
+- [ ] `sync-protocol.md`: the mailbox interface and each adapter's wire format (the Nostr event and its tags, the MQTT topic), the relay settings in Local Config and their format version (D164), before any code
+- [ ] `K_relayTopic` (`bvmaster`, ID 6) and the relay topic in `packages/crypto`, with a vector in `crypto-v1.json` (`crypto-spec.md` §5, D349)
+- [ ] Mailbox interface in `packages/sync`, with an in-memory mailbox for the protocol tests (D215)
+- [ ] Nostr adapter: ephemeral events to several relays at once, only events received after `EOSE`, a fresh key per event (D348)
+- [ ] MQTT adapter: 3.1.1 over WSS, QoS 0, no retain (D348)
+- [ ] The mesh: one sync session per peer at once, offers on coming online, crossing offers kept by the smaller `deviceId`, trial decryption under every held Device record with the cap on refused payloads, forwarding of what a merge wrote, reconnection after a closed channel; a manual sync, a pairing or a re-admission ending every automatic session (§3, §4.4, §10, §12, D349)
+- [ ] UI: the relay page in Settings (relays, the switch, off by default), the bar naming every connected peer with End, the sync result adding up every session; copy in en and pt-BR with the glossary's terms (Automatic sync, Relay, Peer)
+- [ ] `threat-model.md`: the relay entry (the fixed topic linking a vault's traffic, a flood, a relay that drops, delays or replays), and `security-invariants.md` for any invariant the mesh adds
+- [ ] Review of the new screens in the PWA, the extension in Chrome and Firefox, and the Android app on the A54, in both themes, as in D312–D314
+- [ ] Release v1.x with automatic sync
+
+### Automatic Sync Gate
+
+- [ ] A PWA, the extension and the Android app open at the same time converge with no code exchanged by hand
+- [ ] Every test named in D349 passes, the three-context Playwright run in Chromium, Firefox and WebKit included
+- [ ] With the relay off, no request leaves for any relay
+- [ ] Only the topic and opaque payloads reach a relay: no vault data, key or identity in the clear
+- [ ] A relay that drops, delays, replays, injects or floods only delays sync, never authenticates a device or changes a record
+- [ ] The reproducible build covers the new dependency
+
+---
+
 ## After v1
 
-Optional signaling relay for automatic sync (D12: mailbox interface, Nostr adapter first, then MQTT, no ntfy (D348); a mesh of every open device (D349); off by default, no official instance), device revocation via `keyEpoch`, master key rotation, the Android app as a destination of a FIDO Credential Exchange transfer (D326), cloud storage plugins, and sharing between people. Details in the overview, section 20 "Planned and out-of-scope work".
+Device revocation via `keyEpoch`, master key rotation, the Android app as a destination of a FIDO Credential Exchange transfer (D326), cloud storage plugins, and sharing between people. Details in the overview, section 20 "Planned and out-of-scope work".
