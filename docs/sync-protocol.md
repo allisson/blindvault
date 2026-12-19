@@ -194,6 +194,13 @@ each whether it shows its code first (I) or reads the other's (R). No password i
 leaves the device. Each code is shown as a QR code and as text, and read with the camera or pasted
 (section 4.4). Only one flow runs at a time: a sync and a pairing or re-admission end each other.
 
+**Automatic sync (D349).** With a relay on, a device whose vault is unlocked and which holds its own
+Device record, not retired, offers as I to every peer whose Device record it holds, not retired, on
+coming online, and answers as R every offer that opens: one sync session per peer at once. When the
+offers of one pair cross, the session whose I has the smaller `deviceId`, bytewise, is kept. This is
+the one exception to one flow at a time: a manual sync, a pairing or a re-admission ends every
+automatic session and pauses the offers until it ends.
+
 **State (D226).** Settings offers as peers only the Device records this device holds, not retired
 and not its own, so the user cannot pick a device `openSync` would refuse. The peer's row says
 "Syncing now" from the connection until both sent `committed`, then "Live sync" (section 10);
@@ -274,8 +281,12 @@ defines it as an interface: send this device's payload, receive each payload del
   the user reads the peer's QR code or pastes its text. A text that is not base45, or empty, is
   refused at once (`malformed`).
 - **After v1: a mailbox** (Nostr, MQTT, §9.1 of the overview, D348) implements the same interface. Its
-  topic and adapters are designed then; the payload, `Noise_Kpsk0`, `Noise_XKpsk3` and every message of this
-  document stay as they are.
+  adapters are designed then; the payload, `Noise_Kpsk0`, `Noise_XKpsk3` and every message of this
+  document stay as they are. Its topic is one per vault, `BLAKE2b-256(key = K_relayTopic,
+  layout("bv.relay.topic.v1", vaultId))` (`crypto-spec.md` §5). The receiver tries an offer under the
+  key of every Device record it holds, the retired ones included, and an answer under the peers it
+  offered to; a payload that opens under none is dropped without a notice, at most 30 a minute are
+  tried and the rest are dropped untried, and no refusal is shown (D349).
 - **The pairing payload is never delivered this way.** It travels in the clear and is checked by the
   SAS; it stays a QR code or copy/paste (`pairing-protocol.md` §3.4).
 
@@ -524,7 +535,10 @@ While the session is open (§9.1):
   interleave, each after the check of section 6: a write that retired the peer sends it only its
   retired record and `abort`, never the write (CRYPTO-INV-015, D220);
 - a merge, of this sync or of a backup, sends nothing: the peer holds the records it merged, or
-  receives them at the next sync;
+  receives them at the next sync. In automatic sync, a merge of a sync session sends the records it
+  wrote, the Item Versions included, as one transfer to every other live session, never back to the
+  session it came from, in commit order and each after that session's check of section 6; a record
+  already held writes nothing and is not sent on (D349);
 - the receiver accepts, after the peer's `committed`, only transfers and `retired`; it merges each
   transfer as section 9 does, in one storage transaction that records the sync again (D34), and
   sends no acknowledgement; then it runs the check of section 6 again (D220), and a merge that
@@ -563,7 +577,8 @@ and no merge. A device asks for the blobs it lacks and the peer sends them, one 
   knows no more will come.
 
 An ID is asked for at most once per session. One the peer answers with `blob-missing`, or one
-rejected below, is asked for again at the next session. The messages of one ask leave together, so
+rejected below, is asked for again at the next session. In automatic sync, a peer that forwarded a
+record may not hold its blob yet: the blob arrives at the next session (D349). The messages of one ask leave together, so
 two asks never interleave on the wire, whose order is the order of the IDs (D307).
 
 **Answering.** The device answers every ID of every `blobs-want` it receives, in the order received,
@@ -682,7 +697,12 @@ with `ended`, a lock sends `locked`, and the connection closes once the `abort` 
 - **Live session.** No timeout: it ends when the channel closes, when either vault locks, when
   the user ends it, or when another sync, pairing or re-admission starts; leaving Settings does not
   end it (D225). A phone that hides the app locks it after the hidden-app delay (D54), which
-  ends the session.
+  ends the session. An automatic session is not ended by another automatic one; End ends every
+  automatic session and stops the offers until the next unlock (D349).
+- **Automatic reconnection.** An automatic session ended by a closed channel, not by End, a lock or
+  a retirement, is offered again, with a new payload, after 5 seconds, 30 seconds and then every 2
+  minutes, until a session with that peer opens, the vault locks or the user presses End. Any other
+  automatic offer that expires is not published again (D349).
 - **Lock.** A lock on either device sends `abort` with `locked` when the channel is open and ends
   the session at once (D93).
 - **Single use.** A payload belongs to one session and one connection, as in pairing. A device
@@ -749,3 +769,8 @@ closed link at each step, leaving every committed merge whole and nothing half-w
 blob phase of section 10.1: a blob that does not match its `blobId` rejected while the session goes
 on, an unasked or out-of-order answer, a length out of range, a short chunk and chunks past the
 length aborting, a unit cut by the end of the session leaving no blob.
+Automatic sync (D349), over an in-memory mailbox with three devices: crossing offers leaving one
+session, a payload to another device dropped without a notice, the cap on refused payloads, a
+retired peer told through the relay, a merge forwarded to the other sessions but never back to its
+origin and stopping at a record already held, a forwarded retirement sending the retired peer only
+its record, and a manual sync, a pairing and a re-admission ending every automatic session.
