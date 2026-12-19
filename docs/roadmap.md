@@ -625,7 +625,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] `@noble/curves` (secp256k1 Schnorr, for Nostr) justified in `docs/architecture.md` and explicitly approved as a security-sensitive dependency (D348, D350)
 - [x] `sync-protocol.md`: the mailbox interface and each adapter's wire format (the Nostr event and its tags, the MQTT topic), the relay settings in Local Config and their format version (D164), before any code (D351)
 - [x] `K_relayTopic` (`bvmaster`, ID 6) and the relay topic in `packages/crypto`, with a vector in `crypto-v1.json` (`crypto-spec.md` §5, D349)
-- [ ] Mailbox interface in `packages/sync`, with an in-memory mailbox for the protocol tests (D215)
+- [x] Mailbox interface in `packages/sync`, with an in-memory mailbox for the protocol tests (D215)
 - [ ] Nostr adapter: ephemeral events to several relays at once, only events received after `EOSE`, a fresh key per event (D348)
 - [ ] MQTT adapter: 3.1.1 over WSS, QoS 0, no retain (D348)
 - [ ] The mesh: one sync session per peer at once, offers on coming online, crossing offers kept by the smaller `deviceId`, trial decryption under every held Device record with the cap on refused payloads, forwarding of what a merge wrote, reconnection after a closed channel; a manual sync, a pairing or a re-admission ending every automatic session (§3, §4.4, §10, §12, D349)

@@ -303,7 +303,7 @@ section 12 ends the session. This is safe without any help from the delivery:
   (section 5, D17). The browser may still send ICE and STUN checks to the old addresses before
   that (D266).
 
-### 4.5 Mailbox (D348, D349, D350, D351)
+### 4.5 Mailbox (D348, D349, D350, D351, D352)
 
 A **mailbox** passes opaque bytes between the devices of one vault through the relays of this
 device's Local Config (section 4.6). `packages/sync` defines it as an interface, below the delivery
@@ -321,7 +321,8 @@ sits above it: it reads each payload as in section 4.3, trying the keys of secti
 the one that opens to its session as that session's delivery. Bytes that a relay delivers again,
 or that two relays both deliver, are dropped before any decryption while the same bytes were seen
 in the last 10 minutes, the payload timeout of section 12, and do not count toward the cap of 30 a
-minute. Bytes shorter than 134 or longer than 763, the bounds of section 4.3 plus the `version`
+minute. The mailbox remembers at most the last 1,000 different bytes, keyed by the bytes
+themselves, and forgets the oldest first (D352). Bytes shorter than 134 or longer than 763, the bounds of section 4.3 plus the `version`
 byte, are dropped there too.
 
 Each adapter connects only to the relays of section 4.6, only while the relay is on and the vault
