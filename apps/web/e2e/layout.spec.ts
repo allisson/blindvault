@@ -17,6 +17,7 @@ import {
   toList,
 } from './create';
 import { expirePairing } from './expired';
+import { list as openList, nostrRelay, pair, turnOn } from './relay';
 import { PAIRING_URL } from '../playwright.config';
 
 // Creating a vault calibrates Argon2id at about 1 s (D9).
@@ -734,6 +735,58 @@ test('shows the status card in a desktop sidebar and a phone status line above t
   expect(status.y).toBeGreaterThanOrEqual(search.y + search.height);
   expect(steps.y).toBeGreaterThanOrEqual(status.y + status.height);
   await noOverflow(page, 'the status line');
+});
+
+test.describe('a phone with automatic sync live', () => {
+  // As automatic-sync.spec.ts: Firefox gathers no ICE candidate on `localhost`, WebKit on the Linux
+  // runner does not connect over mDNS names (D203), and the pairing runs Argon2id twice (D9).
+  test.use({ baseURL: PAIRING_URL });
+  test.setTimeout(300_000);
+  test.beforeEach(({ browserName }) => {
+    test.skip(
+      browserName === 'webkit' && process.platform === 'linux',
+      'WebKit on Linux does not connect over mDNS names only',
+    );
+  });
+
+  test('shows the live sync under a notice in the status line, above the list (D357)', async ({
+    browser,
+  }) => {
+    const relay = nostrRelay();
+    const [a, b] = await Promise.all(
+      [0, 1].map(async () => {
+        const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        await relay(context);
+        return context.newPage();
+      }),
+    );
+    if (!a || !b) throw new Error('two devices');
+    await create(a, 1280);
+    await b.goto('/');
+    await pair(a, b, PASSWORD);
+    for (const page of [a, b]) await turnOn(page);
+
+    // B just joined: "A backup is due" takes the line, and the automatic session shows under it.
+    await resize(b, 390);
+    await openList(b);
+    const notice = b.getByTestId('notices-open').locator('visible=true');
+    const live = b.getByTestId('live-sync').locator('visible=true');
+    await expect(notice).toHaveText(/^\d+ notices? · /);
+    await expect(live).toContainText('Automatic sync with', { timeout: 60_000 });
+    await expect(live.getByTestId('live-sync-show')).toBeVisible();
+    await expect(live.getByTestId('live-sync-end')).toBeVisible();
+    await expect(b.getByTestId('status-line')).toHaveCount(0);
+    const [top, under, steps] = await Promise.all([
+      notice.boundingBox(),
+      live.boundingBox(),
+      b.getByRole('region', { name: 'First steps' }).boundingBox(),
+    ]);
+    if (!top || !under || !steps)
+      throw new Error('the notice, the live line and the list are shown');
+    expect(under.y).toBeGreaterThanOrEqual(top.y + top.height);
+    expect(steps.y).toBeGreaterThanOrEqual(under.y + under.height);
+    await noOverflow(b, 'the status line with the live sync');
+  });
 });
 
 for (const [layout, width] of WIDTHS) {
