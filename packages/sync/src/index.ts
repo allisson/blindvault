@@ -48,6 +48,13 @@ export {
   mailboxFilter,
   memoryRelay,
 } from './mailbox';
+export { MAX_NOSTR_FRAME_BYTES, NOSTR_KIND, type NostrMailboxOptions, nostrMailbox } from './nostr';
+export {
+  type OpenRelaySocket,
+  RECONNECT_DELAYS_MS,
+  type RelaySocket,
+  type RelaySocketEvents,
+} from './relay-socket';
 export { type Direction, type MemoryPair, type MemoryPairOptions, memoryPair } from './memory';
 export { type MemoryBlobStore, memoryBlobStore } from './memory-blobs';
 export {

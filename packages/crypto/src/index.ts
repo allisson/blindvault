@@ -15,7 +15,7 @@ export {
   TotpRejectedError,
   UserVerificationError,
 } from './errors';
-export { ID_LENGTH, initCrypto, randomBytes, randomId } from './sodium';
+export { ID_LENGTH, initCrypto, randomBytes, randomId, sha256 } from './sodium';
 export {
   KEY_LENGTH,
   Keyring,
