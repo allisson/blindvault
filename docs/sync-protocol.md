@@ -291,7 +291,13 @@ defines it as an interface: send this device's payload, receive each payload del
   offered to; a payload that opens under none is dropped without a notice, at most 30 a minute are
   tried and the rest are dropped untried, and no refusal is shown (D349). The minute is a sliding
   window: a payload is tried only while fewer than 30 refused ones were tried in the 60 seconds
-  before it.
+  before it. A refused payload is one that ends in any refusal of section 4.3, an answer of another
+  session included; an offer dropped because its peer has a session, or by the rule of crossing
+  offers (section 3), opened and is not counted. An answer is tried only under an offer still
+  awaiting one, and reaches it only with that offer's `sessionId`. The mailbox delivers this
+  device's own payloads back: they are remembered for 10 minutes, the payload timeout, and dropped
+  untried, so they do not count toward the cap. An offer wins over this device's own offer to the
+  same peer only while that offer awaits its answer; once answered, it is a session.
 - **The pairing payload is never delivered this way.** It travels in the clear and is checked by the
   SAS; it stays a QR code or copy/paste (`pairing-protocol.md` §3.4).
 

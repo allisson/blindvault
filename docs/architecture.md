@@ -606,6 +606,13 @@ every project through the references in the root `tsconfig.json`.
   `VaultSession.relayTopic()` gives the vault's relay topic from `K_relayTopic`, and `relay` and
   `setRelay` read and write the `relay` key of Local Config, now written as format version 2 while
   version 1 is still read (`record-content.md` §9, `sync-protocol.md` §4.6).
+- **The mesh router (Phase 12, `packages/sync`, D349).** `src/mesh.ts` sits on a `Mailbox` and
+  hands each session a `PayloadDelivery`, so a session runs over the relay as over the manual
+  delivery. It tries each payload as an answer under the offers awaiting one, matching their
+  `sessionId`, then as an offer under every Device record the caller lists, the retired ones
+  included; it keeps one session per peer, settles crossing offers by the smaller `deviceId`, drops
+  its own publications and caps refused payloads at 30 in a sliding minute. Forwarding, reconnection
+  and ending the sessions belong to the coordinator in `apps/web`.
 - **Manual sync flow (Phase 5, D216).** `packages/sync/src/connection.ts` has a link level,
   `offerLink` and `answerLink`, over the `LinkFields` both payloads share; `startInitiator` and
   `startResponder` build the pairing payload on it, with its bytes unchanged. `packages/vault`
