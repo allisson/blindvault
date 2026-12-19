@@ -95,20 +95,22 @@ export const MAX_RELAYS = 8;
 export const MAX_RELAY_URL_LENGTH = 256;
 const RELAY_KINDS: readonly string[] = ['nostr', 'mqtt'];
 
-function relayUrlValid(url: string): boolean {
-  if (url.length > MAX_RELAY_URL_LENGTH || url.includes('#')) return false;
+/** What is wrong with one relay URL under sync-protocol.md §4.6, or `undefined` when nothing is. */
+export type RelayUrlProblem =
+  'too-long' | 'fragment' | 'not-url' | 'scheme' | 'credentials' | 'form';
+
+export function relayUrlProblem(url: string): RelayUrlProblem | undefined {
+  if (url.length > MAX_RELAY_URL_LENGTH) return 'too-long';
+  if (url.includes('#')) return 'fragment';
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return false;
+    return 'not-url';
   }
-  return (
-    parsed.protocol === 'wss:' &&
-    parsed.username === '' &&
-    parsed.password === '' &&
-    parsed.href === url
-  );
+  if (parsed.protocol !== 'wss:') return 'scheme';
+  if (parsed.username !== '' || parsed.password !== '') return 'credentials';
+  return parsed.href === url ? undefined : 'form';
 }
 
 /** Whether `relay` keeps every rule of sync-protocol.md §4.6. */
@@ -118,7 +120,7 @@ export function relaySettingsValid(relay: RelaySettings): boolean {
   const urls = new Set(relays.map((r) => r.url));
   return (
     urls.size === relays.length &&
-    relays.every((r) => RELAY_KINDS.includes(r.kind) && relayUrlValid(r.url))
+    relays.every((r) => RELAY_KINDS.includes(r.kind) && relayUrlProblem(r.url) === undefined)
   );
 }
 

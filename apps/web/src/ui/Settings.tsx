@@ -66,6 +66,7 @@ import { ExportPassword } from './ExportPassword';
 import { ImportItems } from './ImportItems';
 import { MergeBackup } from './MergeBackup';
 import { NewPassword } from './NewPassword';
+import { MeshResult, RelayPage } from './AutomaticSync';
 import { InviteDevice, OpenStun, ReadmitDevice, StunPage } from './Pairing';
 import { SyncDevice } from './Sync';
 import { RefoundVault } from './RefoundVault';
@@ -415,7 +416,7 @@ export function DevicesScreen({
   readonly session: VaultSession;
   readonly nav: Navigation;
   readonly focus: DevicesFocus | undefined;
-  readonly page?: 'retired' | 'stun' | undefined;
+  readonly page?: 'retired' | 'stun' | 'relay' | undefined;
 }) {
   const m = useLanguage().messages;
   // "Make a backup now" in a sync's result leads to Settings' Backup page, as it does in Settings.
@@ -437,6 +438,15 @@ export function DevicesScreen({
     <OpenBackup.Provider value={openBackup}>
       {page === 'retired' ? (
         <RetiredDevices controller={controller} session={session} />
+      ) : page === 'relay' ? (
+        <div className="flex w-full max-w-3xl flex-col p-4" data-settings-page="relay">
+          <RelayPage
+            controller={controller}
+            onDone={() => {
+              nav.back();
+            }}
+          />
+        </div>
       ) : page === 'stun' ? (
         <div className="flex w-full max-w-3xl flex-col p-4" data-settings-page="stun">
           <StunPage
@@ -1449,6 +1459,18 @@ function DeviceSettings({
   // Two syncs on one day are told apart, as the last backup is (D226).
   const synced = new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' });
   const state = peerSyncState(stage);
+  // Each automatic session on its peer's row, as `hex:state` pairs: a snapshot that compares by value.
+  const meshStates = useSyncExternalStore(controller.subscribe, () =>
+    controller.meshSessions
+      .map((s) => `${hex(s.peer.deviceId)}:${peerSyncState(s.stage) ?? ''}`)
+      .join(' '),
+  );
+  const meshState = (id: string) => {
+    const found = meshStates.split(' ').find((pair) => pair.startsWith(`${id}:`));
+    const value = found?.slice(id.length + 1);
+    return value === 'live' || value === 'syncing' ? value : undefined;
+  };
+  const relayOn = useSyncExternalStore(controller.subscribe, () => controller.relay?.on === true);
   // "Go to Re-admit" from a pairing whose other device holds a vault: the re-admission opens anew.
   const [readmitOpened, setReadmitOpened] = useState(0);
   const invite = (
@@ -1561,6 +1583,27 @@ function DeviceSettings({
               intro={m.settings.devicesSyncIntro}
             />
           ) : null}
+          {syncs ? (
+            <DevicesCard
+              icon="git-merge"
+              tone="neutral"
+              title={m.settings.devicesAutoTitle}
+              intro={relayOn ? m.settings.devicesAutoOn : m.settings.devicesAutoOff}
+            >
+              <Button
+                variant="secondary"
+                className="inline-flex items-center gap-2"
+                onClick={() => {
+                  nav.open({ name: 'devices', page: 'relay' });
+                }}
+                data-testid="relay-open"
+                data-state={relayOn ? 'on' : 'off'}
+              >
+                {m.settings.devicesAutoOpen}
+                <Icon name="chevron-right" />
+              </Button>
+            </DevicesCard>
+          ) : null}
           {readmit}
         </div>
       )}
@@ -1568,8 +1611,8 @@ function DeviceSettings({
         {devices.listed.map((d) => {
           const id = hex(d.deviceId);
           const name = d.device.displayName;
-          const rowState =
-            state && syncing && !d.own && hex(syncing.deviceId) === id ? state : undefined;
+          const manual = state && syncing && !d.own && hex(syncing.deviceId) === id;
+          const rowState = manual ? state : d.own ? undefined : meshState(id);
           const askRetire = () => {
             setRetire({ kind: 'confirm', id, name });
           };
@@ -1648,8 +1691,11 @@ function DeviceSettings({
                     <Button
                       variant="secondary"
                       onClick={() => {
-                        controller.cancelSync();
-                        setSyncWith(undefined);
+                        // An automatic session's End ends them all (D349).
+                        if (manual) {
+                          controller.cancelSync();
+                          setSyncWith(undefined);
+                        } else controller.endMesh();
                       }}
                       data-testid="device-end"
                     >
@@ -1727,6 +1773,7 @@ function DeviceSettings({
         })}
       </ul>
       {only ? readmit : null}
+      <MeshResult controller={controller} session={session} />
       {devices.retiredCount > 0 ? (
         <button
           type="button"
