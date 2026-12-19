@@ -832,7 +832,7 @@ const en = {
     confirm: 'Backup made on {date}, verified. Merge it into this vault?',
     submit: 'Merge',
     merging: 'Merging…',
-    done: 'Merged: {added} added, {replaced} replaced.',
+    done: 'Merged. Added: {added}. Replaced: {replaced}.',
     differentVault:
       'This backup is of another vault. It cannot be merged into this one. To replace this vault with it, lock and choose Replace with a backup.',
     masterKey: 'This backup has the ID of this vault but another Master Key. It cannot be merged.',
@@ -2429,7 +2429,7 @@ const ptBR: Messages = {
     confirm: 'Backup feito em {date}, verificado. Mesclá-lo neste cofre?',
     submit: 'Mesclar',
     merging: 'Mesclando…',
-    done: 'Mesclado: {added} adicionados, {replaced} substituídos.',
+    done: 'Mesclado. Adicionados: {added}. Substituídos: {replaced}.',
     differentVault:
       'Este backup é de outro cofre. Ele não pode ser mesclado neste. Para substituir este cofre por ele, bloqueie e escolha Substituir por um backup.',
     masterKey:
