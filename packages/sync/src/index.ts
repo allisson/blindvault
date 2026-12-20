@@ -42,6 +42,7 @@ export {
   MAILBOX_SEEN_LIMIT,
   MAILBOX_SEEN_WINDOW_MS,
   type Mailbox,
+  type MemoryMailbox,
   type MemoryRelay,
   type MemoryRelayOptions,
   RELAY_TOPIC_LENGTH,
@@ -65,6 +66,13 @@ export {
   mqttMailbox,
 } from './mqtt';
 export { MAX_NOSTR_FRAME_BYTES, NOSTR_KIND, type NostrMailboxOptions, nostrMailbox } from './nostr';
+export {
+  RELAY_PROBE_REASON_LENGTH,
+  RELAY_PROBE_TIMEOUT_MS,
+  type RelayProbeOptions,
+  type RelayProbeResult,
+  probeRelay,
+} from './probe';
 export {
   type OpenRelaySocket,
   RECONNECT_DELAYS_MS,

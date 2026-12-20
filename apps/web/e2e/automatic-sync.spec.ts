@@ -157,3 +157,67 @@ test('with automatic sync off, no request leaves for any relay (D349)', async ({
   expect(watchB.sockets).toEqual([]);
   expect([...watchA.requests, ...watchB.requests]).toEqual([]);
 });
+
+test('Test relays tests each address typed, on the press only, and shows each result (D360)', async ({
+  browser,
+}) => {
+  const refusing = 'wss://refusing.test/';
+  const sockets: string[] = [];
+  let open = 0;
+  // A relay that sends each event back, and one that takes the subscription and refuses every
+  // event, as a paid one does.
+  const serve =
+    (url: string, onEvent: (event: { id: string }, subId: unknown) => unknown[]) =>
+    async (context: BrowserContext) => {
+      await context.routeWebSocket(url, (ws) => {
+        sockets.push(url);
+        open++;
+        ws.onClose(() => {
+          open--;
+        });
+        let subId: unknown;
+        ws.onMessage((frame) => {
+          const [type, second] = JSON.parse(String(frame)) as [string, unknown];
+          if (type === 'REQ') {
+            subId = second;
+            ws.send(JSON.stringify(['EOSE', subId]));
+          }
+          if (type === 'EVENT') ws.send(JSON.stringify(onEvent(second as { id: string }, subId)));
+        });
+      });
+    };
+  const page = await device(browser, async (context) => {
+    await serve(RELAY, (event, subId) => ['EVENT', subId, event])(context);
+    await serve(refusing, (event) => ['OK', event.id, false, 'restricted: sign up to write'])(
+      context,
+    );
+  });
+  // The Relays page shows where the manual sync is offered: with a peer (D355).
+  const other = await device(browser, () => Promise.resolve());
+  await createVault(page, PASSWORD);
+  await pair(page, other, PASSWORD);
+  await openSettingsPage(page, 'devices');
+  await page.getByTestId('relay-open').click();
+  await page.getByTestId('relay-nostr').fill(`${RELAY}\n${refusing}\nws://plain.test/`);
+  await expect(page.getByTestId('relay-results')).toHaveCount(0);
+  expect(sockets).toEqual([]);
+
+  await page.getByTestId('relay-test').click();
+  const results = page.getByTestId('relay-result');
+  await expect(results).toHaveCount(3);
+  await expect(results.nth(0)).toHaveAttribute('data-result', 'works', { timeout: 15_000 });
+  await expect(results.nth(1)).toHaveAttribute('data-result', 'refused', { timeout: 15_000 });
+  await expect(results.nth(1)).toContainText('restricted: sign up to write');
+  await expect(results.nth(2)).toHaveAttribute('data-result', 'invalid');
+  await expect(results.nth(2)).toContainText('is not a relay: write a wss:// address.');
+  // The address refused by the rules opened nothing; the others one connection each.
+  expect([...sockets].sort()).toEqual([RELAY, refusing].sort());
+  // Each test closes its connection once its result is known.
+  await expect.poll(() => open).toBe(0);
+
+  // A line changed loses its result; nothing was saved.
+  await page.getByTestId('relay-nostr').fill(`${RELAY}\n${refusing}x`);
+  await expect(results).toHaveCount(1);
+  await page.getByTestId('relay-cancel').click();
+  await expect(page.getByTestId('relay-open')).toHaveAttribute('data-state', 'off');
+});

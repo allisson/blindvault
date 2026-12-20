@@ -479,6 +479,19 @@ const en = {
     save: 'Save',
     cancel: 'Cancel',
     notSaved: 'The relays were not saved.',
+    test: 'Test relays',
+    testing: 'Testing…',
+    testNote:
+      'Test relays connects to each address now, on a random topic, and sends random bytes: nothing of the vault. Saving does not need a test.',
+    results: {
+      testing: 'Testing…',
+      works: 'Works: it took the subscription and sent the test back.',
+      unreachable: 'Did not connect.',
+      noSubscription: 'Connected, but did not take the subscription.',
+      refused: 'Refused the test. The relay says: “{reason}”',
+      refusedSilent: 'Refused the test.',
+      noEcho: 'Took the subscription, but did not send the test back within 10 seconds.',
+    },
     problems: {
       tooLong: '“{url}” is longer than 256 characters.',
       fragment: '“{url}”: nothing after “#” is accepted.',
@@ -2067,6 +2080,19 @@ const ptBR: Messages = {
     save: 'Salvar',
     cancel: 'Cancelar',
     notSaved: 'Os relays não foram salvos.',
+    test: 'Testar relays',
+    testing: 'Testando…',
+    testNote:
+      'Testar relays conecta agora a cada endereço, num tópico aleatório, e envia bytes aleatórios: nada do cofre. Salvar não depende de teste.',
+    results: {
+      testing: 'Testando…',
+      works: 'Funciona: aceitou a assinatura e devolveu o teste.',
+      unreachable: 'Não conectou.',
+      noSubscription: 'Conectou, mas não aceitou a assinatura.',
+      refused: 'Recusou o teste. O relay diz: “{reason}”',
+      refusedSilent: 'Recusou o teste.',
+      noEcho: 'Aceitou a assinatura, mas não devolveu o teste em 10 segundos.',
+    },
     problems: {
       tooLong: '“{url}” tem mais de 256 caracteres.',
       fragment: '“{url}”: nada depois de “#” é aceito.',

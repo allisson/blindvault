@@ -234,7 +234,9 @@ function controller(
     ...(stun ? { stun } : {}),
     ...(sync ? { sync } : {}),
     ...(keystore ? { keystore } : {}),
-    ...(sync && mailbox ? { relay: { port: sync, mailbox } } : {}),
+    ...(sync && mailbox
+      ? { relay: { port: sync, mailbox, probe: () => Promise.resolve({ kind: 'works' }) } }
+      : {}),
   });
   controllers.push(c);
   return c;
