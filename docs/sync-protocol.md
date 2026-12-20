@@ -194,9 +194,10 @@ each whether it shows its code first (I) or reads the other's (R). No password i
 leaves the device. Each code is shown as a QR code and as text, and read with the camera or pasted
 (section 4.4). Only one flow runs at a time: a sync and a pairing or re-admission end each other.
 
-**Automatic sync (D349).** With a relay on, a device whose vault is unlocked and which holds its own
+**Automatic sync (D349, D359).** With a relay on, a device whose vault is unlocked and which holds its own
 Device record, not retired, offers as I to every peer whose Device record it holds, not retired, on
-coming online, and answers as R every offer that opens: one sync session per peer at once. An offer
+coming online, once its relay subscription is live (section 4.5), and again each time it becomes
+live after being live on no relay, replacing an offer of its own still unanswered (D359); it answers as R every offer that opens: one sync session per peer at once. An offer
 from a peer that already has a session with this device is dropped: a peer that lost its channel
 offers again once this device sees it closed too (section 12), and a relay replaying an old offer
 cannot end a live session. When the offers of one pair cross, the session whose I has the smaller
@@ -317,7 +318,7 @@ section 12 ends the session. This is safe without any help from the delivery:
   (section 5, D17). The browser may still send ICE and STUN checks to the old addresses before
   that (D266).
 
-### 4.5 Mailbox (D348, D349, D350, D351, D352)
+### 4.5 Mailbox (D348, D349, D350, D351, D352, D359)
 
 A **mailbox** passes opaque bytes between the devices of one vault through the relays of this
 device's Local Config (section 4.6). `packages/sync` defines it as an interface, below the delivery
@@ -325,8 +326,11 @@ of section 4.4:
 
 - `publish(topic, bytes)`: sends `bytes` to every relay connected now; a relay that is not connected
   misses it, and nothing is queued.
-- `subscribe(topic, onBytes)`: calls `onBytes` with each `bytes` a relay delivers on `topic`, until
-  it is unsubscribed.
+- `subscribe(topic, onBytes, onLive)`: calls `onBytes` with each `bytes` a relay delivers on
+  `topic`, until it is unsubscribed. The subscription is **live** on a relay once that relay
+  confirmed it on the current connection (Nostr's `EOSE`, MQTT's `SUBACK` with code 0, below), and no
+  longer once that connection is lost. `onLive(true)` is called each time the subscription goes from live on no relay to live on at least one, and `onLive(false)` when it goes back to live on none: the mesh comes online then, not before, so its offers are not
+  published to relays still connecting (D359).
 - `close()`: closes every relay connection.
 
 `topic` is the 32-byte relay topic of section 4.4, and `bytes` is a reconnection payload, `version ‖
@@ -385,7 +389,7 @@ path (as `wss://host:8084/mqtt`):
   each connection. Unsubscribing sends no `UNSUBSCRIBE`: a `PUBLISH` on a topic no one listens to
   any more is dropped.
 
-### 4.6 Relay settings (D349, D351)
+### 4.6 Relay settings (D349, D351, D360)
 
 The relays and the switch are per device, in the encrypted part of Local Config as the key
 `relay` (`record-content.md` §9), absent until the user saves them:
@@ -402,6 +406,28 @@ when read (D151). From the release with automatic sync, every Local Config is wr
 `localConfigFormatVersion` 2, which allows `relay`; a version 1 is still read and becomes 2 at its
 next write. An earlier app then refuses it with its notice to update the app rather than as
 corrupt, and the version, in the clear, says nothing of whether a relay is set (D164).
+
+**Relay test (D360).** The Relays page tests the addresses typed in it, saved or not, only when the
+user presses Test relays; an address the rules above refuse is not tested. Each test is one
+connection, never reconnected, closed once its result is known or 10 seconds after the press:
+
+1. Connect, through the adapter's framing of section 4.5, to a topic of 32 random bytes made for
+   this test, never the vault's topic.
+2. Subscribe, and wait for the relay to confirm it: Nostr's `EOSE` for the `subId`; MQTT's
+   `CONNACK` and `SUBACK`, each with code 0.
+3. Publish random bytes, of a length between the bounds of section 4.5, as an adapter publishes
+   (a Nostr event signed by a key made for it alone), and wait for those bytes to come back on the
+   subscription.
+
+| Result | When |
+| --- | --- |
+| `works` | step 3 got the bytes back |
+| `unreachable` | no connection opened, or it closed before step 2 ended |
+| `no-subscription` | step 2 got no confirmation in time, a `CLOSED`, or a code other than 0 |
+| `refused` | a Nostr `OK` false came for the event; its reason is kept, at most 120 characters, as text |
+| `no-echo` | step 3 got nothing back in time |
+
+The test sends nothing else: no `deviceId`, no device name, no account, and no byte of the vault.
 
 ## 5. Connection and handshake
 

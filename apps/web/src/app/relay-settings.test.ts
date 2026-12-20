@@ -1,7 +1,7 @@
 import { relaySettingsValid } from '@blindvault/vault';
 import { describe, expect, it } from 'vitest';
 
-import { parseRelayLists, relayLists } from './relay-settings';
+import { parseRelayLists, relayLines, relayLists } from './relay-settings';
 
 const lists = (nostr: string, mqtt = '') => ({ nostr, mqtt });
 
@@ -65,5 +65,30 @@ describe('the relay lists (§4.6, D355)', () => {
     const nine = Array.from({ length: 9 }, (_, i) => `wss://r${String(i)}.example/`).join('\n');
     expect(parseRelayLists(lists(nine), false)).toEqual({ kind: 'invalid', problem: 'too-many' });
     expect(parseRelayLists(lists(' \n'), true)).toEqual({ kind: 'invalid', problem: 'empty' });
+  });
+});
+
+describe('relayLines (D360)', () => {
+  it('lists each address once per kind, as the parser writes it, with the problem it has', () => {
+    expect(
+      relayLines({
+        nostr: ' wss://a.example \n\nwss://a.example/\nws://b.example/\nwss://a.example',
+        mqtt: 'wss://m.example/mqtt\nwss://a.example/',
+      }),
+    ).toEqual([
+      { kind: 'nostr', typed: 'wss://a.example', url: 'wss://a.example/', problem: undefined },
+      { kind: 'nostr', typed: 'ws://b.example/', url: 'ws://b.example/', problem: 'scheme' },
+      {
+        kind: 'mqtt',
+        typed: 'wss://m.example/mqtt',
+        url: 'wss://m.example/mqtt',
+        problem: undefined,
+      },
+      { kind: 'mqtt', typed: 'wss://a.example/', url: 'wss://a.example/', problem: undefined },
+    ]);
+  });
+
+  it('lists nothing for empty lists', () => {
+    expect(relayLines({ nostr: '\n  \n', mqtt: '' })).toEqual([]);
   });
 });

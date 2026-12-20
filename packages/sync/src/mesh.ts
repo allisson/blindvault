@@ -38,6 +38,8 @@ export interface MeshRouterOptions {
   readonly peers: () => readonly MeshPeer[];
   /** An offer from `peer` that opened, to answer as R: `delivery` already holds it. */
   readonly onOffer: (peer: MeshPeer, delivery: PayloadDelivery) => void;
+  /** The subscription went live on a relay after being live on none, or back to none (D359). */
+  readonly onLive?: (live: boolean) => void;
   readonly now?: () => number;
 }
 
@@ -173,15 +175,22 @@ export function meshRouter(options: MeshRouterOptions): MeshRouter {
     return false;
   };
 
-  const unsubscribe = options.mailbox.subscribe(options.topic, (bytes) => {
-    if (closed || !fresh(bytes)) return;
-    const at = now();
-    forget(at);
-    if (own.has(toHex(bytes))) return;
-    while (refused.length > 0 && at - (refused[0] ?? 0) >= MESH_REFUSED_WINDOW_MS) refused.shift();
-    if (refused.length >= MESH_REFUSED_LIMIT) return;
-    if (!route(bytes)) refused.push(at);
-  });
+  const unsubscribe = options.mailbox.subscribe(
+    options.topic,
+    (bytes) => {
+      if (closed || !fresh(bytes)) return;
+      const at = now();
+      forget(at);
+      if (own.has(toHex(bytes))) return;
+      while (refused.length > 0 && at - (refused[0] ?? 0) >= MESH_REFUSED_WINDOW_MS)
+        refused.shift();
+      if (refused.length >= MESH_REFUSED_LIMIT) return;
+      if (!route(bytes)) refused.push(at);
+    },
+    (live) => {
+      if (!closed) options.onLive?.(live);
+    },
+  );
 
   return {
     offer(peer, sessionId) {

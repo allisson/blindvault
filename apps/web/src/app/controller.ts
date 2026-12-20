@@ -45,7 +45,7 @@ import {
   deleteDatabase,
   requestPersistence,
 } from '@blindvault/storage';
-import { type Mailbox } from '@blindvault/sync';
+import { type Mailbox, type RelayProbeResult } from '@blindvault/sync';
 import {
   type BlobRestore,
   ContentInvalidError,
@@ -70,6 +70,7 @@ import {
   RetirementRefusedError,
   RestoreRejectedError,
   type MeshGrant,
+  type RelayEntry,
   type RelaySettings,
   type SyncGrant,
   type SyncPurpose,
@@ -427,7 +428,11 @@ export interface RelayPort {
   readonly port: SyncPort;
   /** Opens the relays of Local Config (sync-protocol.md §4.5). */
   readonly mailbox: (relays: RelaySettings['relays']) => Mailbox;
+  /** Tests one relay typed on the Relays page, saved or not (§4.6, D360). */
+  readonly probe: (relay: RelayEntry) => Promise<RelayProbeResult>;
 }
+
+export type { RelayProbeResult };
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((v, i) => v === b[i]);
@@ -2694,6 +2699,12 @@ export class VaultController {
     this.#meshEnded = true;
     this.#stopMesh();
     this.#set({ ...this.#status });
+  }
+
+  /** Tests one relay the user typed, on the user's press only (§4.6, D360). */
+  probeRelay(relay: RelayEntry): Promise<RelayProbeResult> {
+    const port = this.#deps.relay;
+    return port ? port.probe(relay) : Promise.resolve({ kind: 'unreachable' });
   }
 
   /** Saves this device's relay settings (§4.6); the mesh starts again over the relays saved. */

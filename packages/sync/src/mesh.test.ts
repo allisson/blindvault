@@ -508,3 +508,31 @@ describe('mesh router (sync-protocol.md §3, §4.4, D349)', () => {
     expect(nb.offers).toHaveLength(1);
   });
 });
+
+describe('meshRouter: live (D359)', () => {
+  it("hears its subscription's live changes, and none once closed", async () => {
+    const relay = memoryRelay({ connected: false });
+    const mailbox = relay.mailbox();
+    const self = device(1);
+    const changes: boolean[] = [];
+    const router = meshRouter({
+      mailbox,
+      topic,
+      deviceId: self.peer.deviceId,
+      identity: self.identity,
+      vaultId,
+      syncPskKey,
+      peers: () => [],
+      onOffer: () => undefined,
+      onLive: (live) => changes.push(live),
+    });
+    mailbox.connect(true);
+    mailbox.connect(false);
+    mailbox.connect(true);
+    expect(changes).toEqual([true, false, true]);
+    router.close();
+    mailbox.connect(false);
+    await flush();
+    expect(changes).toEqual([true, false, true]);
+  });
+});

@@ -225,9 +225,10 @@ function online(
   names: Map<string, string>,
 ) {
   const merges: Merges = [];
+  const mailbox = relay.mailbox();
   const mesh = new Mesh({
     port: net.port(name),
-    mailbox: relay.mailbox(),
+    mailbox,
     grant: session.openMesh(),
     openSync: (peer, purpose): SyncGrant => {
       const grant = session.openSync(peer, purpose);
@@ -246,7 +247,7 @@ function online(
   });
   meshes.push(mesh);
   mesh.start();
-  return { mesh, merges };
+  return { mesh, merges, mailbox };
 }
 
 async function mesh3(options: MemoryRelayOptions = {}) {
@@ -532,6 +533,45 @@ describe('automatic sync over a relay (D349)', { timeout: 60_000 }, () => {
       expect(titles(x)).toContain('Made on Y');
     });
     expect(titles(x)).toEqual(titles(y));
+  });
+
+  it('offers once the relay is live: devices that start while it connects sync within seconds (D359)', async () => {
+    const { x, y, net, start } = await mesh3({ connected: false });
+    await y.createItem(login('Made on Y'));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const mx = start(x, 'X');
+    const my = start(y, 'Y');
+    // Both relays still in their handshakes: what the devices publish now is lost.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(net.connected).toEqual([]);
+    mx.mailbox.connect(true);
+    my.mailbox.connect(true);
+    // Long before the lost offers expire (D358): the subscriptions are live, the offers go out now.
+    await vi.advanceTimersByTimeAsync(MESH_RETRY_MS[0]);
+    await until(() => {
+      expect(live(mx.mesh)).toEqual(['Y']);
+      expect(live(my.mesh)).toEqual(['X']);
+      expect(titles(x)).toContain('Made on Y');
+    });
+  });
+
+  it('a device whose relay is down while a peer comes online syncs within seconds of reconnecting (D359)', async () => {
+    const { x, y, net, start } = await mesh3();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const mx = start(x, 'X');
+    // X's offer goes out while Y is not online yet, and nobody reads it.
+    await vi.advanceTimersByTimeAsync(1_000);
+    mx.mailbox.connect(false);
+    // Y comes online while X's relay is down: Y's offer is lost.
+    const my = start(y, 'Y');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(net.connected).toEqual([]);
+    mx.mailbox.connect(true);
+    await vi.advanceTimersByTimeAsync(MESH_RETRY_MS[0]);
+    await until(() => {
+      expect(live(mx.mesh)).toEqual(['Y']);
+      expect(live(my.mesh)).toEqual(['X']);
+    });
   });
 });
 

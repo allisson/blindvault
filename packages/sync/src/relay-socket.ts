@@ -41,6 +41,8 @@ export interface RelayLinkHandlers {
   onOpen(send: (frame: string | Uint8Array) => boolean): void;
   /** A frame from the relay; `lose` closes the connection, which is then reconnected. */
   onMessage(frame: string | Uint8Array, lose: () => void): void;
+  /** A connection that had opened is gone: lost, refused by `lose`, or closed for good. */
+  onLost?(): void;
 }
 
 export interface RelayLink {
@@ -58,6 +60,7 @@ export function relayLink(
   handlers: RelayLinkHandlers,
 ): RelayLink {
   let failures = 0;
+  let closed = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let current: {
     readonly send: (frame: string | Uint8Array) => boolean;
@@ -72,10 +75,13 @@ export function relayLink(
       alive = false;
       current = null;
       socket.close();
+      if (open) handlers.onLost?.();
     };
     const lose = () => {
       if (!alive) return;
       retire();
+      // Closed for good from within `retire`: no reconnection.
+      if (closed) return;
       const delay = RECONNECT_DELAYS_MS[Math.min(failures, RECONNECT_DELAYS_MS.length - 1)];
       failures += 1;
       timer = setTimeout(connect, delay);
@@ -104,6 +110,7 @@ export function relayLink(
   return {
     send: (frame) => current?.send(frame) ?? false,
     close() {
+      closed = true;
       if (timer !== null) clearTimeout(timer);
       timer = null;
       current?.retire();

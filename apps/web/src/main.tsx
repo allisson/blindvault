@@ -6,6 +6,7 @@ import {
   mqttMailbox,
   nostrMailbox,
   offerLink,
+  probeRelay,
   startInitiator,
   startResponder,
 } from '@blindvault/sync';
@@ -99,6 +100,7 @@ function start(root: HTMLElement): void {
                 mqttMailbox({ relays: of('mqtt') }),
               ]);
             },
+            probe: (relay) => probeRelay({ kind: relay.kind, url: relay.url }),
           },
         }),
   });

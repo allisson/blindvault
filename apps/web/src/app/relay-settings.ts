@@ -63,3 +63,26 @@ export function relayLists(relay: RelaySettings | undefined): Record<RelayKind, 
       .join('\n');
   return { nostr: of('nostr'), mqtt: of('mqtt') };
 }
+
+/** One address typed in a list, to test (D360): as the parser writes it, or the problem it has. */
+export interface RelayLine {
+  readonly kind: RelayKind;
+  readonly typed: string;
+  readonly url: string;
+  readonly problem: RelayUrlProblem | undefined;
+}
+
+/** Every address typed in both lists, once per kind, the first spelling kept. */
+export function relayLines(lists: Readonly<Record<RelayKind, string>>): RelayLine[] {
+  const lines: RelayLine[] = [];
+  for (const kind of ['nostr', 'mqtt'] as const) {
+    for (const line of lists[kind].split(/\r?\n/)) {
+      const typed = line.trim();
+      if (typed === '') continue;
+      const url = normalized(typed);
+      if (lines.some((l) => l.kind === kind && l.url === url)) continue;
+      lines.push({ kind, typed, url, problem: relayUrlProblem(url) });
+    }
+  }
+  return lines;
+}
