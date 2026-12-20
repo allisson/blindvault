@@ -637,11 +637,11 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 ### Automatic Sync Gate
 
 - [x] A PWA, the extension and the Android app open at the same time converge with no code exchanged by hand
-- [ ] Every test named in D349 passes, the three-context Playwright run in Chromium, Firefox and WebKit included
-- [ ] With the relay off, no request leaves for any relay
-- [ ] Only the topic and opaque payloads reach a relay: no vault data, key or identity in the clear
-- [ ] A relay that drops, delays, replays, injects or floods only delays sync, never authenticates a device or changes a record
-- [ ] The reproducible build covers the new dependency
+- [x] Every test named in D349 passes, the three-context Playwright run in Chromium, Firefox and WebKit included
+- [x] With the relay off, no request leaves for any relay
+- [x] Only the topic and opaque payloads reach a relay: no vault data, key or identity in the clear
+- [x] A relay that drops, delays, replays, injects or floods only delays sync, never authenticates a device or changes a record
+- [x] The reproducible build covers the new dependency
 
 ---
 
