@@ -62,7 +62,10 @@ export async function pair(a: Page, other: Page, password: string): Promise<void
   await expect(offer).not.toHaveValue('', { timeout: 30_000 });
 
   await startScreen(other);
-  await button(other, 'Pair with an existing device').click();
+  // The extension's start names the same choice its own way.
+  await button(other, 'Pair with an existing device')
+    .or(other.getByRole('button', { name: /^Use the vault of another device/ }))
+    .click();
   await fillPassword(other.getByTestId('new-password'), password);
   await fillPassword(other.getByTestId('confirm-password'), password);
   await checkSameNetwork(other);

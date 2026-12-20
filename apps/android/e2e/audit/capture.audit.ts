@@ -12,15 +12,16 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 
-import { type Locator, type Page, chromium, test } from '@playwright/test';
+import { type Locator, type Page, chromium, expect, test } from '@playwright/test';
 
 import { type Violation, domChecks } from '../../../web/e2e/audit/lib/audit';
 import { L, setLanguage, variants } from '../../../web/e2e/audit/lib/i18n';
 import { TAGS } from '../../../web/e2e/axe';
 import { createVault } from '../../../web/e2e/create';
-import { RELAY, newLogin, nostrRelay, pair, turnOn } from '../../../web/e2e/relay';
+import { RELAY, list, newLogin, nostrRelay, pair, turnOn } from '../../../web/e2e/relay';
 import { PAIRING_URL } from '../../../web/playwright.config';
 import { click, closeTab, openTab, reload, tapAutofill, tapSheet } from './lib/chrome';
 import { Device, adb, freshStart, launch, notify, prepare, restore, setTheme } from './lib/device';
@@ -38,6 +39,8 @@ import {
 } from './lib/env';
 
 const LANGUAGE_KEY = 'blindvault.language';
+/** The extension's unpacked Chrome package, as its own e2e loads it. */
+const EXTENSION = fileURLToPath(new URL('../../../extension/dist/chrome', import.meta.url));
 /** How long the capture waits for a step the owner takes on the phone. */
 const OWNER = 600_000;
 
@@ -509,6 +512,59 @@ async function relay(c: Capture, device: Device): Promise<void> {
   }
 }
 
+/**
+ * Automatic sync across the three installations (D349, Automatic Sync Gate): a PWA in Chromium on
+ * this Mac makes the vault and pairs the phone and the extension (the unpacked Chrome package, in a
+ * profile of its own), the three turn the relay on, and an item made on each reaches the other two
+ * with no code exchanged. AUDIT_ONLY=mesh, with the web's preview at PAIRING_URL and the extension
+ * built (`pnpm --filter @blindvault/extension build`).
+ */
+async function mesh(device: Device): Promise<void> {
+  freshStart();
+  const phone = await device.page('index.html');
+  const serve = nostrRelay();
+  await serve(phone.context());
+  await phone.evaluate((key) => {
+    localStorage.setItem(key, 'en');
+  }, LANGUAGE_KEY);
+  await phone.reload();
+  // mDNS names would hide the Mac's address from the phone.
+  const args = ['--disable-features=WebRtcHideLocalIpsWithMdns'];
+  const browser = await chromium.launch({ args });
+  const extension = await chromium.launchPersistentContext('', {
+    channel: 'chromium',
+    args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, ...args],
+  });
+  try {
+    const mac = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await serve(mac);
+    await serve(extension);
+    const pwa = await mac.newPage();
+    await pwa.goto(PAIRING_URL);
+    const worker = extension.serviceWorkers()[0] ?? (await extension.waitForEvent('serviceworker'));
+    const host = await extension.newPage();
+    await host.goto(`chrome-extension://${new URL(worker.url()).host}/index.html`);
+
+    await createVault(pwa, PASSWORD);
+    await pair(pwa, phone, PASSWORD);
+    await pair(pwa, host, PASSWORD);
+    const devices = { pwa, phone, extension: host };
+    for (const page of Object.values(devices)) await turnOn(page);
+    for (const [name, page] of Object.entries(devices)) await newLogin(page, `Made on ${name}`);
+    for (const page of Object.values(devices)) {
+      await list(page);
+      for (const name of Object.keys(devices)) {
+        await expect(
+          page.getByTestId('row-title').filter({ hasText: new RegExp(`^Made on ${name}$`) }),
+        ).toBeVisible({ timeout: 180_000 });
+      }
+    }
+  } finally {
+    await extension.close();
+    await browser.close();
+  }
+}
+
 async function capture(device: Device): Promise<void> {
   const c = new Capture(device);
   const [en, pt] = RUNS;
@@ -517,6 +573,10 @@ async function capture(device: Device): Promise<void> {
   if (process.env.AUDIT_ONLY === 'relay') {
     c.use(en);
     await relay(c, device);
+    return;
+  }
+  if (process.env.AUDIT_ONLY === 'mesh') {
+    await mesh(device);
     return;
   }
 
