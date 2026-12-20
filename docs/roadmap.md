@@ -632,7 +632,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] UI: the relay page in Settings (relays, the switch, off by default), the bar naming every connected peer with End, the sync result adding up every session; copy in en and pt-BR with the glossary's terms (Automatic sync, Relay, Peer) (D355)
 - [x] `threat-model.md`: the relay entry (the fixed topic linking a vault's traffic, a flood, a relay that drops, delays or replays), and `security-invariants.md` for any invariant the mesh adds
 - [x] Review of the new screens in the PWA, the extension in Chrome and Firefox, and the Android app on the A54, in both themes, as in D312–D314 (D356)
-- [ ] Release v1.x with automatic sync
+- [x] Release v1.3.0 with automatic sync
 
 ### Automatic Sync Gate
 
