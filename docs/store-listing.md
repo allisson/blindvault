@@ -90,7 +90,7 @@ The three certifications, all checked:
 ## 6. Notes to reviewers
 
 ```text
-BlindVault is an open-source, local-first password manager: https://github.com/allisson/blindvault. The extension has no server; its only network use is WebRTC between the user's own devices for pairing and sync, with STUN servers the user can edit.
+BlindVault is an open-source, local-first password manager: https://github.com/allisson/blindvault. The extension has no server. Its network use is WebRTC between the user's own devices for pairing and sync, with STUN servers the user can edit, and, only when the user turns on automatic sync in Settings › Relay (off by default), WebSocket (wss:) connections to the Nostr or MQTT relays the user enters, which carry only a topic and end-to-end encrypted payloads. There is no default or official relay.
 
 - The package is built reproducibly from the tagged source; every file and its SHA-256 are listed in asset-manifest.txt, and the release publishes the same archive.
 - <all_urls> is an optional host permission, requested only when the user turns on stored passkeys in Settings › Passkeys (permissions.request on that click) and removed when they turn them off. No host permission is granted at install.
