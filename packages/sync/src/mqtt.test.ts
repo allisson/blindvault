@@ -454,3 +454,59 @@ describe('mqttMailbox: keep-alive', () => {
     expect(again.sent.map(typeOf)).toEqual([1]);
   });
 });
+
+describe('mqttMailbox: live (D359)', () => {
+  function watched(relays = [A, B]) {
+    const ctx = setup(relays);
+    const changes: boolean[] = [];
+    ctx.mailbox.subscribe(
+      topic,
+      () => undefined,
+      (on) => changes.push(on),
+    );
+    return { ...ctx, changes };
+  }
+
+  it('is live only once a SUBACK with code 0 answers the subscription', () => {
+    const { latest, changes } = watched([A]);
+    latest(A).open();
+    latest(A).receive(CONNACK_OK);
+    expect(changes).toEqual([]);
+    latest(A).receive(SUBACK_OK());
+    expect(changes).toEqual([true]);
+  });
+
+  it('a SUBACK refusal is never live', () => {
+    const { latest, changes } = watched([A]);
+    latest(A).open();
+    latest(A).receive(CONNACK_OK);
+    latest(A).receive(Uint8Array.of(0x90, 0x03, 0x00, 0x01, 0x80));
+    expect(changes).toEqual([]);
+  });
+
+  it('a SUBACK for another packet identifier is not this subscription', () => {
+    const { latest, changes } = watched([A]);
+    latest(A).open();
+    latest(A).receive(CONNACK_OK);
+    latest(A).receive(SUBACK_OK(7));
+    expect(changes).toEqual([]);
+  });
+
+  it('reports live once for several relays, not live when the last one is lost, and live again', () => {
+    const { latest, changes } = watched();
+    for (const url of [A, B]) {
+      latest(url).open();
+      latest(url).receive(CONNACK_OK);
+      latest(url).receive(SUBACK_OK());
+    }
+    expect(changes).toEqual([true]);
+    latest(A).drop();
+    latest(B).drop();
+    expect(changes).toEqual([true, false]);
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+    latest(A).open();
+    latest(A).receive(CONNACK_OK);
+    latest(A).receive(SUBACK_OK());
+    expect(changes).toEqual([true, false, true]);
+  });
+});

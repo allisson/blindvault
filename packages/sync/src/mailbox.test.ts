@@ -291,3 +291,54 @@ describe('several mailboxes as one', () => {
     expect(received).toEqual([]);
   });
 });
+
+describe('live subscriptions (D359)', () => {
+  const liveTopic = new Uint8Array(RELAY_TOPIC_LENGTH).fill(0x5a);
+
+  it('mailboxes() is live while any of its mailboxes is', async () => {
+    const relay = memoryRelay({ connected: false });
+    const [first, second] = [relay.mailbox(), relay.mailbox()];
+    const changes: boolean[] = [];
+    mailboxes([first, second]).subscribe(
+      liveTopic,
+      () => undefined,
+      (on) => changes.push(on),
+    );
+    first.connect(true);
+    second.connect(true);
+    await Promise.resolve();
+    expect(changes).toEqual([true]);
+    first.connect(false);
+    expect(changes).toEqual([true]);
+    second.connect(false);
+    expect(changes).toEqual([true, false]);
+  });
+
+  it('a memory mailbox is live once connected, at once when it starts connected', async () => {
+    const relay = memoryRelay();
+    const changes: boolean[] = [];
+    relay.mailbox().subscribe(
+      liveTopic,
+      () => undefined,
+      (on) => changes.push(on),
+    );
+    expect(changes).toEqual([]);
+    await Promise.resolve();
+    expect(changes).toEqual([true]);
+  });
+
+  it('a memory mailbox not connected loses what it publishes and receives nothing', async () => {
+    const relay = memoryRelay({ connected: false });
+    const late = relay.mailbox();
+    const got: Uint8Array[] = [];
+    late.subscribe(liveTopic, (bytes) => got.push(bytes));
+    late.publish(liveTopic, new Uint8Array(200).fill(1));
+    relay.inject(liveTopic, new Uint8Array(200).fill(2));
+    await Promise.resolve();
+    expect(got).toEqual([]);
+    late.connect(true);
+    relay.inject(liveTopic, new Uint8Array(200).fill(3));
+    await Promise.resolve();
+    expect(got).toEqual([new Uint8Array(200).fill(3)]);
+  });
+});

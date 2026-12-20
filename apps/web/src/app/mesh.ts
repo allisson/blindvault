@@ -1,6 +1,6 @@
 // Automatic sync (sync-protocol.md §3, §4.4, D349): one sync session per peer at once, over the
-// relays of this device's Local Config. On coming online this device offers as I to every peer it
-// holds, not retired, and the router hands it each offer that opens, to answer as R; a retired peer
+// relays of this device's Local Config. On coming online, once its subscription is live on a relay
+// (D359), this device offers as I to every peer it holds, not retired, and the router hands it each offer that opens, to answer as R; a retired peer
 // is answered with its retired record only (D45, D219). What each merge writes goes to every other
 // session, never back to its own. A session ended by a closed channel is offered again after 5
 // seconds, 30 seconds and then every 2 minutes until a session with that peer connects; an offer
@@ -88,7 +88,7 @@ export class Mesh {
     return [...this.#flows.values()].map(({ flow, peer }) => ({ peer, stage: flow.stage }));
   }
 
-  /** Reads the relay and offers to every peer held, not retired. */
+  /** Reads the relay, and offers to every peer held, not retired, each time it comes online (D359). */
   start(): void {
     const { grant, mailbox } = this.#options;
     this.#router = meshRouter({
@@ -110,8 +110,28 @@ export class Mesh {
           role: 'responder',
         });
       },
+      onLive: (live) => {
+        if (live) this.#online();
+      },
     });
-    for (const peer of grant.peers()) if (!peer.retired) this.#offer(peer);
+  }
+
+  /**
+   * The subscription is live after being live on no relay: what was published meanwhile may be
+   * lost, so each peer with no session gets an offer, and an offer of this device's still
+   * unanswered is replaced by a fresh one (D359).
+   */
+  #online(): void {
+    for (const peer of this.#options.grant.peers()) {
+      if (peer.retired) continue;
+      const key = toHex(peer.deviceId);
+      const current = this.#flows.get(key);
+      if (current?.flow.stage.kind === 'offer' && current.flow.role === 'initiator') {
+        current.flow.end();
+        this.#flows.delete(key);
+      }
+      this.#offer(peer);
+    }
   }
 
   /** Ends every session, with `abort` and its reason once it is open (§11.2), and stops offering. */

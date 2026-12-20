@@ -7,7 +7,7 @@
 import { randomBytes, sha256 } from '@blindvault/crypto';
 import { schnorr } from '@noble/curves/secp256k1.js';
 
-import { type Mailbox, RELAY_TOPIC_LENGTH, mailboxFilter } from './mailbox';
+import { type Mailbox, RELAY_TOPIC_LENGTH, liveCount, mailboxFilter } from './mailbox';
 import { type OpenRelaySocket, type RelayLink, checkRelayUrl, relayLink } from './relay-socket';
 import { openWebSocket } from './websocket';
 
@@ -74,6 +74,8 @@ function carried(event: unknown, topicHex: string): Uint8Array | null {
 interface Subscription {
   readonly topicHex: string;
   readonly onBytes: (bytes: Uint8Array) => void;
+  /** Hears each relay on which it goes live or stops being live (D359). */
+  readonly onLive: (live: boolean) => void;
 }
 
 /** One relay's view of a subscription: its `subId` on the current connection, and whether `EOSE` came. */
@@ -110,6 +112,13 @@ export function nostrMailbox(options: NostrMailboxOptions): Mailbox {
         send = sendFrame;
         for (const subscription of subscriptions) request(subscription);
       },
+      onLost() {
+        send = null;
+        for (const held of bySubId.values()) {
+          if (held.live && subscriptions.has(held.subscription)) held.subscription.onLive(false);
+        }
+        bySubId = new Map();
+      },
       onMessage(frame, lose) {
         if (typeof frame !== 'string' || utf8Length(frame) > MAX_NOSTR_FRAME_BYTES) {
           lose();
@@ -129,7 +138,10 @@ export function nostrMailbox(options: NostrMailboxOptions): Mailbox {
         if (type === 'CLOSED') {
           lose();
         } else if (type === 'EOSE') {
-          held.live = true;
+          if (!held.live) {
+            held.live = true;
+            held.subscription.onLive(true);
+          }
         } else if (type === 'EVENT' && held.live) {
           const bytes = carried(body, held.subscription.topicHex);
           if (bytes && take(bytes)) held.subscription.onBytes(bytes);
@@ -146,10 +158,14 @@ export function nostrMailbox(options: NostrMailboxOptions): Mailbox {
       const frame = JSON.stringify(['EVENT', signedEvent(toHex(topic), bytes)]);
       for (const relay of relays) relay.link.send(frame);
     },
-    subscribe(topic, onBytes) {
+    subscribe(topic, onBytes, onLive) {
       checkTopic(topic);
       if (closed) return () => undefined;
-      const subscription: Subscription = { topicHex: toHex(topic), onBytes };
+      const subscription: Subscription = {
+        topicHex: toHex(topic),
+        onBytes,
+        onLive: liveCount(onLive),
+      };
       subscriptions.add(subscription);
       for (const relay of relays) relay.request(subscription);
       return () => {

@@ -16,11 +16,29 @@ export interface Mailbox {
   publish(topic: Uint8Array, bytes: Uint8Array): void;
   /**
    * Calls `onBytes` with each `bytes` a relay delivers on `topic`, its own publications included,
-   * until the returned function unsubscribes. Nothing once closed.
+   * until the returned function unsubscribes. Nothing once closed. `onLive(true)` when the
+   * subscription goes from live on no relay to live on at least one, a relay having confirmed it;
+   * `onLive(false)` when it goes back to live on none (§4.5, D359).
    */
-  subscribe(topic: Uint8Array, onBytes: (bytes: Uint8Array) => void): () => void;
+  subscribe(
+    topic: Uint8Array,
+    onBytes: (bytes: Uint8Array) => void,
+    onLive?: (live: boolean) => void,
+  ): () => void;
   /** Closes every relay connection. Idempotent. */
   close(): void;
+}
+
+/**
+ * One listener for a subscription live on several relays or mailboxes: each reports its own changes,
+ * and `onLive` hears only the first going live and the last going back (D359).
+ */
+export function liveCount(onLive?: (live: boolean) => void): (live: boolean) => void {
+  let count = 0;
+  return (live) => {
+    count += live ? 1 : -1;
+    if (live ? count === 1 : count === 0) onLive?.(live);
+  };
 }
 
 /** Several mailboxes as one: the Nostr relays and the MQTT brokers of one Local Config (§4.6). */
@@ -29,8 +47,9 @@ export function mailboxes(list: readonly Mailbox[]): Mailbox {
     publish(topic, bytes) {
       for (const mailbox of list) mailbox.publish(topic, bytes);
     },
-    subscribe(topic, onBytes) {
-      const unsubscribes = list.map((mailbox) => mailbox.subscribe(topic, onBytes));
+    subscribe(topic, onBytes, onLive) {
+      const live = liveCount(onLive);
+      const unsubscribes = list.map((mailbox) => mailbox.subscribe(topic, onBytes, live));
       return () => {
         for (const unsubscribe of unsubscribes) unsubscribe();
       };
@@ -92,11 +111,23 @@ export interface MemoryRelayOptions {
    * changed ones, none, several, or bytes held back or recorded from earlier calls.
    */
   readonly intercept?: (topic: Uint8Array, bytes: Uint8Array) => readonly Uint8Array[];
+  /**
+   * Whether each new mailbox starts connected; `true` by default. One that is not stands for a
+   * relay still in its handshake (D359): what it publishes is lost and nothing reaches it, until
+   * `connect(true)`.
+   */
+  readonly connected?: boolean;
+}
+
+/** A mailbox of the in-memory relay, whose connection the test opens and loses. */
+export interface MemoryMailbox extends Mailbox {
+  /** Opens or loses this mailbox's connection to the relay. */
+  connect(open: boolean): void;
 }
 
 export interface MemoryRelay {
-  /** A mailbox connected to this relay. */
-  mailbox(): Mailbox;
+  /** A mailbox of this relay, connected unless `connected` is `false`. */
+  mailbox(): MemoryMailbox;
   /** Delivers bytes nobody published, as anyone who knows the topic could. */
   inject(topic: Uint8Array, bytes: Uint8Array): void;
 }
@@ -104,18 +135,27 @@ export interface MemoryRelay {
 interface Subscription {
   readonly topic: Uint8Array;
   readonly onBytes: (bytes: Uint8Array) => void;
-  readonly owner: { closed: boolean };
+  readonly onLive: ((live: boolean) => void) | undefined;
+  readonly owner: { closed: boolean; open: boolean };
+  /** Whether `onLive` last heard `true`. */
+  live: boolean;
 }
 
 /**
  * An in-memory relay standing for Nostr or MQTT in the protocol tests: what the mesh does over it, it
  * does over any mailbox (D215). Delivery is asynchronous, to every mailbox subscribed at that moment.
  */
+function setLive(subscription: Subscription, live: boolean): void {
+  if (subscription.live === live) return;
+  subscription.live = live;
+  subscription.onLive?.(live);
+}
+
 export function memoryRelay(options: MemoryRelayOptions = {}): MemoryRelay {
   const subscriptions = new Set<Subscription>();
   const deliver = (topic: Uint8Array, bytes: Uint8Array) => {
     for (const each of [...subscriptions]) {
-      if (subscriptions.has(each) && sameTopic(each.topic, topic)) {
+      if (subscriptions.has(each) && each.owner.open && sameTopic(each.topic, topic)) {
         each.onBytes(bytes.slice());
       }
     }
@@ -127,23 +167,40 @@ export function memoryRelay(options: MemoryRelayOptions = {}): MemoryRelay {
   };
   return {
     mailbox() {
-      const owner = { closed: false };
+      const owner = { closed: false, open: options.connected ?? true };
       return {
         publish(topic, bytes) {
           checkTopic(topic);
-          if (owner.closed) return;
+          if (owner.closed || !owner.open) return;
           const copy = bytes.slice();
           const on = topic.slice();
           later(on, options.intercept ? options.intercept(on, copy) : [copy]);
         },
-        subscribe(topic, onBytes) {
+        subscribe(topic, onBytes, onLive) {
           checkTopic(topic);
           if (owner.closed) return () => undefined;
-          const subscription: Subscription = { topic: topic.slice(), onBytes, owner };
+          const subscription: Subscription = {
+            topic: topic.slice(),
+            onBytes,
+            onLive,
+            owner,
+            live: false,
+          };
           subscriptions.add(subscription);
+          // A connected relay confirms the subscription after the call, as a real one does.
+          if (owner.open) {
+            queueMicrotask(() => {
+              if (subscriptions.has(subscription)) setLive(subscription, owner.open);
+            });
+          }
           return () => {
             subscriptions.delete(subscription);
           };
+        },
+        connect(open) {
+          if (owner.closed || owner.open === open) return;
+          owner.open = open;
+          for (const each of subscriptions) if (each.owner === owner) setLive(each, open);
         },
         close() {
           owner.closed = true;

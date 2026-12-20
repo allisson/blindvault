@@ -468,3 +468,76 @@ describe('BIP-340 signatures by @noble/curves (D350)', () => {
     expect(valid).toBe(row.result === 'TRUE');
   });
 });
+
+describe('nostrMailbox: live (D359)', () => {
+  function watched(relays = [A, B]) {
+    const ctx = setup(relays);
+    const changes: boolean[] = [];
+    ctx.mailbox.subscribe(
+      topic,
+      () => undefined,
+      (on) => changes.push(on),
+    );
+    return { ...ctx, changes };
+  }
+  const eose = (socket: FakeSocket) => {
+    socket.receive(JSON.stringify(['EOSE', subIdOf(socket)]));
+  };
+
+  it('is live only once a relay sends EOSE for the subscription, not on open', () => {
+    const { latest, changes } = watched([A]);
+    latest(A).open();
+    expect(changes).toEqual([]);
+    latest(A).receive(JSON.stringify(['EOSE', 'not-ours']));
+    expect(changes).toEqual([]);
+    eose(latest(A));
+    expect(changes).toEqual([true]);
+  });
+
+  it('reports live once for several relays, and not live when the last one is lost', () => {
+    const { latest, changes } = watched();
+    for (const url of [A, B]) {
+      latest(url).open();
+      eose(latest(url));
+    }
+    expect(changes).toEqual([true]);
+    latest(A).drop();
+    expect(changes).toEqual([true]);
+    latest(B).drop();
+    expect(changes).toEqual([true, false]);
+  });
+
+  it('is live again after a reconnection reaches EOSE', () => {
+    const { latest, changes } = watched([A]);
+    latest(A).open();
+    eose(latest(A));
+    latest(A).drop();
+    vi.advanceTimersByTime(RECONNECT_DELAYS_MS[0]);
+    latest(A).open();
+    expect(changes).toEqual([true, false]);
+    eose(latest(A));
+    expect(changes).toEqual([true, false, true]);
+  });
+
+  it('a CLOSED for the subscription is no longer live', () => {
+    const { latest, changes } = watched([A]);
+    latest(A).open();
+    eose(latest(A));
+    latest(A).receive(JSON.stringify(['CLOSED', subIdOf(latest(A)), 'blocked']));
+    expect(changes).toEqual([true, false]);
+  });
+
+  it('subscribing on a relay already open waits for its EOSE', () => {
+    const ctx = setup([A]);
+    ctx.latest(A).open();
+    const changes: boolean[] = [];
+    ctx.mailbox.subscribe(
+      topic,
+      () => undefined,
+      (on) => changes.push(on),
+    );
+    expect(changes).toEqual([]);
+    eose(ctx.latest(A));
+    expect(changes).toEqual([true]);
+  });
+});

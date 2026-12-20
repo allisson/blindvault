@@ -7,7 +7,7 @@
 
 import { randomBytes } from '@blindvault/crypto';
 
-import { type Mailbox, RELAY_TOPIC_LENGTH, mailboxFilter } from './mailbox';
+import { type Mailbox, RELAY_TOPIC_LENGTH, liveCount, mailboxFilter } from './mailbox';
 import { type OpenRelaySocket, type RelayLink, checkRelayUrl, relayLink } from './relay-socket';
 import { openWebSocket } from './websocket';
 
@@ -96,6 +96,8 @@ const topicName = (topic: Uint8Array) => `bv/${toHex(topic)}`;
 interface Subscription {
   readonly name: string;
   readonly onBytes: (bytes: Uint8Array) => void;
+  /** Hears each broker on which it goes live or stops being live (D359). */
+  readonly onLive: (live: boolean) => void;
 }
 
 function checkTopic(topic: Uint8Array): void {
@@ -158,6 +160,9 @@ export function mqttMailbox(options: MqttMailboxOptions): Mailbox {
     let accepted = false;
     let buffer: Uint8Array = new Uint8Array(0);
     let nextId = 1;
+    /** Each `SUBSCRIBE` waiting for its `SUBACK`, by packet identifier, and those it accepted. */
+    let pending = new Map<number, Subscription>();
+    let live = new Set<Subscription>();
     let pingTimer: ReturnType<typeof setTimeout> | null = null;
 
     const stopPing = () => {
@@ -176,6 +181,7 @@ export function mqttMailbox(options: MqttMailboxOptions): Mailbox {
       if (!accepted) return;
       const id = nextId;
       nextId = nextId === 0xffff ? 1 : nextId + 1;
+      pending.set(id, subscription);
       sendPacket(subscribePacket(id, subscription.name));
     };
 
@@ -188,7 +194,17 @@ export function mqttMailbox(options: MqttMailboxOptions): Mailbox {
         for (const subscription of subscriptions) request(subscription);
         return true;
       }
-      if (type === SUBACK) return body.length === 3 && body[2] === 0;
+      if (type === SUBACK) {
+        if (body.length !== 3 || body[2] !== 0) return false;
+        const id = ((body[0] ?? 0) << 8) | (body[1] ?? 0);
+        const subscription = pending.get(id);
+        pending.delete(id);
+        if (subscription && subscriptions.has(subscription) && !live.has(subscription)) {
+          live.add(subscription);
+          subscription.onLive(true);
+        }
+        return true;
+      }
       if (type === PINGRESP) return true;
       if (type !== PUBLISH) return false;
       const message = published(body);
@@ -204,6 +220,14 @@ export function mqttMailbox(options: MqttMailboxOptions): Mailbox {
         buffer = new Uint8Array(0);
         nextId = 1;
         sendPacket(connectPacket());
+      },
+      onLost() {
+        stopPing();
+        for (const subscription of live) {
+          if (subscriptions.has(subscription)) subscription.onLive(false);
+        }
+        pending = new Map();
+        live = new Set();
       },
       onMessage(frame, lose) {
         if (typeof frame === 'string') {
@@ -242,10 +266,14 @@ export function mqttMailbox(options: MqttMailboxOptions): Mailbox {
       const frame = packet(PUBLISH << 4, concat(mqttString(topicName(topic)), bytes));
       for (const relay of relays) relay.publish(frame);
     },
-    subscribe(topic, onBytes) {
+    subscribe(topic, onBytes, onLive) {
       checkTopic(topic);
       if (closed) return () => undefined;
-      const subscription: Subscription = { name: topicName(topic), onBytes };
+      const subscription: Subscription = {
+        name: topicName(topic),
+        onBytes,
+        onLive: liveCount(onLive),
+      };
       subscriptions.add(subscription);
       for (const relay of relays) relay.request(subscription);
       return () => {
