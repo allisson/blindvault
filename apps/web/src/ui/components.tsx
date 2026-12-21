@@ -365,6 +365,9 @@ export function Overflow({
   );
 }
 
+/** The look of a list filter's pill. */
+export const PILL = `${TARGET} inline-flex min-w-0 items-center gap-2 rounded-full border border-line bg-raised px-3 text-sm hover:bg-subtle`;
+
 /**
  * A list filter's pill (D254): its choices open below it in a native popover, or as a bottom sheet
  * on a phone. The browser closes it on Escape or a click outside; choosing an entry marked
@@ -419,7 +422,7 @@ export function Pill({
         popoverTarget={id}
         aria-expanded={open}
         data-on={on || undefined}
-        className={`${TARGET} inline-flex min-w-0 items-center gap-2 rounded-full border border-line bg-raised px-3 text-sm hover:bg-subtle data-on:border-accent data-on:bg-accent-soft data-on:text-accent-text`}
+        className={`${PILL} data-on:border-accent data-on:bg-accent-soft data-on:text-accent-text`}
         {...props}
       >
         {icon ? <Icon name={icon} className="shrink-0" /> : null}

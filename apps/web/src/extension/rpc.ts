@@ -252,6 +252,8 @@ export interface Found {
   readonly itemId: string;
   readonly title: string;
   readonly username?: string;
+  /** Present on a favorite (D361). */
+  readonly favorite?: true;
   /** What the item has to copy. */
   readonly fields: readonly Copyable[];
 }

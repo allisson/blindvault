@@ -132,6 +132,33 @@ test('searches the Login items and copies a password, which the session host cle
   await expect(host.getByTestId('lock-state')).toHaveText('Unlocked');
 });
 
+test('lists the favorites above the other logins (D361)', async ({ context, extensionId }) => {
+  const host = await sessionHost(context, extensionId);
+  await newLogin(host);
+  await host.getByRole('button', { name: 'Favorite', exact: true }).click();
+  await expect(host.getByTestId('toast')).toHaveText('Added to favorites.');
+  await toList(host);
+  await host.getByRole('button', { name: 'New item', exact: true }).click();
+  await host.getByRole('button', { name: 'Login', exact: true }).click();
+  await host.getByTestId('item-title').fill('ACME');
+  await host.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(host.getByRole('heading', { name: 'ACME' })).toBeVisible();
+
+  const page = await popup(context, extensionId);
+  const favorites = page.getByTestId('popup-favorites');
+  const others = page.getByTestId('popup-items');
+  await expect(favorites.getByRole('listitem')).toHaveCount(1);
+  await expect(favorites.getByText('Harbor Credit Union')).toBeVisible();
+  await expect(favorites.getByRole('img', { name: 'Favorite' })).toBeVisible();
+  await expect(others.getByRole('listitem')).toHaveCount(1);
+  await expect(others.getByText('ACME')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Other logins/ })).toBeVisible();
+  // A search is one list.
+  await page.getByRole('searchbox', { name: 'Search logins' }).fill('harbor');
+  await expect(favorites).toHaveCount(0);
+  await expect(others.getByText('Harbor Credit Union')).toBeVisible();
+});
+
 test('the popup’s Lock locks the session host, and the popup then shows it locked', async ({
   context,
   extensionId,

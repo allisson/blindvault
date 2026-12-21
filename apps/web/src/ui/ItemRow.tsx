@@ -1,4 +1,4 @@
-import { type Item } from '@blindvault/vault';
+import { type Item, isFavorite } from '@blindvault/vault';
 import { type MouseEvent, useId } from 'react';
 
 import { avatar, rowPassword, subtitle } from '../app/row';
@@ -86,6 +86,8 @@ export function ItemRow({
   const template = item !== undefined && known(item.templateId) ? item.templateId : undefined;
   const sub = note ?? (item ? subtitle(item) || (template ? m.templates[template] : '') : '');
   const password = item ? rowPassword(item) : undefined;
+  const favorite = item !== undefined && isFavorite(item);
+  const described = [favorite ? `${id}f` : '', sub ? id : ''].filter((x) => x !== '').join(' ');
   return (
     <div className="flex items-center gap-1 rounded-control pe-1 hover:bg-subtle has-aria-[current]:bg-accent-soft has-aria-checked:bg-accent-soft">
       <button
@@ -94,7 +96,7 @@ export function ItemRow({
         role={mark ? 'checkbox' : undefined}
         aria-checked={mark ? mark.checked : undefined}
         data-row
-        aria-describedby={sub ? id : undefined}
+        aria-describedby={described === '' ? undefined : described}
         className={`${TARGET} flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 text-left text-sm`}
         onClick={onSelect}
       >
@@ -109,8 +111,19 @@ export function ItemRow({
           <Avatar title={name} templateId={item?.templateId} />
         )}
         <span className="flex min-w-0 flex-col">
-          <span data-testid="row-title" className="truncate font-medium">
-            {name}
+          <span className="flex min-w-0 items-center gap-2">
+            <span data-testid="row-title" className="truncate font-medium">
+              {name}
+            </span>
+            {favorite ? (
+              <>
+                <Icon name="star" className="size-3.5! fill-current text-accent-text" />
+                {/* Out of the name too: read with the description (D361). */}
+                <span id={`${id}f`} hidden>
+                  {m.items.favorite}
+                </span>
+              </>
+            ) : null}
           </span>
           {sub ? (
             // Out of the name, which stays the title; read as the description instead.

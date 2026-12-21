@@ -137,6 +137,12 @@ export function Popup({
     };
   }, [runtime, state, query, m]);
 
+  // With no search, the page's matches are above; the rest follows, favorites first (D361).
+  const above = new Set(Array.isArray(matched) ? matched.map((i: Matched) => i.itemId) : []);
+  const rest = query === '' ? items?.filter((i) => !above.has(i.itemId)) : items;
+  const favorites = query === '' ? (rest?.filter((i) => i.favorite) ?? []) : [];
+  const others = query === '' ? rest?.filter((i) => !i.favorite) : rest;
+
   const open = () => {
     void openHost(runtime).then(close);
   };
@@ -290,19 +296,33 @@ export function Popup({
             </section>
           ) : null}
           {items?.length === 0 ? <p className="text-sm text-muted">{m.popup.none}</p> : null}
-          <section className="flex flex-col gap-1">
-            {/* Under the page's matches, every Login item: named, so a match listed twice reads as
-                such (D313). */}
-            {query === '' && items !== undefined && items.length > 0 ? (
+          {favorites.length > 0 ? (
+            <section className="flex flex-col gap-1 border-b border-line pb-3 last:border-b-0">
               <h2 className="flex items-baseline gap-2 text-sm font-semibold">
-                {m.popup.all}
+                {m.popup.favorites}
+                <span className="text-xs font-normal text-muted">{m.popup.allHint}</span>
+              </h2>
+              <ul data-testid="popup-favorites" className="flex flex-col">
+                {favorites.map((item) => (
+                  <Row key={item.itemId} item={item}>
+                    <CopyButtons item={item} columns={columns(favorites)} copyField={copyField} />
+                  </Row>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <section className="flex flex-col gap-1">
+            {/* The other Login items, named by what is above them (D313, D361). */}
+            {query === '' && others !== undefined && others.length > 0 ? (
+              <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+                {above.size + favorites.length > 0 ? m.popup.others : m.popup.all}
                 <span className="text-xs font-normal text-muted">{m.popup.allHint}</span>
               </h2>
             ) : null}
             <ul data-testid="popup-items" className="flex flex-col">
-              {items?.map((item) => (
+              {others?.map((item) => (
                 <Row key={item.itemId} item={item}>
-                  <CopyButtons item={item} columns={columns(items)} copyField={copyField} />
+                  <CopyButtons item={item} columns={columns(others)} copyField={copyField} />
                 </Row>
               ))}
             </ul>
@@ -349,11 +369,21 @@ export function Popup({
  * user name is cut short, whole in its tooltip (D331).
  */
 function Row({ item, children }: { readonly item: Found; readonly children: ReactNode }) {
+  const m = useMessages();
   return (
     <li className="flex items-center gap-3 py-2">
       <Avatar title={item.title} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm font-semibold break-words">{item.title}</span>
+        <span className="text-sm font-semibold break-words">
+          {item.title}
+          {item.favorite ? (
+            <Icon
+              name="star"
+              label={m.items.favorite}
+              className="ms-2 size-3.5! fill-current text-accent-text"
+            />
+          ) : null}
+        </span>
         {item.username === undefined ? null : (
           <span className="truncate text-xs text-muted" title={item.username}>
             {item.username}

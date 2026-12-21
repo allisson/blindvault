@@ -90,6 +90,8 @@ export const TITLE_MAX = 512;
 export const LABEL_MAX = 128;
 export const TAG_MAX = 64;
 export const TAGS_MAX = 32;
+/** The reserved tag of a favorite item (record-content.md §3, D361). */
+export const FAVORITE_TAG = '★';
 const SEED_PHRASE_WORDS = new Set([12, 15, 18, 21, 24]);
 const WORDS = new Set(wordlist);
 const ITEM_KEYS = new Set([
@@ -518,6 +520,15 @@ export function itemToCbor(item: Item, deleted: boolean): CborMap {
   if (item.trashOperationId !== undefined) map.set('trashOperationId', item.trashOperationId);
   if (readItem(map, deleted).readOnly) throw new ContentInvalidError('item');
   return map;
+}
+
+export function isFavorite(item: Pick<Item, 'tags'>): boolean {
+  return item.tags.includes(FAVORITE_TAG);
+}
+
+/** The tags the UI lists: the item's own, without the favorite mark (D361). */
+export function shownTags(item: Pick<Item, 'tags'>): string[] {
+  return item.tags.filter((t) => t !== FAVORITE_TAG);
 }
 
 /** Input tags as stored: NFC, trimmed, empty ones and case-insensitive duplicates dropped, sorted. */

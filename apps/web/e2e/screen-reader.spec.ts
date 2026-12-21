@@ -301,7 +301,7 @@ for (const [layout, width] of WIDTHS) {
     await toList(page);
     if (layout !== 'desktop') await page.getByTestId('type-pill').click();
     await expect(main).toMatchAriaSnapshot(`
-      - region "Items":${layout === 'desktop' ? '' : '\n        - button "All types" [expanded]'}
+      - region "Items":${layout === 'desktop' ? '' : '\n        - button "Types" [expanded]'}
         - group "Filter by type":
           - button ${layout === 'desktop' ? '"All types 2"' : '"All types"'} [pressed]
           - button ${layout === 'desktop' ? '"Login 1"' : '"Login"'}
@@ -312,7 +312,7 @@ for (const [layout, width] of WIDTHS) {
       await page.getByTestId('folder-pill').click();
       await expect(main).toMatchAriaSnapshot(`
         - region "Items":
-          - button "All folders" [expanded]
+          - button "Folders" [expanded]
           - navigation "Folders":
             - button "All items"
             - heading "Folders" [level=2]

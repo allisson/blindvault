@@ -67,6 +67,11 @@ receipt. A held record that fails it is shown as corrupt and is not written.
   at most 32. Two tags are duplicates when their `String.prototype.toLowerCase()` forms, without a
   locale, are equal; an item holds no duplicates. Tags are stored in ascending order of their UTF-8
   bytes, so reordering tags changes nothing. Display order is the UI's choice.
+- **Favorite (D361).** The tag `★` (U+2605) is reserved: an item that holds it is a favorite. It is an
+  ordinary tag to the format: it counts among the 32, syncs, goes into backups and versions, and an
+  app that predates it shows it as a tag. The UI shows a star instead, leaves it out of the tags it
+  lists, edits, removes in bulk and searches, and keeps it when the other tags are edited. Restoring
+  a version restores its mark, and a duplicate keeps it.
 - **Saving without a change.** A write whose content encodes to the same bytes as the current
   content is not made: no HLC is issued and no Item Version is stored (D6, D165).
 - **Duplicate (D135, D165).** The copy's title is the original's with the localized suffix

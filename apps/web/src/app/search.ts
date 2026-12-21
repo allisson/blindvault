@@ -4,7 +4,7 @@
 // `rpId` and the user name, never the private key or `userHandle` (D288). Nothing of it is
 // persisted, and the shell clears it on lock.
 
-import { type FieldType, type FolderTree } from '@blindvault/vault';
+import { type FieldType, type FolderTree, shownTags } from '@blindvault/vault';
 
 /** The field types whose values search and the list row never read (D132, CRYPTO-INV-024). */
 export const NEVER_READ: ReadonlySet<FieldType> = new Set(['secret', 'totp', 'seed-phrase']);
@@ -33,7 +33,7 @@ export class SearchIndex {
       for (const t of node.items) {
         const parts = [t.name, ...path];
         if (t.item) {
-          parts.push(...t.item.tags);
+          parts.push(...shownTags(t.item));
           if (t.item.notes !== undefined) parts.push(t.item.notes);
           for (const f of t.item.fields) {
             if (!NEVER_READ.has(f.type) && typeof f.value === 'string') parts.push(f.value);

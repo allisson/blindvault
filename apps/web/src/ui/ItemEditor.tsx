@@ -788,9 +788,11 @@ export function ItemEditor({
         error={
           errors?.tags === 'too-many'
             ? m.errors.tagsTooMany
-            : errors?.tags === 'too-long'
-              ? m.errors.tagTooLong
-              : undefined
+            : errors?.tags === 'too-many-favorite'
+              ? m.errors.tagsTooManyFavorite
+              : errors?.tags === 'too-long'
+                ? m.errors.tagTooLong
+                : undefined
         }
         onChange={(e) => {
           update({ ...draft, tags: e.target.value });

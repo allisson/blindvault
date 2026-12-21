@@ -9,6 +9,7 @@ import {
   type ItemView,
   type VaultSession,
   fillablePage,
+  isFavorite,
   matchingUrl,
 } from '@blindvault/vault';
 
@@ -121,8 +122,8 @@ function copyable(fields: readonly Field[], what: Copyable): Field | undefined {
 }
 
 /**
- * The Login items whose title, user name or URL holds every term of `query`, in title order. An
- * empty query lists them all. No secret field is read (D132).
+ * The Login items whose title, user name or URL holds every term of `query`, favorites
+ * first, then in title order. An empty query lists them all. No secret field is read (D132).
  */
 export function searchLogins(items: readonly ItemView[], query: string): Found[] {
   const terms = normalizeForSearch(query)
@@ -138,7 +139,7 @@ export function searchLogins(items: readonly ItemView[], query: string): Found[]
     if (!terms.every((t) => haystack.includes(t))) continue;
     found.push(foundOf(view));
   }
-  return byTitle(found);
+  return byTitle(found, true);
 }
 
 function foundOf(view: ItemView & { item: NonNullable<ItemView['item']> }): Found {
@@ -148,15 +149,20 @@ function foundOf(view: ItemView & { item: NonNullable<ItemView['item']> }): Foun
     itemId: hex(view.id),
     title,
     ...(username === undefined ? {} : { username }),
+    ...(isFavorite(view.item) ? { favorite: true as const } : {}),
     fields: (['username', 'password', 'totp'] as const).filter(
       (c) => copyable(fields, c) !== undefined,
     ),
   };
 }
 
-function byTitle<T extends Found>(found: T[]): T[] {
+/** In title order, `favoritesFirst` before the cut, so a large vault never drops one (D361). */
+function byTitle<T extends Found>(found: T[], favoritesFirst = false): T[] {
   const collator = new Intl.Collator();
-  return found.sort((a, b) => collator.compare(a.title, b.title)).slice(0, SEARCH_MAX);
+  const rank = (f: Found) => (favoritesFirst && f.favorite ? 0 : 1);
+  return found
+    .sort((a, b) => rank(a) - rank(b) || collator.compare(a.title, b.title))
+    .slice(0, SEARCH_MAX);
 }
 
 /** The Login items that match a page (§5, D287), with the URL that matched, in title order. */

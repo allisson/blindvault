@@ -34,7 +34,7 @@ const bank: Item = {
       value: { secret: 'JBSWY3DPEHPK3PXP', algorithm: 'SHA1', digits: 6, period: 30 },
     },
   ],
-  tags: ['Finance'],
+  tags: ['Finance', '★'],
   notes: 'Árvore de Natal',
 };
 
@@ -88,6 +88,7 @@ describe('search in memory (D132)', () => {
     ['a TOTP secret', 'JBSWY3DP'],
     ['a seed-phrase word', 'abandon'],
     ['a term missing from the item', 'harbor wallet'],
+    ['the favorite mark, which is no tag to the user (D361)', '★'],
   ])('never matches %s', (_name, query) => {
     expect(ids(index, query)).toEqual([]);
   });

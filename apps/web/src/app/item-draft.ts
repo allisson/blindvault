@@ -9,6 +9,7 @@ import {
 } from '@blindvault/crypto';
 import {
   type AttachmentValue,
+  FAVORITE_TAG,
   type FieldType,
   type Item,
   type ItemInput,
@@ -20,12 +21,14 @@ import {
   TITLE_MAX,
   type Template,
   codePointLength,
+  isFavorite,
   isValidDate,
   isValidSeedPhrase,
   normalizeSeedPhrase,
   normalizeTags,
   roleOf,
   sealAttachment,
+  shownTags,
   template,
 } from '@blindvault/vault';
 
@@ -59,8 +62,10 @@ export interface Draft {
   readonly templateVersion: number;
   readonly title: string;
   readonly fields: readonly DraftField[];
-  /** Comma-separated, as typed. */
+  /** Comma-separated, as typed; without the favorite mark. */
   readonly tags: string;
+  /** Whether the item is a favorite, kept as it is: the detail's star changes it (D361). */
+  readonly favorite: boolean;
   readonly notes: string;
   /** Absent, or `undefined` once cleared: the vault root. */
   readonly folderId?: Uint8Array | undefined;
@@ -78,7 +83,7 @@ export type FieldError =
 
 export interface DraftErrors {
   readonly title?: 'required' | 'too-long';
-  readonly tags?: 'too-many' | 'too-long';
+  readonly tags?: 'too-many' | 'too-many-favorite' | 'too-long';
   readonly fields: ReadonlyMap<number, FieldError>;
 }
 
@@ -106,6 +111,7 @@ export function newDraft(t: Template): Draft {
     title: '',
     fields: t.roles.map((r) => ({ key: key(), type: r.type, role: r.role, label: '', value: '' })),
     tags: '',
+    favorite: false,
     notes: '',
   };
 }
@@ -196,7 +202,8 @@ export function draftOf(item: Item): Draft {
     templateVersion: item.templateVersion,
     title: item.title,
     fields,
-    tags: item.tags.join(', '),
+    tags: shownTags(item).join(', '),
+    favorite: isFavorite(item),
     notes: item.notes ?? '',
     ...(item.folderId ? { folderId: item.folderId } : {}),
   };
@@ -359,10 +366,12 @@ export function inputOf(draft: Draft): DraftResult {
   const title = trim(draft.title);
   const titleError =
     title === '' ? 'required' : codePointLength(title) > TITLE_MAX ? 'too-long' : undefined;
-  const tags = normalizeTags(draft.tags.split(','));
+  const tags = normalizeTags([...draft.tags.split(','), ...(draft.favorite ? [FAVORITE_TAG] : [])]);
   const tagsError =
     tags.length > TAGS_MAX
-      ? 'too-many'
+      ? draft.favorite
+        ? 'too-many-favorite'
+        : 'too-many'
       : tags.some((tag) => codePointLength(tag) > TAG_MAX)
         ? 'too-long'
         : undefined;
