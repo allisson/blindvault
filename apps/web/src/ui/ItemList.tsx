@@ -1,4 +1,10 @@
-import { type Item, type TreeItem, type VaultSession, isFavorite } from '@blindvault/vault';
+import {
+  type Item,
+  type ItemView,
+  type TreeItem,
+  type VaultSession,
+  isFavorite,
+} from '@blindvault/vault';
 import {
   type ReactNode,
   type RefObject,
@@ -11,6 +17,13 @@ import {
 
 import { findNode, treeItems } from '../app/folders';
 import { hex } from '../app/ids';
+import {
+  LIST_ORDERS,
+  type ListOrder,
+  comparator,
+  loadListOrder,
+  saveListOrder,
+} from '../app/list-order';
 import { NO_MARKS, extend, markAll, marked, marksKey, marksScope, toggle } from '../app/marks';
 import { type Navigation } from '../app/nav';
 import { letter } from '../app/row';
@@ -21,7 +34,7 @@ import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
 import { BulkActions } from './BulkActions';
-import { Button, INPUT, PILL, Pill, ROW, describedBy } from './components';
+import { Button, INPUT, PILL, Pill, ROW, TARGET, describedBy } from './components';
 import { useFinePointer, useLayout } from './hooks';
 import { Icon } from './icons';
 import { FirstSteps } from './FirstSteps';
@@ -32,6 +45,7 @@ import { useCopy } from './Secret';
 interface Row {
   readonly id: Uint8Array;
   readonly name: string;
+  readonly hlc: ItemView['hlc'];
   /** Its template, unless the item is from a newer app version. */
   readonly type?: string | undefined;
   /** Its content, unless the item is from a newer app version. */
@@ -45,6 +59,57 @@ type Template = keyof Messages['templates'];
 type Filter = Template | 'favorites';
 
 const starred = (row: Row) => row.item !== undefined && isFavorite(row.item);
+
+/** The orders, in the sort pill's popover or sheet; its Close button is the sheet's (D361). */
+function SortChoices({
+  order,
+  onOrder,
+}: {
+  readonly order: ListOrder;
+  readonly onOrder: (order: ListOrder) => void;
+}) {
+  const { messages: m } = useLanguage();
+  const sheet = useLayout() === 'mobile';
+  const id = useId();
+  return (
+    <div className="flex flex-col p-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id={id} className={sheet ? 'text-xl font-semibold' : 'px-1 py-1 text-sm text-muted'}>
+          {m.vault.sort}
+        </h2>
+        {sheet ? (
+          <Button variant="quiet" className="px-2!" aria-label={m.vault.sortClose} data-choice>
+            <Icon name="x" />
+          </Button>
+        ) : null}
+      </div>
+      <div role="radiogroup" aria-labelledby={id} className="flex flex-col divide-y divide-line">
+        {LIST_ORDERS.map((o) => (
+          <label key={o} className="flex min-h-15 cursor-pointer items-center gap-3 px-1 py-2">
+            <input
+              type="radio"
+              name={id}
+              className="size-5 shrink-0 accent-accent"
+              aria-label={m.vault.sortOrders[o]}
+              aria-describedby={`${id}${o}`}
+              checked={order === o}
+              onChange={() => {
+                onOrder(o);
+              }}
+            />
+            <span className="flex flex-col">
+              <span className="font-semibold">{m.vault.sortOrders[o]}</span>
+              <span id={`${id}${o}`} className="text-sm text-muted">
+                {o === 'name' && !sheet ? m.vault.sortHintName : m.vault.sortHints[o]}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="px-1 pt-2 text-sm text-muted">{m.vault.sortNote}</p>
+    </div>
+  );
+}
 
 /** The list shown: every item not in the trash, one folder's contents, or the trash. */
 export function ItemList({
@@ -73,6 +138,7 @@ export function ItemList({
   const fine = useFinePointer();
   // In memory, kept across lists; a type the list shown lacks falls back to all (D245).
   const [type, setType] = useState<Filter>();
+  const [order, setOrder] = useState(loadListOrder);
   const { copy } = useCopy(session.preferences.clipboardClearSeconds);
   const screen = useSyncExternalStore(nav.subscribe, nav.current);
   const list = useSyncExternalStore(nav.subscribe, nav.list);
@@ -86,8 +152,10 @@ export function ItemList({
   const rows = () => [...(rowsRef.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])];
   const collator = new Intl.Collator(language);
   const tree = session.tree(collator.compare);
+  const inOrder = comparator(order, collator.compare);
   const named = (t: TreeItem): Row => ({
     id: t.id,
+    hlc: t.hlc,
     name: t.name === '' ? m.items.newerTitle : t.name,
     type: t.item?.templateId,
     item: t.item,
@@ -97,8 +165,8 @@ export function ItemList({
   // All items with nothing in them shows the first steps (D250).
   let empty: string | undefined;
   let items: Row[];
-  let subfolders: (Row & { readonly count: number })[] = [];
-  let trashedFolders: Row[] = [];
+  let subfolders: (Pick<Row, 'id' | 'name'> & { readonly count: number })[] = [];
+  let trashedFolders: Pick<Row, 'id' | 'name' | 'purgeAt'>[] = [];
   const searching = list.name !== 'trash' && query.trim() !== '';
   // Nothing stays indexed while no search runs.
   if (!searching) index.clear();
@@ -111,7 +179,7 @@ export function ItemList({
     items = treeItems(tree)
       .filter((t) => found.has(hex(t.id)))
       .map(named);
-    items.sort((a, b) => collator.compare(a.name, b.name));
+    items.sort(inOrder);
   } else if (list.name === 'trash') {
     heading = m.vault.trash;
     empty = m.vault.trashEmpty;
@@ -120,6 +188,7 @@ export function ItemList({
       .filter((v) => v.inTrash)
       .map((v) => ({
         id: v.id,
+        hlc: v.hlc,
         name: v.item?.title ?? m.items.newerTitle,
         type: v.item?.templateId,
         item: v.item,
@@ -135,17 +204,16 @@ export function ItemList({
     const node = findNode(tree, list.id);
     heading = node?.folder?.name ?? m.vault.items;
     empty = m.folders.empty;
-    // The tree is already in display order (D14).
+    // By name, the tree is already in display order (D14).
     items = (node?.items ?? []).map(named);
+    if (order !== 'name') items.sort(inOrder);
     subfolders = (node?.folders ?? []).flatMap((n) =>
       n.folder ? [{ id: n.folder.id, name: n.folder.name, count: n.items.length }] : [],
     );
   } else {
     items = treeItems(tree).map(named);
     // Favorites first (D361).
-    items.sort(
-      (a, b) => Number(starred(b)) - Number(starred(a)) || collator.compare(a.name, b.name),
-    );
+    items.sort((a, b) => Number(starred(b)) - Number(starred(a)) || inOrder(a, b));
   }
   const selected =
     screen.name === 'item' || screen.name === 'edit' || screen.name === 'history'
@@ -202,6 +270,8 @@ export function ItemList({
   };
   // On a phone the folders are a pill's sheet, not a screen of their own (D254).
   const folderPill = layout === 'mobile' && list.name !== 'trash';
+  // Letters head a phone's list only while they are its order (D361).
+  const lettered = layout === 'mobile' && order === 'name';
   // A desktop shows the types as chips, always in sight; a tablet and a phone as a pill (D316).
   const chips = layout === 'desktop';
   const typeName = (t: Filter | undefined) =>
@@ -213,6 +283,29 @@ export function ItemList({
     ...(favorites > 0 ? (['favorites'] as const) : []),
     ...(types.length > 1 ? types : []),
   ];
+  // The trash keeps its order by name, and one item has none to choose (D361).
+  const sort =
+    list.name !== 'trash' && all > 1 ? (
+      <Pill
+        data-testid="sort-pill"
+        icon="arrow-down-wide-narrow"
+        label={m.vault.sortOrders[order]}
+        aria-label={format(m.vault.sortNow, { order: m.vault.sortOrders[order] })}
+        title={m.vault.sort}
+        // A phone's row of pills has room for the icon only.
+        bare={layout === 'mobile'}
+        on={false}
+        className={`${TARGET} inline-flex shrink-0 items-center justify-center gap-2 rounded-control px-3 text-sm font-semibold text-muted hover:bg-subtle hover:text-fg max-sm:min-w-11`}
+      >
+        <SortChoices
+          order={order}
+          onOrder={(next) => {
+            setOrder(next);
+            saveListOrder(next);
+          }}
+        />
+      </Pill>
+    ) : null;
   // A trashed record's purge date, short (D318).
   const purged = (at: number | undefined) =>
     at === undefined ? undefined : format(m.vault.purgedOn, { date: shortDate(language, at) });
@@ -344,7 +437,6 @@ export function ItemList({
                 // A new list closes the sheet, a folder just created included.
                 key={list.name === 'folder' ? hex(list.id) : list.name}
                 data-testid="folder-pill"
-                icon="folder"
                 label={
                   list.name === 'folder'
                     ? (findNode(tree, list.id)?.folder?.name ?? m.vault.folders)
@@ -403,6 +495,16 @@ export function ItemList({
                 </div>
               </Pill>
             ) : null}
+            {layout === 'mobile' ? sort : null}
+          </div>
+        ) : null}
+        {layout !== 'mobile' && sort ? (
+          <div className="flex items-center justify-between gap-2 ps-1">
+            {/* Seen only: the list read next announces its length (D245). */}
+            <span aria-hidden="true" className="text-sm text-muted">
+              {format(m.vault.itemCount, { count: String(items.length) })}
+            </span>
+            {sort}
           </div>
         ) : null}
       </div>
@@ -628,13 +730,12 @@ export function ItemList({
             const first = before === undefined || (sections && starred(before) !== inFavorites);
             const title = inFavorites
               ? m.vault.favorites
-              : layout === 'mobile'
+              : lettered
                 ? group
                 : sections
                   ? m.vault.otherItems
                   : undefined;
-            const starts =
-              first || (layout === 'mobile' && !inFavorites && letter(before.name) !== group);
+            const starts = first || (lettered && !inFavorites && letter(before.name) !== group);
             return title !== undefined && starts
               ? [
                   <li

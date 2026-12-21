@@ -366,7 +366,7 @@ export function Overflow({
 }
 
 /** The look of a list filter's pill. */
-export const PILL = `${TARGET} inline-flex min-w-0 items-center gap-2 rounded-full border border-line bg-raised px-3 text-sm hover:bg-subtle`;
+export const PILL = `${TARGET} inline-flex min-w-0 items-center gap-2 rounded-full border border-line bg-raised px-3 text-sm hover:bg-subtle max-sm:gap-1 max-sm:px-2`;
 
 /**
  * A list filter's pill (D254): its choices open below it in a native popover, or as a bottom sheet
@@ -377,6 +377,7 @@ export function Pill({
   label,
   icon,
   on,
+  bare = false,
   children,
   ...props
 }: ComponentProps<'button'> & {
@@ -384,6 +385,8 @@ export function Pill({
   readonly icon?: IconName;
   /** A choice other than all is in force. */
   readonly on: boolean;
+  /** The icon alone: the caller names it with `aria-label`. */
+  readonly bare?: boolean;
   readonly children: ReactNode;
 }) {
   const sheet = useLayout() === 'mobile';
@@ -426,8 +429,12 @@ export function Pill({
         {...props}
       >
         {icon ? <Icon name={icon} className="shrink-0" /> : null}
-        <span className="truncate">{label}</span>
-        <Icon name="chevron-down" className="shrink-0" />
+        {bare ? null : (
+          <>
+            <span className="truncate">{label}</span>
+            <Icon name="chevron-down" className="shrink-0" />
+          </>
+        )}
       </button>
       <div
         ref={popover}

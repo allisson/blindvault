@@ -14,6 +14,15 @@ const PATHS = {
       <path d="M6 4v4" />
     </>
   ),
+  'arrow-down-wide-narrow': (
+    <>
+      <path d="m3 16 4 4 4-4" />
+      <path d="M7 20V4" />
+      <path d="M11 4h10" />
+      <path d="M11 8h7" />
+      <path d="M11 12h4" />
+    </>
+  ),
   'arrow-left': (
     <>
       <path d="m12 19-7-7 7-7" />
