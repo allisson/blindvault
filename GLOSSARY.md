@@ -78,6 +78,21 @@ A flat label that classifies items across folders.
 _pt-BR_: tag
 _Avoid_: label, category
 
+**Favorite**:
+An item the user marked to find first, on every device.
+_pt-BR_: favorito
+_Avoid_: starred item, pinned item
+
+**Password health**:
+Which logins hold a weak password or a repeated one.
+_pt-BR_: saúde das senhas
+_Avoid_: security score, audit, watchtower
+
+**Repeated password**:
+A password that two or more logins outside the trash hold with exactly the same value.
+_pt-BR_: senha repetida
+_Avoid_: reused password, duplicate password
+
 **Read-only record**:
 A record the app shows but will not change, because its HLC is beyond the future-clock bound or, for an item, an Item Version or the Recovery Envelope, because it holds content from a newer app version.
 _pt-BR_: somente leitura
@@ -259,6 +274,11 @@ _pt-BR_: bloqueio do app oculto
 _Avoid_: background lock, blur lock
 
 ## Backup
+
+**Recovery**:
+What would be left of the vault if this device were lost: its backups, its other devices and the Recovery Phrase.
+_pt-BR_: recuperação
+_Avoid_: protection, safety score, vault health
 
 **Backup**:
 An encrypted `.bvault` file holding a full copy of the vault.

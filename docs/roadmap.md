@@ -29,6 +29,7 @@ Phase 10 Extension and Android ──► Extension and Android Gate
 Phase 11 New UX ──► New UX Gate
 Release ──► Release Gate ──► v1.0
 Phase 12 Automatic sync ──► Automatic Sync Gate
+Phase 13 Recovery and everyday use ──► Everyday Use Gate
 ```
 
 ---
@@ -642,6 +643,42 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Only the topic and opaque payloads reach a relay: no vault data, key or identity in the clear
 - [x] A relay that drops, delays, replays, injects or floods only delays sync, never authenticates a device or changes a record
 - [x] The reproducible build covers the new dependency
+
+---
+
+## Phase 13 — Recovery and everyday use
+
+**Goal:** the user knows what is left if this device is lost, finds the passwords worth changing, reaches the items they use most, and reads Devices at a glance, within the identity of D316 and with no format change (D361). Ships in a v1.x release under the compatibility of D342.
+
+### Tasks
+
+- [x] Record the scope and what stays out in the overview (D361), amending D244, and the terms in `GLOSSARY.md`: Favorite, Password health, Repeated password, Recovery
+- [x] Approve the 18 screens of the Design canvas "BlindVault: UX da Phase 13", in both themes, and freeze them in `docs/prototypes/phase-13/` as in Phase 11: a PNG of each artboard in both themes, the `.dc.html` sources and a `README.md` mapping each artboard to its task
+- [x] Measure the strength estimate over a large vault on a phone, before the Password health screen fixes how it shows progress
+  - Measured on a Galaxy A54 (Android 16, Chrome 159) over 1,000 synthetic passwords (40% word and year, 50% random of 20 characters, 10% passphrases), the dictionaries set once: 20 s, 20 ms each on average. Headless Chromium on an Apple M1 takes 7 s. The screen needs progress.
+  - `estimator` sets the dictionaries again on every call: 32 ms each on the phone, more than the estimate itself. A pass over the vault sets them once.
+  - One long password blocks its thread: 0.2 s on the phone for 64 random characters, 2.5 to 2.7 s for 256. Yielding between passwords is not enough to keep the UI responsive.
+  - Rating only the first 12 or 16 characters is rejected: it missed 103 and 111 of 266 weak passwords made of a repeated word.
+- [ ] Favorites: the reserved tag `★` in `record-content.md`, the star on the detail, the section and the filter in the list, the popup's order; bulk tag actions and the tag editor keep it (D361)
+- [ ] Sort by name or by last change, the choice kept in `localStorage`
+- [ ] Recovery: the screen, its three headlines, and its ways in from the status card, the phone's status line and Settings › Data
+- [ ] Password health: the screen in Settings › Security, its worker with the progress it reports (D362), and the Repeated badge on the detail
+- [ ] Devices: the list first, Pair as the one primary action, the automatic sync card, Re-admit below
+- [ ] Copy in en and pt-BR with the glossary's terms; section 13 of the overview amended with each screen
+- [ ] The negative tests of CRYPTO-INV-035 (D362), and any other new invariant in `security-invariants.md`
+- [ ] Audit of every new or changed screen at 375, 800 and 1280 px in both themes, the extension in Chrome and Firefox, and the Android app, as in D312–D314
+- [ ] README screenshots retaken: the current ones still show the Preview badge removed in D342
+- [ ] Release v1.x for a hands-on test
+
+### Everyday Use Gate
+
+- [ ] axe, `keyboard.spec.ts`, `screen-reader.spec.ts` and `layout.spec.ts` cover every new screen and control, in both themes at the three widths
+- [ ] No format changes: the frozen backups still restore, and v1.3.1 opens and edits an item marked as a favorite, keeping the mark
+- [ ] The Password health result is never written to storage, is gone after a lock and causes no network request; no password appears in the screen's DOM
+- [ ] Recovery never states what the app cannot verify: a test for each headline, a backup for an earlier phrase included
+- [ ] Every security warning and confirmation still shown and asserted (exact text in the e2e specs or `warnings.test.ts`)
+- [ ] CRYPTO-INV-024 and clipboard clearing (D54, D151) still asserted on the changed rows and the popup
+- [ ] The owner approves the release after a hands-on test
 
 ---
 

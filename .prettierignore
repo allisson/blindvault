@@ -26,3 +26,6 @@ tests/fixtures/imports/
 
 # The Phase 11 prototype, frozen as the owner approved it (D316).
 docs/prototypes/phase-11/
+
+# The Phase 13 prototype, frozen as the owner approved it (D361).
+docs/prototypes/phase-13/
