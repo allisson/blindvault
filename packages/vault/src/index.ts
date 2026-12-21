@@ -52,6 +52,7 @@ export {
   ATTACHMENT_NAME_MAX,
   type AttachmentValue,
   type Field,
+  FAVORITE_TAG,
   type Item,
   type ItemReading,
   LABEL_MAX,
@@ -63,6 +64,7 @@ export {
   TITLE_MAX,
   attachmentMediaType,
   attachmentName,
+  isFavorite,
   isValidDate,
   isValidSeedPhrase,
   itemToCbor,
@@ -71,6 +73,7 @@ export {
   passkeyUserName,
   readItem,
   seedPhraseChecksumValid,
+  shownTags,
 } from './item';
 export { fieldUrl, fillablePage, itemMatches, matchingUrl } from './match';
 export { isPublicSuffix, registrableDomain } from './psl/psl';

@@ -1,12 +1,16 @@
 import {
   AttachmentCorruptError,
   type AttachmentValue,
+  BulkBlockedError,
   ContentInvalidError,
+  FAVORITE_TAG,
   type Field,
   type Item,
   type PasskeyValue,
   type VaultSession,
+  isFavorite,
   seedPhraseChecksumValid,
+  shownTags,
 } from '@blindvault/vault';
 import { type ReactNode, useEffect, useId, useState } from 'react';
 
@@ -329,6 +333,7 @@ export function ItemDetail({
   const [error, setError] = useState<string>();
   const [working, setWorking] = useState(false);
   const toast = useToast();
+  const mobile = useLayout() === 'mobile';
   const sitePasskeysOff = useSitePasskeysOff();
   const view = session.item(id);
   if (!view) return null;
@@ -350,6 +355,29 @@ export function ItemDetail({
       (e: unknown) => {
         setWorking(false);
         setError(writeError(e, m));
+      },
+    );
+  };
+  const favorite = item !== undefined && isFavorite(item);
+  // The item stays open, and the button enabled, so the focus stays on it (D361).
+  const toggleFavorite = () => {
+    if (working) return;
+    setWorking(true);
+    setError(undefined);
+    const write = favorite
+      ? session.removeTag([id], FAVORITE_TAG)
+      : session.addTag([id], FAVORITE_TAG);
+    write.then(
+      () => {
+        setWorking(false);
+        onChange();
+        toast(favorite ? m.items.unfavorited : m.items.favorited);
+      },
+      (e: unknown) => {
+        setWorking(false);
+        const full =
+          e instanceof BulkBlockedError && e.records.some((r) => r.reason === 'tag-limit');
+        setError(full ? m.items.favoriteTagLimit : writeError(e, m));
       },
     );
   };
@@ -461,7 +489,7 @@ export function ItemDetail({
                   }}
                 />
               ) : null}
-              {item.tags.map((tag) => (
+              {shownTags(item).map((tag) => (
                 <Chip key={tag} icon="tag" label={m.items.tags} text={tag} />
               ))}
             </ul>
@@ -481,16 +509,32 @@ export function ItemDetail({
                 {m.items.restore}
               </Button>
             ) : (
-              <Button
-                variant="secondary"
-                disabled={working}
-                onClick={() => {
-                  nav.open({ name: 'edit', id });
-                }}
-              >
-                <Icon name="pencil" className="me-2" />
-                {m.items.edit}
-              </Button>
+              <>
+                <Button
+                  variant="secondary"
+                  className={mobile ? 'px-3!' : ''}
+                  aria-pressed={favorite}
+                  aria-label={mobile ? m.items.favorite : undefined}
+                  title={mobile ? m.items.favorite : undefined}
+                  onClick={toggleFavorite}
+                >
+                  <Icon
+                    name="star"
+                    className={`${mobile ? '' : 'me-2'} ${favorite ? 'fill-current text-accent-text' : ''}`}
+                  />
+                  {mobile ? null : m.items.favorite}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={working}
+                  onClick={() => {
+                    nav.open({ name: 'edit', id });
+                  }}
+                >
+                  <Icon name="pencil" className="me-2" />
+                  {m.items.edit}
+                </Button>
+              </>
             )}
             {!view.inTrash ? (
               // Out of the trash, History is always there, so the menu is never empty.

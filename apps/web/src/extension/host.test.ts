@@ -130,6 +130,18 @@ describe('searchLogins (D286)', () => {
     ]);
   });
 
+  it('puts the favorites first, before the cut (D361)', () => {
+    const last = login(200, 'Zebra', []);
+    const star = { ...last, item: { ...last.item, tags: ['★'] } } as ItemView;
+    const many = Array.from({ length: SEARCH_MAX + 5 }, (_, i) =>
+      login(i, `Site ${String(i)}`, []),
+    );
+    const found = searchLogins([...many, star], '');
+    expect(found).toHaveLength(SEARCH_MAX);
+    expect(found[0]).toEqual({ itemId: hexOf(200), title: 'Zebra', favorite: true, fields: [] });
+    expect(found[1]).not.toHaveProperty('favorite');
+  });
+
   it('needs every term', () => {
     expect(searchLogins(ITEMS, 'mail ana').map((f) => f.title)).toEqual(['Mail']);
     expect(searchLogins(ITEMS, 'mail bank')).toEqual([]);

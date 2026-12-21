@@ -5,10 +5,12 @@ import { type CborMap, type CborValue, encodeCbor, initCrypto } from '@blindvaul
 import { ContentInvalidError } from './errors';
 import { deviceToCbor, folderToCbor, readDevice } from './folder';
 import {
+  FAVORITE_TAG,
   type Item,
   attachmentMediaType,
   attachmentName,
   citedBlobIds,
+  isFavorite,
   isValidDate,
   isValidSeedPhrase,
   itemToCbor,
@@ -17,6 +19,7 @@ import {
   passkeyUserName,
   readItem,
   seedPhraseChecksumValid,
+  shownTags,
 } from './item';
 import { readLocalConfig, readLocalConfigEncrypted } from './local-config';
 import { TEMPLATES, roleOf, template } from './templates';
@@ -25,6 +28,24 @@ import { codePointLength } from './text';
 beforeAll(initCrypto);
 
 const ID = new Uint8Array(16).fill(7);
+
+describe('the favorite mark (record-content.md §3, D361)', () => {
+  it('is stored as one ordinary tag, whatever is beside it', () => {
+    expect(normalizeTags([FAVORITE_TAG, 'work', FAVORITE_TAG])).toEqual(['work', FAVORITE_TAG]);
+    const item = { ...login, tags: normalizeTags(['work', FAVORITE_TAG]) };
+    expect(readItem(itemToCbor(item, false), false)).toEqual({ readOnly: false, item });
+  });
+
+  it('is told from the tags shown, and from other stars', () => {
+    expect(isFavorite({ tags: ['work', FAVORITE_TAG] })).toBe(true);
+    expect(shownTags({ tags: ['work', FAVORITE_TAG] })).toEqual(['work']);
+    for (const tag of ['⭐', '☆', '★★', 'work']) {
+      expect(isFavorite({ tags: [tag] })).toBe(false);
+      expect(shownTags({ tags: [tag] })).toEqual([tag]);
+    }
+  });
+});
+
 const login: Item = {
   templateId: 'login',
   templateVersion: 1,

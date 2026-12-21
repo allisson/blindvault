@@ -1,4 +1,4 @@
-import { type VaultSession } from '@blindvault/vault';
+import { type VaultSession, shownTags } from '@blindvault/vault';
 import { useId, useState } from 'react';
 
 import { folderRows } from '../app/folders';
@@ -81,11 +81,13 @@ export function BulkActions({
 
   const collator = new Intl.Collator(language);
   const folders = form === 'move' ? folderRows(session.tree(collator.compare)) : [];
-  // The tags of the marked items, for Remove tag: one per case-insensitive name.
+  // The tags of the marked items, for Remove tag: one per case-insensitive name,
+  // without the favorite mark (D361).
   const held = new Map<string, string>();
   if (form === 'remove') {
     for (const id of marked) {
-      for (const t of session.item(id)?.item?.tags ?? []) held.set(t.toLowerCase(), t);
+      const item = session.item(id)?.item;
+      for (const t of item ? shownTags(item) : []) held.set(t.toLowerCase(), t);
     }
   }
   const tags = [...held.values()].sort(collator.compare);

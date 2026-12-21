@@ -79,6 +79,14 @@ describe('the popup’s messages (extension.md §4, D286)', () => {
     });
   });
 
+  it('reads a favorite, and refuses a mark that is not one (D361)', async () => {
+    const item = { itemId: 'a'.repeat(32), title: 'Mail', fields: ['password'] };
+    const answers = (favorite: unknown) =>
+      runtime((m) => ok(m, { items: [{ ...item, favorite }] }));
+    await expect(search(answers(true).r, '')).resolves.toEqual([{ ...item, favorite: true }]);
+    await expect(search(answers('yes').r, '')).resolves.toBeUndefined();
+  });
+
   it('refuses a malformed item list', async () => {
     const bad = [{ itemId: 'a', title: 'Mail', fields: ['notes'] }];
     await expect(search(runtime((m) => ok(m, { items: bad })).r, '')).resolves.toBeUndefined();

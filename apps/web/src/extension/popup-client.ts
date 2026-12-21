@@ -87,6 +87,7 @@ function found(value: unknown): value is Found {
     typeof f.itemId === 'string' &&
     typeof f.title === 'string' &&
     (f.username === undefined || typeof f.username === 'string') &&
+    (f.favorite === undefined || f.favorite === true) &&
     Array.isArray(f.fields) &&
     f.fields.every((c) => (COPYABLE as readonly unknown[]).includes(c))
   );

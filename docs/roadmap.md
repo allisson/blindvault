@@ -659,7 +659,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
   - `estimator` sets the dictionaries again on every call: 32 ms each on the phone, more than the estimate itself. A pass over the vault sets them once.
   - One long password blocks its thread: 0.2 s on the phone for 64 random characters, 2.5 to 2.7 s for 256. Yielding between passwords is not enough to keep the UI responsive.
   - Rating only the first 12 or 16 characters is rejected: it missed 103 and 111 of 266 weak passwords made of a repeated word.
-- [ ] Favorites: the reserved tag `★` in `record-content.md`, the star on the detail, the section and the filter in the list, the popup's order; bulk tag actions and the tag editor keep it (D361)
+- [x] Favorites: the reserved tag `★` in `record-content.md`, the star on the detail, the section and the filter in the list, the popup's order; bulk tag actions and the tag editor keep it (D361)
 - [ ] Sort by name or by last change, the choice kept in `localStorage`
 - [ ] Recovery: the screen, its three headlines, and its ways in from the status card, the phone's status line and Settings › Data
 - [ ] Password health: the screen in Settings › Security, its worker with the progress it reports (D362), and the Repeated badge on the detail

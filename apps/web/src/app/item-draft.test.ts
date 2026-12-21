@@ -2,6 +2,7 @@ import { initCrypto, openBlob } from '@blindvault/crypto';
 import {
   type AttachmentValue,
   ContentInvalidError,
+  FAVORITE_TAG,
   type Item,
   TITLE_MAX,
   itemToCbor,
@@ -60,6 +61,31 @@ function last(draft: Draft): DraftField {
 }
 
 const SEED = `${'abandon '.repeat(11)}about`;
+
+describe('a favorite in the editor (D361)', () => {
+  const item: Item = {
+    templateId: 'login',
+    templateVersion: 1,
+    title: 'Harbor',
+    fields: [],
+    tags: ['work', FAVORITE_TAG],
+  };
+
+  it('leaves the mark out of the tags and keeps it when they change', () => {
+    const draft = draftOf(item);
+    expect(draft.tags).toBe('work');
+    expect(ok(draft).tags).toEqual(item.tags);
+    expect(ok({ ...draft, tags: '' }).tags).toEqual([FAVORITE_TAG]);
+    expect(ok({ ...draftOf({ ...item, tags: ['work'] }), tags: 'home' }).tags).toEqual(['home']);
+  });
+
+  it('counts the mark among the 32 tags, and says so', () => {
+    const tags = (n: number) => Array.from({ length: n }, (_, i) => `t${String(i)}`).join(',');
+    expect(ok({ ...draftOf(item), tags: tags(31) }).tags).toHaveLength(32);
+    expect(errors({ ...draftOf(item), tags: tags(32) }).tags).toBe('too-many-favorite');
+    expect(errors({ ...login(), title: 'x', tags: tags(33) }).tags).toBe('too-many');
+  });
+});
 
 describe('item drafts (record-content.md §3, §4)', () => {
   it('starts a new item with the template roles, in order, empty', () => {

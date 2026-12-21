@@ -1,4 +1,4 @@
-import { type Item, type TreeItem, type VaultSession } from '@blindvault/vault';
+import { type Item, type TreeItem, type VaultSession, isFavorite } from '@blindvault/vault';
 import {
   type ReactNode,
   type RefObject,
@@ -21,7 +21,7 @@ import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
 import { BulkActions } from './BulkActions';
-import { Button, INPUT, Pill, ROW, describedBy } from './components';
+import { Button, INPUT, PILL, Pill, ROW, describedBy } from './components';
 import { useFinePointer, useLayout } from './hooks';
 import { Icon } from './icons';
 import { FirstSteps } from './FirstSteps';
@@ -41,6 +41,10 @@ interface Row {
 }
 
 type Template = keyof Messages['templates'];
+/** A type, or the favorites (D361): one filter at a time. */
+type Filter = Template | 'favorites';
+
+const starred = (row: Row) => row.item !== undefined && isFavorite(row.item);
 
 /** The list shown: every item not in the trash, one folder's contents, or the trash. */
 export function ItemList({
@@ -68,7 +72,7 @@ export function ItemList({
   const layout = useLayout();
   const fine = useFinePointer();
   // In memory, kept across lists; a type the list shown lacks falls back to all (D245).
-  const [type, setType] = useState<Template>();
+  const [type, setType] = useState<Filter>();
   const { copy } = useCopy(session.preferences.clipboardClearSeconds);
   const screen = useSyncExternalStore(nav.subscribe, nav.current);
   const list = useSyncExternalStore(nav.subscribe, nav.list);
@@ -138,7 +142,10 @@ export function ItemList({
     );
   } else {
     items = treeItems(tree).map(named);
-    items.sort((a, b) => collator.compare(a.name, b.name));
+    // Favorites first (D361).
+    items.sort(
+      (a, b) => Number(starred(b)) - Number(starred(a)) || collator.compare(a.name, b.name),
+    );
   }
   const selected =
     screen.name === 'item' || screen.name === 'edit' || screen.name === 'history'
@@ -149,9 +156,20 @@ export function ItemList({
   // In the templates' order; an unknown template is counted in All only.
   const types = (Object.keys(m.templates) as Template[]).filter((t) => counts.has(t));
   // Applied only while its pill shows, so no item is ever hidden by a filter out of sight.
-  const filter = types.length > 1 && type !== undefined && counts.has(type) ? type : undefined;
   const all = items.length;
-  if (filter !== undefined) items = items.filter((row) => row.type === filter);
+  // Favorites have their place, and their filter, in All items only (D361). A phone's pill stays
+  // with no favorite, to say how to mark one.
+  const everything = list.name === 'vault' && !searching;
+  const favorites = everything ? items.filter(starred).length : 0;
+  const favoritesFilter = favorites > 0 || (everything && all > 0 && layout === 'mobile');
+  const filterShown =
+    type === 'favorites'
+      ? favoritesFilter
+      : types.length > 1 && type !== undefined && counts.has(type);
+  const filter = filterShown ? type : undefined;
+  if (filter === 'favorites') items = items.filter(starred);
+  else if (filter !== undefined) items = items.filter((row) => row.type === filter);
+  const sections = everything && filter !== 'favorites' && items.some(starred);
   const nothing = items.length + subfolders.length + trashedFolders.length === 0;
   // Marks belong to the list as shown: another list, search or filter starts with none (D347).
   const scope = marksScope(list, query, filter);
@@ -186,9 +204,15 @@ export function ItemList({
   const folderPill = layout === 'mobile' && list.name !== 'trash';
   // A desktop shows the types as chips, always in sight; a tablet and a phone as a pill (D316).
   const chips = layout === 'desktop';
-  const typeName = (t: Template | undefined) =>
-    t === undefined ? m.vault.allTypes : m.templates[t];
-  const typeCount = (t: Template | undefined) => (t === undefined ? all : counts.get(t));
+  const typeName = (t: Filter | undefined) =>
+    t === undefined ? m.vault.allTypes : t === 'favorites' ? m.vault.favorites : m.templates[t];
+  const typeCount = (t: Filter | undefined) =>
+    t === undefined ? all : t === 'favorites' ? favorites : counts.get(t);
+  const chipList: readonly (Filter | undefined)[] = [
+    undefined,
+    ...(favorites > 0 ? (['favorites'] as const) : []),
+    ...(types.length > 1 ? types : []),
+  ];
   // A trashed record's purge date, short (D318).
   const purged = (at: number | undefined) =>
     at === undefined ? undefined : format(m.vault.purgedOn, { date: shortDate(language, at) });
@@ -280,9 +304,9 @@ export function ItemList({
             </div>
           </>
         ) : null}
-        {types.length > 1 && chips ? (
+        {chips && chipList.length > 1 ? (
           <div role="group" aria-label={m.vault.filterType} className="flex flex-wrap gap-2">
-            {[undefined, ...types].map((t) => (
+            {chipList.map((t) => (
               <button
                 key={t ?? ''}
                 type="button"
@@ -292,14 +316,29 @@ export function ItemList({
                   setType(t);
                 }}
               >
+                {t === 'favorites' ? <Icon name="star" className="size-3.5!" /> : null}
                 {/* The count is in the name, as seen, so a chip is never named as a template is. */}
                 {typeName(t)} {typeCount(t)}
               </button>
             ))}
           </div>
         ) : null}
-        {folderPill || (types.length > 1 && !chips) ? (
+        {folderPill || ((types.length > 1 || favoritesFilter) && !chips) ? (
           <div className="flex gap-2">
+            {favoritesFilter ? (
+              <button
+                type="button"
+                data-testid="favorites-pill"
+                aria-pressed={filter === 'favorites'}
+                className={`${PILL} shrink-0 aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-text`}
+                onClick={() => {
+                  setType(filter === 'favorites' ? undefined : 'favorites');
+                }}
+              >
+                <Icon name="star" className="shrink-0" />
+                <span className="truncate">{m.vault.favorites}</span>
+              </button>
+            ) : null}
             {folderPill ? (
               <Pill
                 // A new list closes the sheet, a folder just created included.
@@ -308,8 +347,8 @@ export function ItemList({
                 icon="folder"
                 label={
                   list.name === 'folder'
-                    ? (findNode(tree, list.id)?.folder?.name ?? m.vault.allFolders)
-                    : m.vault.allFolders
+                    ? (findNode(tree, list.id)?.folder?.name ?? m.vault.folders)
+                    : m.vault.folders
                 }
                 on={list.name === 'folder'}
               >
@@ -319,8 +358,11 @@ export function ItemList({
             {types.length > 1 && !chips ? (
               <Pill
                 data-testid="type-pill"
-                label={filter === undefined ? m.vault.allTypes : m.templates[filter]}
-                on={filter !== undefined}
+                // Short, so three pills fit a phone (D361); its choices say All types.
+                label={
+                  filter === undefined || filter === 'favorites' ? m.vault.types : typeName(filter)
+                }
+                on={filter !== undefined && filter !== 'favorites'}
               >
                 {/* The counts are seen only: the list read next announces its length (D245). */}
                 <div role="group" aria-label={m.vault.filterType} className="flex flex-col gap-1">
@@ -401,7 +443,24 @@ export function ItemList({
           menu={menu}
         />
       ) : null}
-      {!nothing ? null : empty === undefined ? (
+      {!nothing ? null : filter === 'favorites' ? (
+        <div className="flex flex-col items-center gap-2 px-2 py-12 text-center">
+          <span className="mb-2 flex size-14 items-center justify-center rounded-card bg-accent-soft text-accent-text">
+            <Icon name="star" className="size-6!" />
+          </span>
+          <p className="text-lg font-semibold">{m.vault.noFavorites}</p>
+          <p className="text-sm text-muted">{m.vault.noFavoritesHint}</p>
+          <Button
+            variant="secondary"
+            className="mt-2"
+            onClick={() => {
+              setType(undefined);
+            }}
+          >
+            {m.vault.showAll}
+          </Button>
+        </div>
+      ) : empty === undefined ? (
         // A phone's list holds the first steps; a wider screen shows them in the detail (D316).
         layout === 'mobile' ? (
           <FirstSteps session={session} nav={nav} />
@@ -562,15 +621,28 @@ export function ItemList({
                 />
               </li>
             );
-            // On a phone, items fall under their first letter; seen only, as the list is read.
-            return layout === 'mobile' && (i === 0 || letter(items[i - 1]?.name ?? '') !== group)
+            // Favorites fall under their own heading, and on a phone the other items under their first
+            // letter; seen only, as the list is read, where the row's star says it (D361).
+            const before = items[i - 1];
+            const inFavorites = sections && starred(row);
+            const first = before === undefined || (sections && starred(before) !== inFavorites);
+            const title = inFavorites
+              ? m.vault.favorites
+              : layout === 'mobile'
+                ? group
+                : sections
+                  ? m.vault.otherItems
+                  : undefined;
+            const starts =
+              first || (layout === 'mobile' && !inFavorites && letter(before.name) !== group);
+            return title !== undefined && starts
               ? [
                   <li
                     key={`letter-${id}`}
                     aria-hidden="true"
                     className="px-2 pt-3 pb-1 text-xs font-semibold text-muted"
                   >
-                    {group}
+                    {title}
                   </li>,
                   entry,
                 ]
