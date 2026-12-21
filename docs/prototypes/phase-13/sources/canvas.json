@@ -1,0 +1,417 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-21T12:00:00Z"
+ },
+ "title": "BlindVault: UX da Phase 13",
+ "launch": {
+  "view": "canvas",
+  "page": "claro"
+ },
+ "pages": [
+  {
+   "id": "claro",
+   "name": "Tema claro"
+  },
+  {
+   "id": "escuro",
+   "name": "Tema escuro"
+  }
+ ],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 880,
+   "title": "Recuperação: outra cópia recente",
+   "page": "claro"
+  },
+  "Recuperacao-so-este.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 390,
+   "h": 1200,
+   "title": "Recuperação: só este aparelho",
+   "page": "claro"
+  },
+  "Recuperacao-frase-antiga.dc.html": {
+   "x": 1830,
+   "y": 0,
+   "w": 390,
+   "h": 1270,
+   "title": "Recuperação: backup da frase antiga",
+   "page": "claro"
+  },
+  "Recuperacao-tablet.dc.html": {
+   "x": 2300,
+   "y": 0,
+   "w": 800,
+   "h": 940,
+   "title": "Recuperação (tablet)",
+   "page": "claro"
+  },
+  "Configuracoes.dc.html": {
+   "x": 3180,
+   "y": 0,
+   "w": 1280,
+   "h": 880,
+   "title": "Configurações: duas linhas novas",
+   "page": "claro"
+  },
+  "Saude.dc.html": {
+   "x": 0,
+   "y": 1694,
+   "w": 1280,
+   "h": 880,
+   "title": "Saúde das senhas",
+   "page": "claro"
+  },
+  "Saude-celular.dc.html": {
+   "x": 1360,
+   "y": 1694,
+   "w": 390,
+   "h": 980,
+   "title": "Saúde das senhas (celular)",
+   "page": "claro"
+  },
+  "Saude-vazia.dc.html": {
+   "x": 1830,
+   "y": 1694,
+   "w": 390,
+   "h": 844,
+   "title": "Nada a corrigir",
+   "page": "claro"
+  },
+  "Item-repetida.dc.html": {
+   "x": 2300,
+   "y": 1694,
+   "w": 1280,
+   "h": 880,
+   "title": "Item com senha repetida",
+   "page": "claro"
+  },
+  "Lista.dc.html": {
+   "x": 0,
+   "y": 3098,
+   "w": 1280,
+   "h": 880,
+   "title": "Lista com favoritos",
+   "page": "claro"
+  },
+  "Lista-celular.dc.html": {
+   "x": 1360,
+   "y": 3098,
+   "w": 390,
+   "h": 1040,
+   "title": "Lista com favoritos (celular)",
+   "page": "claro"
+  },
+  "Ordenar.dc.html": {
+   "x": 1830,
+   "y": 3098,
+   "w": 390,
+   "h": 844,
+   "title": "Ordenar itens",
+   "page": "claro"
+  },
+  "Item-favorito.dc.html": {
+   "x": 2300,
+   "y": 3098,
+   "w": 390,
+   "h": 844,
+   "title": "Estrela no item",
+   "page": "claro"
+  },
+  "Favoritos-vazio.dc.html": {
+   "x": 2770,
+   "y": 3098,
+   "w": 390,
+   "h": 844,
+   "title": "Sem favoritos",
+   "page": "claro"
+  },
+  "Popup.dc.html": {
+   "x": 3240,
+   "y": 3098,
+   "w": 460,
+   "h": 640,
+   "title": "Popup da extensão",
+   "page": "claro"
+  },
+  "Aparelhos.dc.html": {
+   "x": 0,
+   "y": 4562,
+   "w": 1280,
+   "h": 880,
+   "title": "Aparelhos: sincronização automática ligada",
+   "page": "claro"
+  },
+  "Aparelhos-celular.dc.html": {
+   "x": 1360,
+   "y": 4562,
+   "w": 390,
+   "h": 1130,
+   "title": "Aparelhos: automática desligada",
+   "page": "claro"
+  },
+  "Aparelhos-um.dc.html": {
+   "x": 1830,
+   "y": 4562,
+   "w": 390,
+   "h": 900,
+   "title": "Só um aparelho",
+   "page": "claro"
+  },
+  "Main-escuro.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 880,
+   "title": "Recuperação: outra cópia recente (escuro)",
+   "page": "escuro"
+  },
+  "Recuperacao-so-este-escuro.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 390,
+   "h": 1200,
+   "title": "Recuperação: só este aparelho (escuro)",
+   "page": "escuro"
+  },
+  "Recuperacao-frase-antiga-escuro.dc.html": {
+   "x": 1830,
+   "y": 0,
+   "w": 390,
+   "h": 1270,
+   "title": "Recuperação: backup da frase antiga (escuro)",
+   "page": "escuro"
+  },
+  "Recuperacao-tablet-escuro.dc.html": {
+   "x": 2300,
+   "y": 0,
+   "w": 800,
+   "h": 940,
+   "title": "Recuperação (tablet) (escuro)",
+   "page": "escuro"
+  },
+  "Configuracoes-escuro.dc.html": {
+   "x": 3180,
+   "y": 0,
+   "w": 1280,
+   "h": 880,
+   "title": "Configurações: duas linhas novas (escuro)",
+   "page": "escuro"
+  },
+  "Saude-escuro.dc.html": {
+   "x": 0,
+   "y": 1694,
+   "w": 1280,
+   "h": 880,
+   "title": "Saúde das senhas (escuro)",
+   "page": "escuro"
+  },
+  "Saude-celular-escuro.dc.html": {
+   "x": 1360,
+   "y": 1694,
+   "w": 390,
+   "h": 980,
+   "title": "Saúde das senhas (celular) (escuro)",
+   "page": "escuro"
+  },
+  "Saude-vazia-escuro.dc.html": {
+   "x": 1830,
+   "y": 1694,
+   "w": 390,
+   "h": 844,
+   "title": "Nada a corrigir (escuro)",
+   "page": "escuro"
+  },
+  "Item-repetida-escuro.dc.html": {
+   "x": 2300,
+   "y": 1694,
+   "w": 1280,
+   "h": 880,
+   "title": "Item com senha repetida (escuro)",
+   "page": "escuro"
+  },
+  "Lista-escuro.dc.html": {
+   "x": 0,
+   "y": 3098,
+   "w": 1280,
+   "h": 880,
+   "title": "Lista com favoritos (escuro)",
+   "page": "escuro"
+  },
+  "Lista-celular-escuro.dc.html": {
+   "x": 1360,
+   "y": 3098,
+   "w": 390,
+   "h": 1040,
+   "title": "Lista com favoritos (celular) (escuro)",
+   "page": "escuro"
+  },
+  "Ordenar-escuro.dc.html": {
+   "x": 1830,
+   "y": 3098,
+   "w": 390,
+   "h": 844,
+   "title": "Ordenar itens (escuro)",
+   "page": "escuro"
+  },
+  "Item-favorito-escuro.dc.html": {
+   "x": 2300,
+   "y": 3098,
+   "w": 390,
+   "h": 844,
+   "title": "Estrela no item (escuro)",
+   "page": "escuro"
+  },
+  "Favoritos-vazio-escuro.dc.html": {
+   "x": 2770,
+   "y": 3098,
+   "w": 390,
+   "h": 844,
+   "title": "Sem favoritos (escuro)",
+   "page": "escuro"
+  },
+  "Popup-escuro.dc.html": {
+   "x": 3240,
+   "y": 3098,
+   "w": 460,
+   "h": 640,
+   "title": "Popup da extensão (escuro)",
+   "page": "escuro"
+  },
+  "Aparelhos-escuro.dc.html": {
+   "x": 0,
+   "y": 4562,
+   "w": 1280,
+   "h": 880,
+   "title": "Aparelhos: sincronização automática ligada (escuro)",
+   "page": "escuro"
+  },
+  "Aparelhos-celular-escuro.dc.html": {
+   "x": 1360,
+   "y": 4562,
+   "w": 390,
+   "h": 1130,
+   "title": "Aparelhos: automática desligada (escuro)",
+   "page": "escuro"
+  },
+  "Aparelhos-um-escuro.dc.html": {
+   "x": 1830,
+   "y": 4562,
+   "w": 390,
+   "h": 900,
+   "title": "Só um aparelho (escuro)",
+   "page": "escuro"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Recuperacao-so-este.dc.html",
+  "Recuperacao-frase-antiga.dc.html",
+  "Recuperacao-tablet.dc.html",
+  "Configuracoes.dc.html",
+  "Saude.dc.html",
+  "Saude-celular.dc.html",
+  "Saude-vazia.dc.html",
+  "Item-repetida.dc.html",
+  "Lista.dc.html",
+  "Lista-celular.dc.html",
+  "Ordenar.dc.html",
+  "Item-favorito.dc.html",
+  "Favoritos-vazio.dc.html",
+  "Popup.dc.html",
+  "Aparelhos.dc.html",
+  "Aparelhos-celular.dc.html",
+  "Aparelhos-um.dc.html",
+  "Main-escuro.dc.html",
+  "Recuperacao-so-este-escuro.dc.html",
+  "Recuperacao-frase-antiga-escuro.dc.html",
+  "Recuperacao-tablet-escuro.dc.html",
+  "Configuracoes-escuro.dc.html",
+  "Saude-escuro.dc.html",
+  "Saude-celular-escuro.dc.html",
+  "Saude-vazia-escuro.dc.html",
+  "Item-repetida-escuro.dc.html",
+  "Lista-escuro.dc.html",
+  "Lista-celular-escuro.dc.html",
+  "Ordenar-escuro.dc.html",
+  "Item-favorito-escuro.dc.html",
+  "Favoritos-vazio-escuro.dc.html",
+  "Popup-escuro.dc.html",
+  "Aparelhos-escuro.dc.html",
+  "Aparelhos-celular-escuro.dc.html",
+  "Aparelhos-um-escuro.dc.html"
+ ],
+ "notes": {
+  "claro-t0": {
+   "x": 0,
+   "y": -300,
+   "text": "Recuperação",
+   "kind": "title1",
+   "maxW": 4460,
+   "page": "claro"
+  },
+  "claro-t1": {
+   "x": 0,
+   "y": 1394,
+   "text": "Saúde das senhas",
+   "kind": "title1",
+   "maxW": 3580,
+   "page": "claro"
+  },
+  "claro-t2": {
+   "x": 0,
+   "y": 2798,
+   "text": "Acesso rápido",
+   "kind": "title1",
+   "maxW": 3700,
+   "page": "claro"
+  },
+  "claro-t3": {
+   "x": 0,
+   "y": 4262,
+   "text": "Aparelhos",
+   "kind": "title1",
+   "maxW": 2220,
+   "page": "claro"
+  },
+  "escuro-t0": {
+   "x": 0,
+   "y": -300,
+   "text": "Recuperação",
+   "kind": "title1",
+   "maxW": 4460,
+   "page": "escuro"
+  },
+  "escuro-t1": {
+   "x": 0,
+   "y": 1394,
+   "text": "Saúde das senhas",
+   "kind": "title1",
+   "maxW": 3580,
+   "page": "escuro"
+  },
+  "escuro-t2": {
+   "x": 0,
+   "y": 2798,
+   "text": "Acesso rápido",
+   "kind": "title1",
+   "maxW": 3700,
+   "page": "escuro"
+  },
+  "escuro-t3": {
+   "x": 0,
+   "y": 4262,
+   "text": "Aparelhos",
+   "kind": "title1",
+   "maxW": 2220,
+   "page": "escuro"
+  }
+ },
+ "designSystems": []
+}
