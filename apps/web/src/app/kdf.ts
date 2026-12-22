@@ -19,20 +19,19 @@ interface TrustedTypes {
 /** The policy's rule: only `expected` becomes a script URL, so it can vouch for nothing else (D83). */
 export function onlyUrl(expected: string): (input: string) => string {
   return (input) => {
-    if (input !== expected) throw new TypeError('not the Argon2id worker');
+    if (input !== expected) throw new TypeError('not the expected worker');
     return input;
   };
 }
 
-let policy: ScriptUrlPolicy | undefined;
-
-/** The worker URL as a TrustedScriptURL where the CSP requires Trusted Types, else as is. */
-function scriptUrl(): string {
+/** A bundled worker's URL as a TrustedScriptURL where the CSP requires Trusted Types, else as is. */
+export function trustedWorkerUrl(policy: string, url: string): string {
   const factory = (globalThis as { trustedTypes?: TrustedTypes }).trustedTypes;
-  if (!factory) return workerUrl;
-  policy ??= factory.createPolicy('blindvault-kdf-worker', { createScriptURL: onlyUrl(workerUrl) });
+  if (!factory) return url;
   // The Worker constructor takes a TrustedScriptURL where the DOM types say string.
-  return policy.createScriptURL(workerUrl) as string;
+  return factory
+    .createPolicy(policy, { createScriptURL: onlyUrl(url) })
+    .createScriptURL(url) as string;
 }
 
 /** The part of a `Worker` the shared worker uses. */
@@ -152,5 +151,6 @@ export class SharedKdf {
 
 /** Starts the window's Argon2id worker; call it once, at startup. */
 export function startKdfWorker(): SharedKdf {
-  return new SharedKdf(new Worker(scriptUrl(), { type: 'module' }) as unknown as KdfWorker);
+  const url = trustedWorkerUrl('blindvault-kdf-worker', workerUrl);
+  return new SharedKdf(new Worker(url, { type: 'module' }) as unknown as KdfWorker);
 }

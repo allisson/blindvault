@@ -3,9 +3,10 @@
 // (`preloadStrength`) before the first unlock, since no code loads after it (D142, D191). A strength
 // check is not cryptographic protection.
 
-import { type Generated } from '@blindvault/crypto';
+// `import type` drops the whole import: the strength worker must not load libsodium (D362).
+import type { Generated } from '@blindvault/crypto';
 
-import { type Language } from '../i18n/messages';
+import type { Language } from '../i18n/messages';
 
 export interface Strength {
   readonly score: 0 | 1 | 2 | 3 | 4;
@@ -40,6 +41,9 @@ function importModules() {
 
 let modules: ReturnType<typeof importModules> | undefined;
 
+/** The language whose options zxcvbn-ts 3 holds: it keeps them globally. */
+let applied: Language | undefined;
+
 /** Loads the dictionaries once; the start screen waits for it (D191). */
 export async function preloadStrength(): Promise<void> {
   modules ??= importModules();
@@ -55,8 +59,9 @@ async function load(language: Language): Promise<Estimator> {
     dictionary: { ...common.dictionary, ...en.dictionary, ...pt.dictionary },
   };
   return (password) => {
-    // One options object per call: zxcvbn-ts 3 keeps its options globally.
-    core.zxcvbnOptions.setOptions(options);
+    // Setting them costs more than most ratings (D362), so only for another language.
+    if (applied !== language) core.zxcvbnOptions.setOptions(options);
+    applied = language;
     const result = core.zxcvbn(password);
     const score = result.score;
     return {

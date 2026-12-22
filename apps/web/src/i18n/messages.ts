@@ -1235,6 +1235,29 @@ const en = {
     unavailable: 'Choose at least 12 characters or 4 words, and one character set.',
     use: 'Use this password',
   },
+  health: {
+    note: 'Calculated now, on this device. The result is neither saved nor sent, and it goes when the vault locks.',
+    repeated: 'Repeated',
+    repeatedIntro:
+      'The same password in more than one login: if one site leaks it, the others are exposed.',
+    group: 'Logins with the same password: {count}',
+    weak: 'Weak',
+    weakIntro: 'Easy to guess. Change it on the site, then save the new one here.',
+    open: 'Open',
+    progress: 'Passwords checked: {done} of {total}',
+    checked: 'Logins with a password checked: {count}. The trash is left out.',
+    none: 'No weak or repeated password',
+    noBreaches:
+      'BlindVault does not look passwords up in breach lists: that would send vault data over the network.',
+    noLogins: 'No login with a password',
+    noLoginsHint: 'There is nothing to check yet. The trash is left out.',
+    failed:
+      'The passwords could not be checked for weakness, so some may be weak. Reload the app to try again.',
+    badge: 'Repeated',
+    alsoIn: 'Also used in {titles}.',
+    alsoInMany: 'Other logins that use it: {count}.',
+    show: 'See password health',
+  },
   recovery: {
     intro: 'If you lose this device today, these are the copies left.',
     headline: {
@@ -1301,6 +1324,7 @@ const en = {
       regenerate: 'Regenerate the Recovery Phrase',
       devices: 'Devices',
       copies: 'Recovery',
+      health: 'Password health',
       backup: 'Backup',
       merge: 'Merge a backup',
       import: 'Import',
@@ -2916,6 +2940,28 @@ const ptBR: Messages = {
     unavailable: 'Escolha pelo menos 12 caracteres ou 4 palavras, e um conjunto de caracteres.',
     use: 'Usar esta senha',
   },
+  health: {
+    note: 'Calculado agora, neste aparelho. O resultado não é gravado nem enviado, e some quando o cofre bloqueia.',
+    repeated: 'Repetidas',
+    repeatedIntro: 'A mesma senha em mais de um login: se um site vazar, os outros ficam expostos.',
+    group: 'Logins com a mesma senha: {count}',
+    weak: 'Fracas',
+    weakIntro: 'Fáceis de adivinhar. Troque no site e depois salve a nova aqui.',
+    open: 'Abrir',
+    progress: 'Senhas verificadas: {done} de {total}',
+    checked: 'Logins com senha verificados: {count}. A lixeira fica fora.',
+    none: 'Nenhuma senha fraca ou repetida',
+    noBreaches:
+      'O BlindVault não consulta listas de vazamentos: isso exigiria enviar dados do cofre pela rede.',
+    noLogins: 'Nenhum login com senha',
+    noLoginsHint: 'Ainda não há o que verificar. A lixeira fica fora.',
+    failed:
+      'Não foi possível verificar se há senhas fracas, então pode haver alguma. Recarregue o app para tentar de novo.',
+    badge: 'Repetida',
+    alsoIn: 'Também usada em {titles}.',
+    alsoInMany: 'Outros logins que a usam: {count}.',
+    show: 'Ver saúde das senhas',
+  },
   recovery: {
     intro: 'Se você perder este aparelho hoje, estas são as cópias que restam.',
     headline: {
@@ -2983,6 +3029,7 @@ const ptBR: Messages = {
       regenerate: 'Regenerar a Frase de Recuperação',
       devices: 'Aparelhos',
       copies: 'Recuperação',
+      health: 'Saúde das senhas',
       backup: 'Backup',
       merge: 'Mesclar um backup',
       import: 'Importar',

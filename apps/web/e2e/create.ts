@@ -95,6 +95,7 @@ export type SettingsPageName =
   | 'recovery'
   | 'devices'
   | 'copies'
+  | 'health'
   | 'backup'
   | 'merge'
   | 'import'

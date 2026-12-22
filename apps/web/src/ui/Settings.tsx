@@ -71,6 +71,7 @@ import { NewPassword } from './NewPassword';
 import { MeshResult, RelayPage } from './AutomaticSync';
 import { InviteDevice, OpenStun, ReadmitDevice, StunPage } from './Pairing';
 import { SyncDevice } from './Sync';
+import { PasswordHealth } from './PasswordHealth';
 import { Recovery, useRecovery } from './Recovery';
 import { RefoundVault } from './RefoundVault';
 import {
@@ -90,7 +91,7 @@ const GROUPS: readonly (readonly [
   readonly SettingsPage[],
 ])[] = [
   ['preferences', ['appearance', 'language', 'locking']],
-  ['security', ['password', 'passkey', 'sitePasskeys', 'recovery']],
+  ['security', ['password', 'passkey', 'sitePasskeys', 'recovery', 'health']],
   ['data', ['copies', 'backup', 'merge', 'import', 'storage']],
   ['danger', ['refound', 'erase']],
   [undefined, ['about']],
@@ -106,6 +107,7 @@ const PAGE_ICON: Readonly<Record<SettingsPage, IconName>> = {
   recovery: 'shield-check',
   regenerate: 'refresh-cw',
   copies: 'history',
+  health: 'check',
   backup: 'upload',
   merge: 'git-merge',
   import: 'download',
@@ -129,6 +131,7 @@ const BARE: ReadonlySet<SettingsPage> = new Set([
   'recovery',
   'regenerate',
   'copies',
+  'health',
   'backup',
   'merge',
   'import',
@@ -370,6 +373,7 @@ function SettingsPageView({
       <RegeneratePhrase controller={controller} session={session} onClose={leave} />
     ),
     copies: () => <Recovery controller={controller} session={session} nav={nav} />,
+    health: () => <PasswordHealth controller={controller} session={session} nav={nav} />,
     backup: () => <BackupSettings controller={controller} session={session} nav={nav} />,
     merge: () => <MergeBackup controller={controller} session={session} onClose={leave} />,
     import: () => <ImportItems controller={controller} session={session} onClose={leave} />,

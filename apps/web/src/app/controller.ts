@@ -105,6 +105,7 @@ import {
   type PayloadCheck,
   Readmitting,
 } from './pairing';
+import { type PasswordRater } from './password-health';
 import { type Ready } from './ready';
 import { StorageMonitor } from './storage-state';
 import { type StunSettings } from './stun-settings';
@@ -407,6 +408,8 @@ export interface ControllerDeps {
    * screen waits for it, and a failure keeps the vault closed.
    */
   readonly preload?: () => Promise<void>;
+  /** The strength worker of Password health (D362). */
+  readonly rater?: PasswordRater;
   readonly now?: () => number;
   readonly storage?: StorageManager;
   /** WebAuthn, for passkey unlock (§5.5); absent where the browser has none. */
@@ -1584,6 +1587,11 @@ export class VaultController {
       this.#deps.keystore !== undefined &&
       !this.#keystoreInvalidated
     );
+  }
+
+  /** The strength worker of Password health (D362); absent, the passwords cannot be checked. */
+  get rater(): PasswordRater | undefined {
+    return this.#deps.rater;
   }
 
   /** Whether this app holds the Android shell's Keystore: its unlock alternative (android.md §5). */
