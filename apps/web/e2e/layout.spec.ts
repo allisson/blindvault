@@ -217,6 +217,14 @@ test('shows the phone bottom bar labels whole on the A54, its text at 115 %, in 
     spans.filter((s) => s.scrollWidth > s.clientWidth).map((s) => s.textContent),
   );
   expect(clipped).toEqual([]);
+  // Whole, and clear of the screen's edges and of each other (D367).
+  const gaps = await labels.evaluateAll((spans) => {
+    const boxes = spans.map((s) => s.getBoundingClientRect());
+    const ends = [0, ...boxes.map((b) => b.right)];
+    const starts = [...boxes.map((b) => b.left), document.documentElement.clientWidth];
+    return starts.map((start, n) => start - (ends[n] ?? 0));
+  });
+  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
 });
 
 test('keeps About’s verification command inside its card on the A54 (D320)', async ({ page }) => {

@@ -542,9 +542,10 @@ export function VaultShell({
           {mobile && tabbed(screen) ? (
             // A wizard's screen takes the foot of a phone for its main action (D316). An open item
             // marks the list it came from (D365). The tabs take
-            // the whole width, no gap between them, so "Configurações" stays whole with the
-            // system's text at 115 % (D320).
-            <footer className="grid grid-cols-4 border-t border-line bg-raised pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] group-has-[[data-wizard]]:hidden">
+            // the whole width, no gap between them, each its label's width and an equal share of the
+            // rest, so "Configurações" stays whole and clear of the screen's edge with the system's
+            // text at 115 % (D320, D367).
+            <footer className="grid grid-cols-[repeat(4,auto)] border-t border-line bg-raised pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] group-has-[[data-wizard]]:hidden">
               {(
                 [
                   [
