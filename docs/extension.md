@@ -99,7 +99,8 @@ both archives and both manifest hashes; `docs/build.md` describes how to check a
   only, with the extension ID as `rpId` (D282). Firefox refuses WebAuthn on a `moz-extension:` page,
   so the Firefox extension unlocks by password only; the unlock-passkey settings are absent there.
 - Only one app window opens the vault, as on the web (`GLOSSARY.md`, app window). A second
-  extension tab shows the existing notice.
+  extension tab shows the existing notice. It answers no message, and neither does a tab still
+  starting, which may turn out to be that second tab: the session host answers alone.
 - Closing the session host locks the vault: its keys leave memory with the page.
 - The session host is the only place where the vault is managed (items, settings, pairing, sync,
   backup); the popup does none of this. Its "+" only asks the session host to open a new item

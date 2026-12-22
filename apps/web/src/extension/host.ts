@@ -347,8 +347,9 @@ export function hostRuntime(): HostRuntime | undefined {
 export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
   runtime.onMessage.addListener((message, sender, respond) => {
     if (!fromPage(sender, runtime, [POPUP_PAGE, CONFIRM_PAGE, ...WORKER_PAGES])) return false;
-    // A second extension tab holds no vault (§3.1): the session host answers alone.
-    if (deps.app.status.kind === 'elsewhere') return false;
+    // A second extension tab holds no vault (§3.1): the session host answers alone. A tab still
+    // starting does not know yet whether it is that second tab.
+    if (['elsewhere', 'starting'].includes(deps.app.status.kind)) return false;
     const parsed = parseRequest(message, HOST_TYPES);
     if (parsed.kind === 'other') return false;
     // Each type from the pages that send it: `command-fill` from the service worker only (§4).

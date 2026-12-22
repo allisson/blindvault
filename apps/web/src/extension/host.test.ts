@@ -671,16 +671,19 @@ describe('serveHost (extension.md §4)', () => {
     expect(respond).not.toHaveBeenCalled();
   });
 
-  it('leaves the answer to the session host from a second tab (§3.1)', () => {
-    const { r, send } = runtime();
-    const a = app(false);
-    a.status = { kind: 'elsewhere' };
-    const d = deps(a);
-    serveHost(r, d);
-    const { respond, kept } = send({ v: 1, type: 'status', id: 1 }, POPUP);
-    expect(kept).toBe(false);
-    expect(respond).not.toHaveBeenCalled();
-  });
+  it.each(['elsewhere', 'starting'] as const)(
+    'leaves the answer to the session host from a second tab that is %s (§3.1)',
+    (kind) => {
+      const { r, send } = runtime();
+      const a = app(false);
+      a.status = { kind };
+      const d = deps(a);
+      serveHost(r, d);
+      const { respond, kept } = send({ v: 1, type: 'status', id: 1 }, POPUP);
+      expect(kept).toBe(false);
+      expect(respond).not.toHaveBeenCalled();
+    },
+  );
 
   it('acknowledges a passkey request from the service worker at once (§7.7, D289)', async () => {
     const { r, send } = runtime();
