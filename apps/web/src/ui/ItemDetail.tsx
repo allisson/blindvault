@@ -27,7 +27,7 @@ import { writeError } from './errors';
 import { useLayout, useSitePasskeysOff } from './hooks';
 import { Icon, type IconName } from './icons';
 import { Avatar, TEMPLATE_ICON, known } from './ItemRow';
-import { SecretView, useCopy } from './Secret';
+import { FIELD_ACTIONS, FIELD_ROW, SecretView, useCopy } from './Secret';
 import { RepeatedNote } from './PasswordHealth';
 import { bytes } from './StorageState';
 import { WeakBadge, rated } from './Strength';
@@ -62,10 +62,10 @@ function openable(value: string): boolean {
 }
 
 /** An icon button of a field that is not secret: named by its action and the field (D254). */
-const ICON_BUTTON = `${TARGET} inline-flex min-w-10 shrink-0 items-center justify-center rounded-control text-fg hover:bg-subtle`;
+const ICON_BUTTON = `${TARGET} inline-flex min-w-10 shrink-0 items-center justify-center rounded-control text-action hover:bg-subtle`;
 
-/** The same with its text, on a desktop (D316). */
-const LABELLED_BUTTON = `${TARGET} inline-flex shrink-0 items-center rounded-control px-3 text-sm font-medium text-fg hover:bg-subtle`;
+/** The same with its text: a field's copy, and on a desktop an attachment's download (D316, D368). */
+const LABELLED_BUTTON = `${TARGET} inline-flex shrink-0 items-center rounded-control px-4 text-sm font-semibold text-action hover:bg-subtle`;
 
 /**
  * An attachment as text, with no preview (D273), and its download while this device holds its blob;
@@ -192,6 +192,7 @@ export function FieldValue({
   clearSeconds,
   session,
   blobWrites,
+  row = false,
 }: {
   readonly field: Field;
   readonly name: string;
@@ -199,9 +200,10 @@ export function FieldValue({
   readonly session: VaultSession;
   /** Changes each time a sync writes a blob (attachments.md §7). */
   readonly blobWrites: number;
+  /** Inside a `FIELD_ROW`: the parts are the grid's own. */
+  readonly row?: boolean;
 }) {
   const m = useLanguage().messages;
-  const labelled = useLayout() === 'desktop';
   const { copy, checked } = useCopy(clearSeconds);
   const { value } = field;
   if (typeof value !== 'string' && 'blobId' in value) {
@@ -213,48 +215,49 @@ export function FieldValue({
   }
   switch (field.type) {
     case 'secret':
-      return <SecretView value={value} label={name} clearSeconds={clearSeconds} />;
+      return <SecretView value={value} label={name} clearSeconds={clearSeconds} row={row} />;
     case 'seed-phrase':
       return (
-        <div className="flex flex-col gap-1">
-          <SecretView value={value} label={name} clearSeconds={clearSeconds} words />
+        <div className={row ? 'contents' : 'flex flex-col gap-1'}>
+          <SecretView value={value} label={name} clearSeconds={clearSeconds} words row={row} />
           {seedPhraseChecksumValid(value) ? null : (
-            <p className="text-sm text-warning">{m.items.checksum}</p>
+            <p className="col-span-2 text-sm text-warning">{m.items.checksum}</p>
           )}
         </div>
       );
     default:
       return (
-        <span className="flex items-center gap-1">
+        <span className={row ? 'contents' : 'flex items-center gap-1'}>
           <span className="min-w-0 flex-1 break-words whitespace-pre-wrap">{value}</span>
-          {field.type === 'url' && openable(value) ? (
-            <a
-              href={value}
-              target="_blank"
-              rel="noopener noreferrer"
-              referrerPolicy="no-referrer"
-              aria-label={`${m.items.open}: ${name}`}
-              title={m.items.open}
-              className={ICON_BUTTON}
+          <span className={row ? FIELD_ACTIONS : 'flex items-center gap-1'}>
+            {field.type === 'url' && openable(value) ? (
+              <a
+                href={value}
+                target="_blank"
+                rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
+                aria-label={`${m.items.open}: ${name}`}
+                title={m.items.open}
+                className={ICON_BUTTON}
+              >
+                <Icon name="external-link" />
+              </a>
+            ) : null}
+            <button
+              type="button"
+              aria-label={`${m.items.copy}: ${name}`}
+              className={LABELLED_BUTTON}
+              onClick={() => {
+                copy(value);
+              }}
             >
-              <Icon name="external-link" />
-            </a>
-          ) : null}
-          <button
-            type="button"
-            aria-label={`${m.items.copy}: ${name}`}
-            title={labelled ? undefined : m.items.copy}
-            className={labelled ? LABELLED_BUTTON : ICON_BUTTON}
-            onClick={() => {
-              copy(value);
-            }}
-          >
-            <Icon
-              name={checked ? 'check' : 'copy'}
-              className={`${checked ? 'text-success motion-safe:animate-pop' : ''} ${labelled ? 'me-2' : ''}`}
-            />
-            {labelled ? m.items.copy : null}
-          </button>
+              <Icon
+                name={checked ? 'check' : 'copy'}
+                className={`me-2 ${checked ? 'text-success motion-safe:animate-pop' : ''}`}
+              />
+              {m.items.copy}
+            </button>
+          </span>
         </span>
       );
   }
@@ -297,12 +300,23 @@ function Chip({
 
 const CARD = 'rounded-card border border-line bg-raised shadow-raised';
 
-/** A titled card of the detail (D247), its heading above it (D316). */
-function Section({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+/**
+ * A titled card of the detail (D247), its heading above it (D316), or `quiet`: only for a screen
+ * reader, as the first card's, which the template's chip already names (D368).
+ */
+function Section({
+  title,
+  quiet = false,
+  children,
+}: {
+  readonly title: string;
+  readonly quiet?: boolean;
+  readonly children: ReactNode;
+}) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="text-sm font-medium text-muted">
+      <h2 id={id} className={quiet ? 'sr-only' : 'text-sm font-medium text-muted'}>
         {title}
       </h2>
       <div className={CARD}>{children}</div>
@@ -426,10 +440,14 @@ export function ItemDetail({
         const shape = kind(field);
         // A file and a passkey are named by a heading line with their icon (D316).
         const titled = shape === 'file' || shape === 'passkey';
+        const row = shape === 'text';
         const isRepeated = alsoIn.length > 0 && rated(field) && field.value === password;
         return (
           // Fields have no ID; their order is fixed while the item is shown.
-          <div key={all.indexOf(field)} className="flex flex-col gap-1 py-3">
+          <div
+            key={all.indexOf(field)}
+            className={`py-3 ${row ? FIELD_ROW : 'flex flex-col gap-1'}`}
+          >
             <dt
               className={`flex items-center gap-2 ${titled ? 'font-semibold' : 'text-xs font-medium text-muted'}`}
             >
@@ -449,15 +467,20 @@ export function ItemDetail({
                 </Badge>
               ) : null}
             </dt>
-            <dd className={`text-value ${titled ? 'ps-6' : ''}`}>
+            <dd className={`text-value ${row ? 'contents' : titled ? 'ps-6' : ''}`}>
               <FieldValue
                 field={field}
                 name={name}
                 clearSeconds={clearSeconds}
                 session={session}
                 blobWrites={blobWrites}
+                row={row}
               />
-              {isRepeated ? <RepeatedNote titles={alsoIn} nav={nav} /> : null}
+              {isRepeated ? (
+                <div className="col-span-2">
+                  <RepeatedNote titles={alsoIn} nav={nav} />
+                </div>
+              ) : null}
               {shape === 'passkey' && sitePasskeysOff && !view.inTrash ? (
                 // Sites reach it only through the switch (extension.md §7.1, D338).
                 <p className="mt-1 text-sm text-muted" data-testid="passkey-not-offered">
@@ -605,7 +628,7 @@ export function ItemDetail({
         </Notice>
       ) : null}
       {roles.length > 0 ? (
-        <Section title={template ? m.templates[template] : m.items.otherFields}>
+        <Section title={template ? m.templates[template] : m.items.otherFields} quiet={!!template}>
           {fields(roles)}
         </Section>
       ) : null}
@@ -625,7 +648,7 @@ export function ItemDetail({
         // Beside the menu's entry (D254).
         <Button
           variant="quiet"
-          className="self-start text-muted"
+          className="self-start"
           onClick={() => {
             nav.open({ name: 'history', id });
           }}

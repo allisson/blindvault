@@ -60,6 +60,7 @@ const NEUTRAL: [string, string, number][] = [
   ...['surface', 'raised', 'subtle'].flatMap((bg): [string, string, number][] => [
     ['fg', bg, TEXT],
     ['muted', bg, TEXT],
+    ['action', bg, TEXT],
     ['danger', bg, TEXT],
   ]),
   ...['surface', 'raised'].flatMap((bg): [string, string, number][] => [
@@ -72,6 +73,7 @@ const NEUTRAL: [string, string, number][] = [
   ['danger-ink', 'danger-hover', TEXT],
   ['danger-text', 'danger-soft', TEXT],
   ['warning-text', 'warning-soft', TEXT],
+  ['action', 'warning-soft', TEXT],
   ['info-text', 'info-soft', TEXT],
   ['success', 'success-soft', TEXT],
   ['warning', 'subtle', CONTROL],
@@ -88,6 +90,7 @@ const ACCENT: [string, string, number][] = [
   ['accent-ink', 'accent', TEXT],
   ['accent-ink', 'accent-hover', TEXT],
   ['fg', 'accent-soft', TEXT],
+  ['action', 'accent-soft', TEXT],
   ...['surface', 'raised', 'subtle', 'accent-soft'].map((bg): [string, string, number] => [
     'accent-text',
     bg,

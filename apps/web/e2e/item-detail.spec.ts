@@ -80,10 +80,9 @@ test('the detail shows chips, titled cards and the actions menu (D247)', async (
   // History is also a link at the detail's foot (D254).
   await expect(button(page, 'History')).toBeVisible();
 
-  // A phone: Copy is an icon button again, and the menu a bottom sheet with Cancel (D316).
+  // A phone: Copy keeps its text (D368), and the menu is a bottom sheet with Cancel (D316).
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(copyUser).toHaveText('');
-  await expect(copyUser).toHaveAttribute('title', 'Copy');
+  await expect(copyUser).toHaveText('Copy');
   await button(page, 'More actions').click();
   const sheet = page.locator(':popover-open');
   await expect(sheet.getByRole('heading', { name: 'More actions' })).toBeVisible();

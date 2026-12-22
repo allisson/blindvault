@@ -311,7 +311,7 @@ for (const [layout, width] of WIDTHS) {
     await expect(main).toMatchAriaSnapshot(`
       - region "Items":${layout === 'desktop' ? '' : '\n        - button "Types" [expanded]'}
         - group "Filter by type":
-          - button ${layout === 'desktop' ? '"All types 2"' : '"All types"'} [pressed]
+          - button ${layout === 'desktop' ? '"All 2"' : '"All types"'} [pressed]
           - button ${layout === 'desktop' ? '"Login 1"' : '"Login"'}
           - button ${layout === 'desktop' ? '"Secure note 1"' : '"Secure note"'}
     `);

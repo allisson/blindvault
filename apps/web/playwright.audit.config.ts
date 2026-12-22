@@ -5,8 +5,8 @@ import base, { PAIRING_URL } from './playwright.config';
 
 // The screen audit's capture (e2e/audit/, see seed.setup.ts), on Chromium with the main suite's
 // servers and its fake camera. Every project opens the build on 127.0.0.1, where pairing works.
-// `seed` makes the vault the four runs open copies of, and `sheets` lays their PNGs side by side
-// once the four are done.
+// `seed` makes the vault the six runs open copies of, and `sheets` lays their PNGs side by side
+// once the six are done.
 const chromium = {
   ...devices['Desktop Chrome'],
   baseURL: PAIRING_URL,

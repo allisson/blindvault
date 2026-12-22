@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { shortDate } from './short-date';
+import { datedYear, shortDate } from './short-date';
 
 // Local-time dates, so the result does not depend on the machine's time zone.
 const now = new Date(2026, 10, 30, 12, 0);
@@ -25,5 +25,12 @@ describe('shortDate (D318)', () => {
   it('keeps the first and the last day of the year in their own year', () => {
     expect(shortDate('en', new Date(2026, 0, 1), now)).toBe('Jan 1');
     expect(shortDate('en', new Date(2025, 11, 31, 23, 59), now)).toBe('Dec 31, 2025');
+  });
+});
+
+describe('datedYear (D368)', () => {
+  it('writes the year in the current one too, in Portuguese without "de"', () => {
+    expect(datedYear('en', new Date(2026, 10, 27))).toBe('Nov 27, 2026');
+    expect(datedYear('pt-BR', new Date(2026, 10, 27))).toBe('27 nov. 2026');
   });
 });

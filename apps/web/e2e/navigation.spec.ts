@@ -75,8 +75,8 @@ test('filters the list by type, with counts beside the types and the folder pane
   await expect(pane.getByRole('button', { name: 'Trash', exact: true })).toContainText('0');
   // On a desktop the types are chips, always in sight, with no pill (D316).
   await expect(page.getByTestId('type-pill')).toHaveCount(0);
-  await expect(filter.getByRole('button')).toHaveText(['All types 2', 'Login 1', 'Secure note 1']);
-  await expect(filter.getByRole('button', { name: 'All types 2', exact: true })).toHaveAttribute(
+  await expect(filter.getByRole('button')).toHaveText(['All 2', 'Login 1', 'Secure note 1']);
+  await expect(filter.getByRole('button', { name: 'All 2', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );

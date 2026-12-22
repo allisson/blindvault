@@ -112,7 +112,7 @@ export function ItemRow({
         )}
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-2">
-            <span data-testid="row-title" className="truncate font-medium">
+            <span data-testid="row-title" className="truncate font-semibold">
               {name}
             </span>
             {favorite ? (

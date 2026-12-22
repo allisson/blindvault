@@ -38,7 +38,7 @@ export const ROW = `${TARGET} w-full truncate rounded-control px-2 text-left tex
 /** The open item in a list; the sidebar's destination is raised instead (D365). */
 export const PICKED = 'aria-[current]:bg-accent-soft';
 export const DESTINATION =
-  'flex items-center gap-3 px-3! font-medium text-muted aria-[current]:bg-raised aria-[current]:text-fg aria-[current]:shadow-raised';
+  'flex items-center gap-3 px-3! font-medium text-action aria-[current]:bg-raised aria-[current]:text-fg aria-[current]:shadow-raised';
 
 /** The title of a screen and of an item, larger than a dialog's or a card's (D365). */
 export const SCREEN_TITLE = 'text-item sm:text-screen';
@@ -50,7 +50,8 @@ export const PAGE = 'px-4 pt-1 pb-6 sm:px-8 sm:py-7 lg:px-12 lg:group-data-back:
 const LOOK = {
   primary: 'bg-accent text-accent-ink enabled:hover:bg-accent-hover',
   secondary: 'border border-control bg-raised text-fg enabled:hover:bg-subtle',
-  quiet: 'text-fg enabled:hover:bg-subtle',
+  // Lighter than the text it acts on (D368).
+  quiet: 'text-action enabled:hover:bg-subtle',
   danger: 'bg-danger text-danger-ink enabled:hover:bg-danger-hover',
 } as const;
 
@@ -76,7 +77,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`${TARGET} rounded-control px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 ${PRESS} ${LOOK[variant]} ${className}`}
+      className={`${TARGET} rounded-control px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${PRESS} ${LOOK[variant]} ${className}`}
       disabled={disabled === true || busy}
       aria-busy={busy || undefined}
       {...props}
@@ -354,7 +355,7 @@ export function Overflow({
         ref={popover}
         id={id}
         popover="auto"
-        className={`fixed m-0 flex-col gap-1 bg-raised text-fg shadow-raised [&:popover-open]:flex ${
+        className={`fixed m-0 flex-col gap-1 bg-raised text-fg shadow-raised [&:popover-open]:flex [&>button]:text-fg ${
           sheet
             ? 'inset-x-0 top-auto bottom-0 max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-card p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop:bg-scrim [&>button]:min-h-12 [&>button]:text-base'
             : 'inset-auto max-h-[60dvh] w-max max-w-[min(20rem,calc(100vw-1rem))] min-w-48 overflow-y-auto rounded-card border border-line p-1'

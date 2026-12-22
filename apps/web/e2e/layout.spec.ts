@@ -22,6 +22,9 @@ import { expirePairing } from './expired';
 import { list as openList, nostrRelay, pair, turnOn } from './relay';
 import { PAIRING_URL } from '../playwright.config';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // Creating a vault calibrates Argon2id at about 1 s (D9).
 test.setTimeout(120_000);
 
@@ -225,6 +228,32 @@ test('shows the phone bottom bar labels whole on the A54, its text at 115 %, in 
     return starts.map((start, n) => start - (ends[n] ?? 0));
   });
   expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
+});
+
+test('centers a field’s buttons over its label and value, and gives a phone’s toast its whole width (D368)', async ({
+  page,
+}) => {
+  await create(page, 384);
+  await page.getByRole('button', { name: 'New item', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await page.getByTestId('item-title').fill('Harbor');
+  await page.getByTestId('input-Username').fill('ana.lima');
+  await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  // Polled: it enters at 98 % of its size.
+  await expect
+    .poll(async () => (await page.getByTestId('toast').boundingBox())?.width)
+    .toBe(384 - 32);
+  for (const name of ['Username', 'Password']) {
+    const copy = page.getByRole('button', { name: `Copy: ${name}`, exact: true });
+    await expect(copy).toHaveText('Copy');
+    const off = await copy.evaluate((button) => {
+      const row = button.closest('dl > div')?.getBoundingClientRect();
+      const own = button.getBoundingClientRect();
+      return row ? Math.abs(row.top + row.height / 2 - (own.top + own.height / 2)) : Infinity;
+    });
+    expect(off).toBeLessThanOrEqual(1);
+  }
 });
 
 test('keeps About’s verification command inside its card on the A54 (D320)', async ({ page }) => {

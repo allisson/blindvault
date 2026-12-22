@@ -172,7 +172,7 @@ for (const [layout, width] of WIDTHS) {
       await press(page, chip);
       await expect(chip).toHaveAttribute('aria-pressed', 'true');
       await expect(button(page, 'Harbor')).toHaveCount(0);
-      await press(page, types.getByRole('button', { name: /^All types \d+$/ }));
+      await press(page, types.getByRole('button', { name: /^All \d+$/ }));
     }
     // Elsewhere, the type pill: Esc closes it; a choice applies and closes it.
     const pill = page.getByTestId('type-pill');

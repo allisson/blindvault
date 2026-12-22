@@ -9,12 +9,18 @@ export function shortDate(
   now: number | Date = Date.now(),
 ): string {
   const date = new Date(at);
-  const sameYear = date.getFullYear() === new Date(now).getFullYear();
-  return new Intl.DateTimeFormat(language, {
-    day: 'numeric',
-    month: 'short',
-    ...(sameYear ? {} : { year: 'numeric' as const }),
-  })
+  return date.getFullYear() === new Date(now).getFullYear()
+    ? write(language, date, { day: 'numeric', month: 'short' })
+    : datedYear(language, date);
+}
+
+/** The same with its year always: "Nov 27, 2026" and "27 nov. 2026" (D368). */
+export function datedYear(language: string, at: number | Date): string {
+  return write(language, new Date(at), { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function write(language: string, date: Date, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat(language, options)
     .formatToParts(date)
     .map((part) => (part.type === 'literal' && /\p{L}/u.test(part.value) ? ' ' : part.value))
     .join('');

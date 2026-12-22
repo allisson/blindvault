@@ -5,6 +5,9 @@ import { checkSameNetwork, createVault, openSettingsPage, openVault, startScreen
 import { PAIRING_URL } from '../playwright.config';
 import { fillPassword } from './password';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // A pairing by QR codes both ways (D4, D208): each device shows its payload as a code and scans the
 // other's with its camera, same network only. The camera is a canvas showing the other page's code
 // (e2e/camera.ts); the scanning side still opens the browser's fake camera first, as a phone does.

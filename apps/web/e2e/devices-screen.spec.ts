@@ -4,6 +4,9 @@ import { PAIRING_URL } from '../playwright.config';
 import { createVault, openSettingsPage } from './create';
 import { nostrRelay, pair, turnOn } from './relay';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // Devices read at a glance (D361): Pair is the one primary action, the list comes first, then the
 // automatic sync card with its state, then Re-admit, saying when to use it.
 
