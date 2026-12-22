@@ -16,6 +16,7 @@ import {
   startScreen,
   switchSettingsPage,
   toList,
+  unlockedSign,
 } from './create';
 import { fillPassword } from './password';
 import { PAIRING_URL } from '../playwright.config';
@@ -171,7 +172,7 @@ async function pair(browser: Browser, a: Page) {
 
   await button(a, 'Yes, it is the same').click();
   await button(b, 'Yes, it is the same').click();
-  await expect(b.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
+  await expect(unlockedSign(b)).toBeVisible({ timeout: 60_000 });
   await expect(a.getByTestId('pairing-done')).toContainText('holds the vault now', {
     timeout: 60_000,
   });

@@ -33,7 +33,17 @@ export const TARGET = 'min-h-10 pointer-coarse:min-h-11';
 export const INPUT = `${TARGET} rounded-control border border-control bg-raised px-3 text-base text-fg enabled:hover:border-fg aria-[invalid=true]:border-danger disabled:cursor-not-allowed disabled:opacity-60`;
 
 /** A row of the folder tree or the item list: the current one takes the accent's soft fill. */
-export const ROW = `${TARGET} w-full truncate rounded-control px-2 text-left text-sm hover:bg-subtle aria-[current]:bg-accent-soft aria-[current]:font-medium`;
+export const ROW = `${TARGET} w-full truncate rounded-control px-2 text-left text-sm hover:bg-subtle aria-[current]:font-medium`;
+/** The open item in a list; the sidebar's destination is raised instead (D365). */
+export const PICKED = 'aria-[current]:bg-accent-soft';
+export const DESTINATION = 'aria-[current]:bg-raised aria-[current]:shadow-raised';
+
+/** The title of a screen and of an item, larger than a dialog's or a card's (D365). */
+export const SCREEN_TITLE = 'text-title sm:text-screen';
+export const ITEM_TITLE = 'text-title sm:text-item';
+
+/** A page's margins; on a desktop, a page under Back sits closer to it (D365). */
+export const PAGE = 'p-4 sm:px-8 sm:py-7 lg:px-12 lg:group-data-back:pt-1';
 
 const LOOK = {
   primary: 'bg-accent text-accent-ink enabled:hover:bg-accent-hover',

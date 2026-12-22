@@ -369,7 +369,6 @@ for (const [layout, width] of WIDTHS) {
           - button "Menu"
           - text: BlindVault
           - button /^\\d+ notices$/
-          - text: Unlocked
           - button "Lock"
       `);
       await button(page, 'Menu').click();

@@ -5,7 +5,7 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 
 import { WIDTHS } from './axe';
-import { createVault, toList } from './create';
+import { createVault, toList, unlockedSign } from './create';
 import { expirePairing } from './expired';
 import { lock } from './lock';
 import { PAIRING_URL } from '../playwright.config';
@@ -127,7 +127,7 @@ for (const [layout, width] of WIDTHS) {
     await press(page, page.getByRole('button', { name: /^Lock( now)?$/ }));
     await type(page, page.getByTestId('unlock-password'), PASSWORD);
     await page.keyboard.press('Enter');
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+    await expect(unlockedSign(page)).toBeVisible({ timeout: 30_000 });
   });
 }
 
@@ -207,7 +207,7 @@ for (const [layout, width] of WIDTHS) {
     await expect(field).toHaveAttribute('type', 'text');
     await expect(button(page, 'Hide password')).toHaveAttribute('aria-pressed', 'true');
     await press(page, field);
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+    await expect(unlockedSign(page)).toBeVisible({ timeout: 30_000 });
   });
 }
 

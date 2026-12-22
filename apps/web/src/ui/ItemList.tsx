@@ -34,7 +34,7 @@ import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
 import { BulkActions } from './BulkActions';
-import { Button, INPUT, PILL, Pill, ROW, TARGET, describedBy } from './components';
+import { Button, describedBy, INPUT, PICKED, PILL, Pill, ROW, TARGET } from './components';
 import { useFinePointer, useLayout } from './hooks';
 import { Icon } from './icons';
 import { FirstSteps } from './FirstSteps';
@@ -312,7 +312,7 @@ export function ItemList({
   return (
     <section aria-label={heading} className="flex min-w-0 flex-col gap-2 p-4">
       {/* Stays at the top of its scrolling pane, so New item and search are always at hand. */}
-      <div className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-surface px-4 pt-4 pb-2">
+      <div className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-surface px-4 pt-4 pb-2 sm:bg-raised">
         <div className="flex items-center gap-2">
           <h2 className="min-w-0 flex-1 truncate text-xl font-semibold max-sm:text-3xl max-sm:font-bold">
             {heading}
@@ -472,7 +472,7 @@ export function ItemList({
                       key={t ?? ''}
                       type="button"
                       data-choice
-                      className={`${ROW} flex items-center justify-between gap-4 ${
+                      className={`${ROW} ${PICKED} flex items-center justify-between gap-4 ${
                         layout === 'mobile'
                           ? 'min-h-12 text-base font-medium'
                           : 'aria-pressed:bg-accent-soft aria-pressed:font-medium'
@@ -625,7 +625,7 @@ export function ItemList({
             <li key={hex(row.id)}>
               <button
                 type="button"
-                className={`${ROW} flex items-center gap-3 py-1 font-medium`}
+                className={`${ROW} ${PICKED} flex items-center gap-3 py-1 font-medium`}
                 onClick={() => {
                   nav.showList({ name: 'folder', id: row.id });
                 }}

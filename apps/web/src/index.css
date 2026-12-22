@@ -71,10 +71,18 @@
   --spacing-field: 2.875rem;
 
   /*
-   * Type (D254): screen titles 22 px semibold with slight negative tracking, section labels 11 px
-   * (uppercase where used), field values 15 px. Spacing stays on the 4 px scale (a unit test
+   * Type (D254, D365): screen titles 30 px and item titles 26 px, dialog and card titles 22 px,
+   * section labels 11 px (uppercase where used), field values 15 px. Spacing stays on the 4 px scale (a unit test
    * refuses a half step).
    */
+  --text-screen: 1.875rem;
+  --text-screen--line-height: 2.125rem;
+  --text-screen--font-weight: 650;
+  --text-screen--letter-spacing: -0.022em;
+  --text-item: 1.625rem;
+  --text-item--line-height: 1.875rem;
+  --text-item--font-weight: 650;
+  --text-item--letter-spacing: -0.022em;
   --text-title: 1.375rem;
   --text-title--line-height: 1.75rem;
   --text-title--font-weight: 600;

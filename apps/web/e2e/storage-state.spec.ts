@@ -4,7 +4,7 @@
 
 import { type Page, expect, test } from '@playwright/test';
 
-import { createVault, openNotices, openSettingsPage } from './create';
+import { createVault, openNotices, openSettingsPage, unlockedSign } from './create';
 
 // Creating a vault calibrates Argon2id at about 1 s (D9).
 test.setTimeout(120_000);
@@ -78,7 +78,7 @@ test('shows the storage state in Settings and no warning while storage is kept w
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 800 });
     await expect(page.locator('[data-layout]')).toHaveAttribute('data-layout', LAYOUT[width]);
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+    await expect(unlockedSign(page)).toBeVisible();
     await expect(page.getByTestId('storage-warning')).toHaveCount(0);
   }
   await openSettings(page);

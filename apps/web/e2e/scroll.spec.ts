@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { unlockedSign } from './create';
 import { MEMLIMIT } from '@blindvault/crypto';
 
 import { buildVault, install } from './load-fixture';
@@ -28,7 +29,7 @@ for (const [layout, width, listX] of WIDTHS) {
     await page.reload();
     await page.getByTestId('unlock-password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Unlock', exact: true }).click();
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 2 * 60_000 });
+    await expect(unlockedSign(page)).toBeVisible({ timeout: 2 * 60_000 });
 
     const lock = page.getByRole('button', { name: /^Lock( now)?$/ });
     const before = await lock.boundingBox();

@@ -5,7 +5,7 @@ import { hex } from '../app/ids';
 import { type Navigation } from '../app/nav';
 import { useLanguage } from '../i18n/context';
 import { format } from '../i18n/messages';
-import { Button, Notice } from './components';
+import { Button, ITEM_TITLE, Notice } from './components';
 import { writeError } from './errors';
 import { Icon } from './icons';
 import { FieldValue, fieldName } from './ItemDetail';
@@ -112,7 +112,7 @@ export function ItemHistory({
   };
 
   return (
-    <article className="flex w-full max-w-2xl flex-col gap-4 p-4">
+    <article className="flex w-full max-w-2xl flex-col gap-4 p-4 lg:max-w-3xl lg:p-8">
       {/* Back on top, as every screen opened from another (D315). */}
       <Button
         variant="quiet"
@@ -124,7 +124,7 @@ export function ItemHistory({
         <Icon name="chevron-left" className="me-2" />
         {m.items.backToItem}
       </Button>
-      <h1 className="text-title break-words">
+      <h1 className={`${ITEM_TITLE} break-words`}>
         {format(m.items.historyTitle, { title: view.item?.title ?? m.items.newerTitle })}
       </h1>
       {versions === undefined ? (

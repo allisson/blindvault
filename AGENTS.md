@@ -89,6 +89,11 @@ pnpm run ci                               # what CI runs, except Playwright
 
 First Playwright run: `pnpm --filter @blindvault/web exec playwright install chromium firefox webkit`.
 
+Run one Playwright suite at a time on a development machine, never shards side by side: each worker
+keeps its own browsers open, and 6 workers took 10 GB (2026-12-22, 16 GB Mac).
+Outside CI, Playwright reuses whatever already listens on ports 4173 and 4174 and then skips its
+build. Run `pnpm --filter @blindvault/web build` before `test:e2e`, or it tests the old `dist`.
+
 ## Stack
 
 TypeScript (strict), React, Vite, Tailwind, `libsodium-wrappers-sumo`, `@scure/bip39`, zxcvbn, a Noise implementation on libsodium, deterministic CBOR, Vitest, Playwright.

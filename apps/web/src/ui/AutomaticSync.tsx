@@ -11,7 +11,7 @@ import {
 } from '../app/relay-settings';
 import { useLanguage, useMessages } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
-import { Button, TARGET, TextArea } from './components';
+import { Button, SCREEN_TITLE, TARGET, TextArea } from './components';
 import { MergeNotices } from './MergeBackup';
 import { Rejected } from './Pairing';
 
@@ -151,7 +151,7 @@ export function RelayPage({
   return (
     <div className="flex w-full flex-col gap-4" data-testid="relay">
       <div className="flex flex-col gap-2">
-        <h1 tabIndex={-1} className="text-title">
+        <h1 tabIndex={-1} className={SCREEN_TITLE}>
           {r.title}
         </h1>
         <p className="text-muted">{r.intro}</p>

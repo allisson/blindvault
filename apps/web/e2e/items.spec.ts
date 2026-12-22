@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { backButton, createVault } from './create';
+import { backButton, createVault, unlockedSign } from './create';
 import { lock } from './lock';
 import { storedPlaintext } from './stored';
 
@@ -113,7 +113,7 @@ for (const [layout, width] of WIDTHS) {
     await lock(page);
     await page.getByTestId('unlock-password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Unlock', exact: true }).click();
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+    await expect(unlockedSign(page)).toBeVisible({ timeout: 30_000 });
     // Navigation starts again at the vault root after a lock.
     await expect(page.getByRole('heading', { name: TITLE })).toHaveCount(0);
     await expect(page.getByRole('button', { name: TITLE, exact: true })).toBeVisible();

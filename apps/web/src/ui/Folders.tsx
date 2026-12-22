@@ -15,7 +15,16 @@ import { type ListScreen, type Navigation, isMain } from '../app/nav';
 import { useLanguage, useMessages } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
-import { Button, Field, INPUT, Notice, Overflow, ROW, describedBy } from './components';
+import {
+  Button,
+  describedBy,
+  DESTINATION,
+  Field,
+  INPUT,
+  Notice,
+  Overflow,
+  ROW,
+} from './components';
 import { useLayout } from './hooks';
 import { Icon, type IconName } from './icons';
 
@@ -143,7 +152,7 @@ function ListEntry({
   return (
     <button
       type="button"
-      className={`${ROW} flex items-center gap-2`}
+      className={`${ROW} ${DESTINATION} flex items-center gap-2`}
       style={{ paddingLeft: `${String(0.5 + depth)}rem` }}
       aria-current={selected ? 'true' : undefined}
       data-choice

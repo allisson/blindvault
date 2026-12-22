@@ -44,6 +44,7 @@ import {
   CopyCheck,
   Field,
   Notice,
+  SCREEN_TITLE,
   TARGET,
   TextArea,
   useCheck,
@@ -287,7 +288,7 @@ export function StunPage({
   return (
     <div className="flex w-full flex-col gap-4" data-testid="stun">
       <div className="flex flex-col gap-2">
-        <Heading tabIndex={-1} className={heading === 'h1' ? 'text-title' : 'text-xl font-bold'}>
+        <Heading tabIndex={-1} className={heading === 'h1' ? SCREEN_TITLE : 'text-xl font-bold'}>
           {s.title}
         </Heading>
         <p className="text-muted">{s.intro}</p>
