@@ -36,6 +36,9 @@ export const RUNS: readonly Run[] = [
   { name: 'firefox-pt', browser: 'firefox', language: 'pt-BR' },
 ];
 
+/** The states only some runs show: none here (see the web's sheets.ts). */
+export const ONLY: Readonly<Record<string, readonly string[]>> = {};
+
 export const THEMES = ['light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
 
