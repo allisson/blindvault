@@ -360,7 +360,7 @@ for (const [layout, width] of WIDTHS) {
           - region "Notices":
             - text: Unlocked
             - button /^\\d+ notices$/
-            - paragraph: No backup yet
+            - button "No backup yet"
           - button "Lock now"
       `);
     } else if (layout === 'tablet') {
@@ -381,7 +381,7 @@ for (const [layout, width] of WIDTHS) {
           - button "Settings"
         - region "Notices":
           - button /^\\d+ notices$/
-          - paragraph: No backup yet
+          - button "No backup yet"
         - button "Lock now"
       `);
       await page.keyboard.press('Escape');

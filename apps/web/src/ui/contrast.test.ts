@@ -73,6 +73,7 @@ const NEUTRAL: [string, string, number][] = [
   ['danger-text', 'danger-soft', TEXT],
   ['warning-text', 'warning-soft', TEXT],
   ['info-text', 'info-soft', TEXT],
+  ['success', 'success-soft', TEXT],
   ['warning', 'subtle', CONTROL],
   ['success', 'subtle', CONTROL],
   // The list row's avatar (D246).

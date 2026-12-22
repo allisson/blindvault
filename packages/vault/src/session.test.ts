@@ -642,6 +642,7 @@ describe('Recovery Envelope (§5.4, D2, D16, D24, D179)', () => {
     });
     expect(recovery.phraseId).toHaveLength(16);
     expect(recovery.phraseCreatedAt).toBe(clock.t);
+    expect(recovery.writtenBy).toEqual(session.deviceId);
     const again = await unlock(store);
     expect(again.recovery).toEqual(recovery);
     expect(again.corrupt()).toEqual([]);
@@ -1297,6 +1298,7 @@ describe('Recovery Phrase regeneration (§5.4, D2, D73, D74, D98, D185)', () => 
     expect(header.hlc.deviceId).toEqual(session.deviceId);
     expect(recovery.phraseId).not.toEqual(before.phraseId);
     expect(recovery.phraseCreatedAt).toBe(T0 + 5000);
+    expect(recovery.writtenBy).toEqual(header.hlc.deviceId);
     expect(recovery.keyslot).toEqual({
       kind: 'xwing',
       publicKey: typed(next).keyslotXWingPublicKey,

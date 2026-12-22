@@ -132,6 +132,7 @@ test('Settings is an index of pages in groups; a page opens over it and Back ret
     'password',
     'passkey',
     'recovery',
+    'copies',
     'backup',
     'merge',
     'import',
