@@ -60,7 +60,8 @@ for (const [layout, width] of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
     await createVault(page, PASSWORD);
-    const list = page.getByRole('region').filter({ has: page.getByRole('heading', { level: 2 }) });
+    // The list is the first pane; on a phone its heading is in the header (D365).
+    const list = page.getByTestId('panes').getByRole('region').first();
 
     await folders(page, layout);
     await newFolder(page, 'Work');

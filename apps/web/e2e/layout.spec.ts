@@ -664,15 +664,10 @@ test.describe('on a coarse pointer', () => {
     );
   }
 
-  test('keeps the search without its shortcut and the lock state as a padlock on a phone (D314)', async ({
-    page,
-  }) => {
+  test('keeps the search without its shortcut on a phone (D314)', async ({ page }) => {
     await create(page, 390);
     await expect(page.getByTestId('search')).toHaveAttribute('placeholder', 'Search');
     await expect(page.locator('kbd')).toHaveCount(0);
-    const lock = page.getByTestId('lock-state');
-    await expect(lock).toHaveText('Unlocked');
-    expect((await lock.boundingBox())?.width).toBeLessThan(40);
   });
 
   test('makes every control at least 44 px tall, in every layout (D197)', async ({ page }) => {
@@ -719,6 +714,76 @@ test.describe('on a coarse pointer', () => {
     await expect(page.getByTestId('unlock-password')).toBeVisible();
     expect(await smallTargets(page), 'the unlock screen').toEqual([]);
   });
+});
+
+test('heads a phone screen with its title or Back beside Lock, fixed, over the bottom bar (D365)', async ({
+  page,
+}) => {
+  await create(page, 390);
+  const header = page.getByRole('banner');
+  const lock = header.getByRole('button', { name: 'Lock', exact: true });
+  const tabs = page.getByRole('contentinfo');
+  const middle = async (l: Locator) => {
+    const box = await l.boundingBox();
+    if (!box) throw new Error('shown');
+    return box.y + box.height / 2;
+  };
+  const besideLock = async (l: Locator) => {
+    expect(Math.abs((await middle(l)) - (await middle(lock)))).toBeLessThan(4);
+  };
+
+  // The main destinations: the title, once, on Lock's line.
+  for (const name of ['Items', 'Trash', 'Devices', 'Settings']) {
+    await tabs.getByRole('button', { name, exact: true }).click();
+    const title = page.getByRole('heading', { name, exact: true });
+    await expect(title).toHaveCount(1);
+    await besideLock(header.getByRole('heading', { name, exact: true }));
+    await expect(backButton(page)).toHaveCount(0);
+  }
+
+  // A page of Settings: Back names where it leads, and Lock stays in sight as the page scrolls.
+  await page.getByTestId('settings-copies').click();
+  const back = header.getByRole('button', { name: 'Back to Settings', exact: true });
+  await expect(back).toHaveText('Settings');
+  await besideLock(back);
+  await expect(header.getByRole('heading')).toHaveCount(0);
+  await expect(tabs.getByRole('button', { name: 'Settings' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const before = await middle(lock);
+  await page.getByTestId('scroller').evaluate((e) => {
+    e.scrollTo(0, e.scrollHeight);
+  });
+  expect(await middle(lock)).toBe(before);
+
+  // The next destination opens at its top: its title, in the header, is outside what scrolls.
+  await tabs.getByRole('button', { name: 'Devices', exact: true }).click();
+  await expect(header.getByRole('heading', { name: 'Devices', exact: true })).toBeFocused();
+  await expect(page.getByTestId('scroller')).toHaveJSProperty('scrollTop', 0);
+
+  // The item editor's main action takes the foot; the item keeps the bar, on the list it came from.
+  await tabs.getByRole('button', { name: 'Items', exact: true }).click();
+  await newLogin(page);
+  await expect(tabs.getByRole('button', { name: 'Items' })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(tabs).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  // A wizard hides the bar, and its Cancel fits beside Lock.
+  await tabs.getByRole('button', { name: 'Devices', exact: true }).click();
+  await page.getByTestId('invite-start').click();
+  await expect(tabs).toBeHidden();
+  await besideLock(header.getByRole('button', { name: 'Cancel', exact: true }));
+
+  // The longest title gives way to Lock on the narrowest phone.
+  await header.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await tabs.getByRole('button', { name: 'Settings', exact: true }).click();
+  const title = await header.getByRole('heading').boundingBox();
+  const lockBox = await lock.boundingBox();
+  if (!title || !lockBox) throw new Error('shown');
+  expect(title.x + title.width).toBeLessThanOrEqual(lockBox.x);
 });
 
 test('shows the status card in a desktop sidebar and a phone status line above the list (D316)', async ({

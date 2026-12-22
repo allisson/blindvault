@@ -34,6 +34,8 @@ The differences decided so far; the audit of D365 fixes or records any other.
 | All with a list | Neutral avatars | Colored avatars with the template's icon | D246 |
 | `Recuperacao-tablet` | No Back | Back, and the notices | Leaving the page would take the drawer (D365) |
 | `Item-favorito` | No Lock, the actions beside Back | Lock beside Back, the actions under the title | Lock is a phone's sign that the vault is open (D365) |
+| `Lista-celular`, `Favoritos-vazio` | Nothing beside the search | Select, and a folder's menu | The canvas has no place for them, and the title's line has no room beside Lock and New item (D347, D365) |
+| All on a phone | 18 px side margins | 16 px | Spacing stays on the 4 px scale (D254) |
 
 ## Artboards by task
 

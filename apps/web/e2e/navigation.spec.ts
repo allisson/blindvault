@@ -1,6 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
 
-import { backButton, createVault } from './create';
+import { backButton, createVault, unlockedSign } from './create';
 
 // Icons and navigation (D245, D316): the phone's bottom navigation, New item and Lock in its
 // header; the type filter and the counts on every layout.
@@ -29,7 +29,7 @@ test('the phone has New item and Lock in its header, and four tabs below (D245, 
 
   await expect(page.getByRole('button', { name: /^Lock( now)?$/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'More', exact: true })).toHaveCount(0);
-  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+  await expect(unlockedSign(page)).toBeVisible();
   await expect(footer.getByRole('button')).toHaveText(['Items', 'Trash', 'Devices', 'Settings']);
   await expect(button(page, 'Items')).toHaveAttribute('aria-current', 'page');
   // One New item, the header's: the list's own is left out.

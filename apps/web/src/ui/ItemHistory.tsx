@@ -112,7 +112,7 @@ export function ItemHistory({
   };
 
   return (
-    <article className="flex w-full max-w-2xl flex-col gap-4 p-4 lg:max-w-3xl lg:p-8">
+    <article className="flex w-full max-w-2xl flex-col gap-4 p-4 max-sm:pt-1 lg:max-w-3xl lg:p-8">
       {/* Back on top, as every screen opened from another (D315). */}
       <Button
         variant="quiet"
