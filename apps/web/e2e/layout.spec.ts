@@ -130,6 +130,20 @@ for (const [layout, width] of WIDTHS) {
   });
 }
 
+test("keeps a folder's name whole over the tablet's narrow list (D364)", async ({ page }) => {
+  await create(page, 800);
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'New folder', exact: true }).click();
+  await page.getByTestId('folder-name').fill('Work');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  const heading = page.getByRole('heading', { name: 'Work', level: 2 });
+  await expect(heading).toBeVisible();
+  // The select button shows once the folder has an item.
+  await newLogin(page);
+  await expect(page.getByTestId('select-mode')).toBeVisible();
+  expect(await heading.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test('keeps the Settings rows on a phone screen with the system text enlarged (D317)', async ({
   page,
 }) => {
