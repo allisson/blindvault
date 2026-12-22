@@ -12,12 +12,14 @@ export type DevicesFocus = 'pair' | 'readmit';
 
 /**
  * Where Settings puts the cursor: `backup` in the export's password field (D185, D188), the others
- * at their section, from "Vault ready" (D198); `copies` opens Recovery, from the last backup (D361). `devices` and a `DevicesFocus` open Devices, a main
+ * at their section, from "Vault ready" (D198); `copies` opens Recovery, from the last backup, and
+ * `health` Password health, from a repeated password (D361). `devices` and a `DevicesFocus` open Devices, a main
  * destination of its own (D316). `refound` and `erase` are cards of the Risk zone page (D317).
  */
 export type SettingsFocus =
   | 'backup'
   | 'copies'
+  | 'health'
   | 'passkey'
   | 'recovery'
   | 'devices'
@@ -38,6 +40,8 @@ export type SettingsPage =
   | 'regenerate'
   /** Recovery (D361): the copies left if this device is lost; `recovery` is the phrase's page. */
   | 'copies'
+  /** Password health (D361). */
+  | 'health'
   | 'backup'
   | 'merge'
   | 'import'
@@ -53,6 +57,7 @@ export const FOCUS_PAGE: Readonly<
 > = {
   backup: 'backup',
   copies: 'copies',
+  health: 'health',
   passkey: 'passkey',
   recovery: 'recovery',
   refound: 'risk',

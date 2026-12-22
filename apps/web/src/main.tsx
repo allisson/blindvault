@@ -20,6 +20,7 @@ import { Navigation } from './app/nav';
 import { framed } from './app/frame';
 import { startKdfWorker } from './app/kdf';
 import { browserPasskeys } from './app/passkey';
+import { startPasswordRater } from './app/password-health';
 import { loadStunSettings } from './app/stun-settings';
 import { preloadStrength } from './app/strength';
 import { UpdateMonitor } from './app/updates';
@@ -62,9 +63,10 @@ if (framed(window)) {
 
 function start(root: HTMLElement): void {
   // Every piece of code the app may need after the first unlock loads now: the one Argon2id worker
-  // of this window, the strength dictionaries and the QR reader's WASM. The start screen waits for
+  // of this window, the strength worker and dictionaries and the QR reader's WASM. The start screen waits for
   // them (D142, D191, D334).
   const kdf = supported() ? startKdfWorker() : undefined;
+  const rater = supported() ? startPasswordRater() : undefined;
   // The About screen names the bundle this window loaded: its manifest is read now (D192).
   void manifestHash();
   const controller = new VaultController({
@@ -77,10 +79,12 @@ function start(root: HTMLElement): void {
     preload: async () => {
       await Promise.all([
         kdf?.ready(),
+        rater?.ready(),
         preloadStrength(),
         import('./app/qr-wasm').then((qr) => qr.preloadQr()),
       ]);
     },
+    ...(rater ? { rater } : {}),
     storage: navigator.storage,
     // The Android app's alternative is the Keystore KEK: WebAuthn does not run on its origin (D271).
     ...(platform.keystore ? { keystore: platform.keystore } : { passkeys: browserPasskeys() }),

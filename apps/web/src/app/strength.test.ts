@@ -55,3 +55,15 @@ describe('a password the KDF input refuses (R-10)', () => {
     expect((await exportStrength('en', strong)).acceptable).toBe(false);
   });
 });
+
+describe('the shared dictionaries', () => {
+  it('words the warning in the language asked, back and forth', async () => {
+    const [en, pt] = [await estimator('en'), await estimator('pt-BR')];
+    const english = en('password').warning;
+    const portuguese = pt('password').warning;
+    expect(english).not.toBe('');
+    expect(portuguese).not.toBe(english);
+    expect(en('password').warning).toBe(english);
+    expect(pt('password').warning).toBe(portuguese);
+  });
+});

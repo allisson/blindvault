@@ -17,16 +17,18 @@ import { type ReactNode, useEffect, useId, useState } from 'react';
 import { attachmentBlob, downloadName, saveAttachment } from '../app/attachments';
 import { folderPath } from '../app/folders';
 import { type Navigation } from '../app/nav';
-import { host } from '../app/row';
+import { alsoUsedIn } from '../app/password-health';
+import { host, rowPassword } from '../app/row';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format, roleName } from '../i18n/messages';
 import { platform } from '../platform';
-import { Button, Notice, Overflow, TARGET } from './components';
+import { Badge, Button, Notice, Overflow, TARGET } from './components';
 import { writeError } from './errors';
 import { useLayout, useSitePasskeysOff } from './hooks';
 import { Icon, type IconName } from './icons';
 import { Avatar, TEMPLATE_ICON, known } from './ItemRow';
 import { SecretView, useCopy } from './Secret';
+import { RepeatedNote } from './PasswordHealth';
 import { bytes } from './StorageState';
 import { WeakBadge, rated } from './Strength';
 import { useToast } from './Toast';
@@ -415,6 +417,8 @@ export function ItemDetail({
     (f) => f.type === 'url' && typeof f.value === 'string' && f.value.trim() !== '',
   )?.value;
   const all = item?.fields ?? [];
+  const password = item && rowPassword(item);
+  const alsoIn = alsoUsedIn(session, view, new Intl.Collator(language).compare);
   const fields = (list: readonly Field[]) => (
     <dl className="mx-4 divide-y divide-line">
       {list.map((field) => {
@@ -422,6 +426,7 @@ export function ItemDetail({
         const shape = kind(field);
         // A file and a passkey are named by a heading line with their icon (D316).
         const titled = shape === 'file' || shape === 'passkey';
+        const isRepeated = alsoIn.length > 0 && rated(field) && field.value === password;
         return (
           // Fields have no ID; their order is fixed while the item is shown.
           <div key={all.indexOf(field)} className="flex flex-col gap-1 py-3">
@@ -438,6 +443,11 @@ export function ItemDetail({
               {rated(field) && typeof field.value === 'string' ? (
                 <WeakBadge value={field.value} />
               ) : null}
+              {isRepeated ? (
+                <Badge tone="warning" data-testid="repeated-badge">
+                  {m.health.badge}
+                </Badge>
+              ) : null}
             </dt>
             <dd className={`text-value ${titled ? 'ps-6' : ''}`}>
               <FieldValue
@@ -447,6 +457,7 @@ export function ItemDetail({
                 session={session}
                 blobWrites={blobWrites}
               />
+              {isRepeated ? <RepeatedNote titles={alsoIn} nav={nav} /> : null}
               {shape === 'passkey' && sitePasskeysOff && !view.inTrash ? (
                 // Sites reach it only through the switch (extension.md §7.1, D338).
                 <p className="mt-1 text-sm text-muted" data-testid="passkey-not-offered">
