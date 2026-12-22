@@ -49,7 +49,7 @@ export function FirstSteps({
       : []),
     {
       key: 'pair',
-      icon: 'monitor-smartphone' as IconName,
+      icon: 'devices' as IconName,
       text: m.ready.pair,
       action: m.ready.pairAction,
       go: settings('pair'),

@@ -87,16 +87,16 @@ import { Icon, type IconName } from './icons';
 import { keystoreError } from './keystore';
 import { DeviceStorage, bytes } from './StorageState';
 
-/** The index's groups, in order; the last has no title (D252). */
+/** The index's groups, in order (D252). */
 const GROUPS: readonly (readonly [
-  keyof Messages['settings']['groups'] | undefined,
+  keyof Messages['settings']['groups'],
   readonly SettingsPage[],
 ])[] = [
   ['preferences', ['appearance', 'language', 'locking']],
   ['security', ['password', 'passkey', 'sitePasskeys', 'recovery', 'health']],
   ['data', ['copies', 'backup', 'merge', 'import', 'storage']],
   ['danger', ['refound', 'erase']],
-  [undefined, ['about']],
+  ['about', ['about']],
 ];
 
 const PAGE_ICON: Readonly<Record<SettingsPage, IconName>> = {
@@ -250,9 +250,13 @@ function SettingsIndex({
       {/* Two columns where there is room, read in rows (D317). */}
       <div className="grid items-start gap-6 @2xl:grid-cols-2">
         {GROUPS.map(([group, pages]) => (
-          <SettingsGroup key={group ?? 'other'} title={group ? s.groups[group] : undefined}>
+          <SettingsGroup key={group} title={s.groups[group]}>
             {pages.filter(shown).map((page) => (
-              <li key={page}>
+              // The line between rows stops at the card's padding (D365).
+              <li
+                key={page}
+                className="not-first:before:mx-4 not-first:before:block not-first:before:border-t not-first:before:border-line"
+              >
                 <button
                   type="button"
                   className={`${TARGET} flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-subtle ${group === 'danger' ? 'text-danger' : ''}`}
@@ -293,21 +297,17 @@ function SettingsGroup({
   title,
   children,
 }: {
-  readonly title: string | undefined;
+  readonly title: string;
   readonly children: ReactNode;
 }) {
   const id = useId();
   return (
     // min-w-0: a grid item, which a row's value would otherwise widen past the screen (D317).
-    <section {...(title ? { 'aria-labelledby': id } : {})} className="flex min-w-0 flex-col gap-2">
-      {title ? (
-        <h2 id={id} className="px-2 text-label font-semibold text-muted uppercase">
-          {title}
-        </h2>
-      ) : null}
-      <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-raised">
-        {children}
-      </ul>
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
+      <h2 id={id} className="px-1 text-xs font-semibold text-muted">
+        {title}
+      </h2>
+      <ul className="overflow-hidden rounded-card border border-line bg-raised">{children}</ul>
     </section>
   );
 }
@@ -1502,7 +1502,7 @@ function DeviceSettings({
             aria-hidden="true"
             className="flex size-14 items-center justify-center rounded-card bg-accent-soft text-accent-text"
           >
-            <Icon name="monitor-smartphone" className="size-6!" />
+            <Icon name="devices" className="size-6!" />
           </span>
           <h2 className="text-lg font-semibold">{m.settings.devicesOnlyTitle}</h2>
           <p className="text-sm text-muted" data-testid="devices-only">
@@ -1542,7 +1542,7 @@ function DeviceSettings({
               className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4"
               data-testid="device"
             >
-              <Tile icon="monitor-smartphone" tone={d.own ? 'accent' : 'neutral'} />
+              <Tile icon="devices" tone={d.own ? 'accent' : 'neutral'} />
               {/* On a phone the text takes the row's width and the actions go on a line under it (D318). */}
               <span className="flex min-w-0 flex-1 basis-32 flex-col gap-1 max-sm:basis-[calc(100%-3.5rem)]">
                 <span className="flex flex-wrap items-center gap-2">
@@ -1861,7 +1861,7 @@ function RetiredDevices({
               className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4"
               data-testid="retired-device"
             >
-              <Tile icon="monitor-smartphone" tone="neutral" />
+              <Tile icon="devices" tone="neutral" />
               <span className="flex min-w-0 flex-1 basis-32 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold break-words">{name}</span>

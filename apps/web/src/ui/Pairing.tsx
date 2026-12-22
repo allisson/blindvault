@@ -445,6 +445,7 @@ export function PasteText<C extends string>({
   return (
     <form
       className={badge ? CODE_CARD : 'flex flex-col gap-2'}
+      data-card={badge ? true : undefined}
       onSubmit={(e) => {
         e.preventDefault();
         void take(text);
@@ -707,7 +708,7 @@ export function OtherFirst({ children }: { readonly children: ReactNode }) {
   return (
     <p className="flex items-start gap-2 rounded-control bg-subtle px-3 py-2 text-sm">
       <span className="flex h-5 items-center">
-        <Icon name="monitor-smartphone" className="text-muted" />
+        <Icon name="devices" className="text-muted" />
       </span>
       <span>{children}</span>
     </p>
@@ -828,7 +829,7 @@ function Stage({
         cancelLabel={m.pairing.close}
         cancelTestId="pairing-cancel"
       >
-        <CardMark name="monitor-smartphone" tone="accent" />
+        <CardMark name="devices" tone="accent" />
         <StepTitle data-testid="pairing-holds-vault">{e.vaultTitle}</StepTitle>
         <p className="text-muted">{e.vaultWhy}</p>
         <WhatToDo>{e.vaultDo}</WhatToDo>
@@ -909,7 +910,7 @@ function PairedDevices({
           className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3"
           data-testid="paired-device"
         >
-          <Icon name="monitor-smartphone" className="text-muted" />
+          <Icon name="devices" className="text-muted" />
           <span className="min-w-0 flex-1 font-semibold break-words">{d.device.displayName}</span>
           {d.own ? (
             <Badge tone="accent">{m.settings.devicesThis}</Badge>
@@ -1669,7 +1670,7 @@ export function ReadmitDevice({
   return (
     <div className={CARD} data-testid="readmit-device">
       <h3 className="flex items-center gap-2 font-semibold">
-        <Icon name="monitor-smartphone" />
+        <Icon name="devices" />
         {r.title}
       </h3>
       {stage ? (

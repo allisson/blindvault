@@ -37,7 +37,7 @@ test('the starts, creation, unlock and its ways out', async ({ open }) => {
     ['start'],
     async () => {
       await startScreen(page);
-      await snap(page, 'start', 'Main');
+      await snap(page, 'start', 'phase-11/Main');
     },
     home,
   );

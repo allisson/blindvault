@@ -35,6 +35,12 @@ The differences decided so far; the audit of D365 fixes or records any other.
 | `Recuperacao-tablet` | No Back | Back, and the notices | Leaving the page would take the drawer (D365) |
 | `Item-favorito` | No Lock, the actions beside Back | Lock beside Back, the actions under the title | Lock is a phone's sign that the vault is open (D365) |
 | `Lista-celular`, `Favoritos-vazio` | Nothing beside the search | Select, and a folder's menu | The canvas has no place for them, and the title's line has no room beside Lock and New item (D347, D365) |
+| `Criar-pronto` (Phase 11) | "Abrir o cofre" at the foot, with no bottom bar | The bottom bar, and the button after the steps | Only a wizard and the item editor take the bar away (D365) |
+| All | Light borders on buttons and fields | Darker borders | A control's edge needs a contrast of 3:1 (section 13.7) |
+| `Popup` | 380 px wide, the site beside "Nesta página" | 320 px, no site | The popup's width is settled (D313, D315), and has no room for it |
+| `Lista`, `Item-repetida` | "Todos os itens" over the list, "Ctrl K" | "Itens", with Select beside New item, "Ctrl/⌘ K" | Selection is reached from the list's head (D347); the shortcut is not the same on a Mac |
+| `Item-repetida` | "Repetida" beside the masked password | Beside the field's label | A revealed password can take the whole line |
+| `Aparelhos`, `Configuracoes` and the wizards on a phone | Cancel and Close at the edge | Indented by the button's padding | The target keeps its 44 px and its hover ground |
 | All on a phone | 18 px side margins | 16 px | Spacing stays on the 4 px scale (D254) |
 
 ## Artboards by task

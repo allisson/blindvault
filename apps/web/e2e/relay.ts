@@ -1,6 +1,6 @@
 import { type BrowserContext, type Locator, type Page, expect } from '@playwright/test';
 
-import { checkSameNetwork, openSettingsPage, startScreen, toList } from './create';
+import { checkSameNetwork, openSettingsPage, startScreen, toList, unlockedSign } from './create';
 import { fillPassword } from './password';
 
 /** The relay address automatic-sync.spec.ts and the screen audit serve. */
@@ -79,7 +79,7 @@ export async function pair(a: Page, other: Page, password: string): Promise<void
   await expect(a.getByTestId('pairing-sas')).toBeVisible({ timeout: 30_000 });
   await button(a, 'Yes, it is the same').click();
   await button(other, 'Yes, it is the same').click();
-  await expect(other.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
+  await expect(unlockedSign(other)).toBeVisible({ timeout: 60_000 });
   await expect(a.getByTestId('pairing-done')).toBeVisible({ timeout: 60_000 });
   await button(a, 'Finish').click();
 }

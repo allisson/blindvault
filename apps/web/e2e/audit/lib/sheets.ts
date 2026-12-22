@@ -58,8 +58,11 @@ export function plan({ out, prototypes, runs, themes, only }: Capture): Sheet[] 
         return { label: run, file };
       });
       for (const artboard of [...(artboards.get(state) ?? [])].sort()) {
+        // `phase-11/Main` names the phase of an artboard whose name a later phase reuses.
+        const [name, phase] = artboard.split('/').reverse();
         const file = prototypes
-          .map((dir) => `${dir}${theme}/${artboard}.png`)
+          .filter((dir) => !phase || dir.endsWith(`/${phase}/`))
+          .map((dir) => `${dir}${theme}/${name ?? ''}.png`)
           .find((path) => existsSync(path));
         if (file) panels.push({ label: `prototype: ${artboard}`, file });
         else missing.push(`artboard ${theme}/${artboard}.png, which ${state} names`);
