@@ -669,6 +669,12 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Audit of every new or changed screen at 375, 800 and 1280 px in both themes, the extension in Chrome and Firefox, and the Android app, as in D312–D314 (D364)
 - [x] README screenshots retaken, without the Preview badge removed in D342
 - [x] Release v1.4.0 for a hands-on test
+- [x] Record the frame of the canvas, and what stays different from it, in the overview (D365) and in the prototype's `README.md`
+- [ ] Contact sheets of the three audits fail when a run or an artboard is missing (D365)
+- [ ] The canvas's frame on desktop and tablet: titles, margins, sidebar, list column, tablet header (D365)
+- [ ] The canvas's frame on a phone: no bar over the title, Lock fixed, the bottom bar on every screen but a wizard and the item editor (D365)
+- [ ] Audit again in both themes, the extension in Chrome and Firefox, and the A54, each difference from an artboard fixed or recorded (D365)
+- [ ] README screenshots retaken, then release v1.4.1 for a hands-on test
 
 ### Everyday Use Gate
 
