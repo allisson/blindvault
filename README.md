@@ -184,7 +184,7 @@ compare it with the published one.
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/devices-dark.png">
-        <img alt="Devices: this device and the paired one, with when each last synced" src="docs/screenshots/devices-light.png">
+        <img alt="Devices: this device and the paired one, with when it last synced" src="docs/screenshots/devices-light.png">
       </picture>
       <p align="center">Devices: every paired device and its last sync</p>
     </td>

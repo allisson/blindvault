@@ -336,15 +336,18 @@ export function ItemList({
           ) : null}
           {/* On mobile, New item is the header's action (D245). */}
           {list.name !== 'trash' && session.writable && layout !== 'mobile' && !selectMode ? (
+            // An icon over the tablet's narrow list, so the heading keeps its room (D364).
             <Button
+              className={layout === 'tablet' ? 'shrink-0 px-4' : ''}
+              aria-label={m.items.new}
               title={`${m.items.new} (N)`}
               aria-keyshortcuts="N"
               onClick={() => {
                 nav.select({ name: 'new' });
               }}
             >
-              <Icon name="plus" className="me-2" />
-              {m.items.new}
+              <Icon name="plus" className={layout === 'tablet' ? '' : 'me-2'} />
+              {layout === 'tablet' ? null : m.items.new}
             </Button>
           ) : null}
         </div>
