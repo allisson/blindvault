@@ -1339,7 +1339,7 @@ export function InviteDevice({
       className={
         idle
           ? 'flex flex-wrap items-center gap-3 rounded-card border border-line bg-raised p-4'
-          : CARD
+          : `${CARD} col-span-full`
       }
       data-testid="invite"
     >
