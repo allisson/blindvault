@@ -12,7 +12,7 @@ import {
   readyLinks,
 } from '../app/ready';
 import { useMessages } from '../i18n/context';
-import { Badge, Button, CardMark, SCREEN_TITLE, TARGET } from './components';
+import { Badge, Button, CardMark, PAGE, SCREEN_TITLE, TARGET } from './components';
 import { Icon, type IconName } from './icons';
 import { joinSteps } from './Pairing';
 import { BlobNotices } from './RestoreVault';
@@ -22,6 +22,9 @@ import { Wizard, WizardActions } from './Wizard';
 // order, each opening Settings at its section, the pairing and the re-admission already open, then
 // passkey unlock and the import as links (D316). Back from Settings returns here, with the passkey
 // and the backup marked once done (D234); "Open the vault" closes it.
+
+/** The page's margins, around a column as wide as before (D365). */
+const READY = `flex max-w-md flex-col gap-4 sm:max-w-[30rem] lg:max-w-lg ${PAGE}`;
 
 export function Ready({
   controller,
@@ -65,8 +68,8 @@ export function Ready({
   const icon: Record<ReadyAdvice, IconName> = {
     phrase: 'check',
     'check-phrase': 'shield-check',
-    readmit: 'monitor-smartphone',
-    pair: 'monitor-smartphone',
+    readmit: 'devices',
+    pair: 'devices',
     backup: 'upload',
   };
   const action: Record<ReadyAdvice, { label: string; focus: SettingsFocus } | undefined> = {
@@ -102,11 +105,7 @@ export function Ready({
     );
   }
   return (
-    <section
-      aria-labelledby="ready-title"
-      className="flex max-w-md flex-col gap-4 p-4"
-      data-testid="ready"
-    >
+    <section aria-labelledby="ready-title" className={READY} data-testid="ready">
       <span
         className="flex size-12 items-center justify-center rounded-full bg-accent-soft text-accent-text"
         aria-hidden="true"
@@ -221,7 +220,7 @@ function Received({
   return (
     <section
       aria-labelledby="ready-title"
-      className="flex w-full max-w-md flex-col gap-4 p-4 max-sm:min-h-full"
+      className={`${READY} w-full max-sm:min-h-full`}
       data-testid="ready"
     >
       <Wizard steps={joinSteps(m)} step={4} screen={false}>

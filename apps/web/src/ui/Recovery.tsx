@@ -174,7 +174,7 @@ export function Recovery({
           )}
         </FactCard>
         <FactCard
-          icon="monitor-smartphone"
+          icon="devices"
           title={r.others}
           testId="copies-devices"
           action={

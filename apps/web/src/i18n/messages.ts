@@ -1313,6 +1313,7 @@ const en = {
       devices: 'Devices',
       data: 'Data',
       danger: 'Risk zone',
+      about: 'About',
     },
     pages: {
       appearance: 'Appearance',
@@ -3020,6 +3021,7 @@ const ptBR: Messages = {
       devices: 'Aparelhos',
       data: 'Dados',
       danger: 'Zona de risco',
+      about: 'Sobre',
     },
     pages: {
       appearance: 'Aparência',

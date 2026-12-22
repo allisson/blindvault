@@ -166,7 +166,7 @@ function Header({
   readonly session: VaultSession;
   readonly nav: Navigation;
   readonly mobile: boolean;
-  /** The Settings screen Back returns to, named on a phone (D365). */
+  /** The screen of Settings or Devices Back returns to, named on a phone (D365). */
   readonly backTo: string | undefined;
   /** Where a main destination's title goes on a phone (D365). */
   readonly title: (element: HTMLElement | null) => void;
@@ -378,14 +378,19 @@ export function VaultShell({
   // One tree for every layout, so a resize remounts nothing (D197): each pane keeps its place and
   // the layout only styles or hides it. A main destination hides the panes without unmounting them.
   const main = isMain(screen);
-  // Over a Settings page, Back names the Settings screen below it (D317).
-  const below = screen.name === 'settings' && screen.page ? nav.below() : undefined;
+  // Over a page of Settings or Devices, Back names the one below it (D317, D365).
+  const below =
+    (screen.name === 'settings' || screen.name === 'devices') && screen.page
+      ? nav.below()
+      : undefined;
   const backTo =
     below?.name === 'settings'
       ? below.page
         ? m.settings.pages[below.page]
         : m.settings.title
-      : undefined;
+      : below?.name === 'devices'
+        ? m.settings.pages.devices
+        : undefined;
   // A desktop has no header, so Back sits over the page.
   const backShown = layout === 'desktop' && main && !destinationHome(screen);
   const detailShown = isDetail(screen);
@@ -559,7 +564,7 @@ export function VaultShell({
                     },
                   ],
                   [
-                    'monitor-smartphone',
+                    'devices',
                     m.settings.pages.devices,
                     screen.name === 'devices',
                     () => {
@@ -567,7 +572,7 @@ export function VaultShell({
                     },
                   ],
                   [
-                    'settings',
+                    'sliders',
                     m.app.settings,
                     screen.name === 'settings',
                     () => {
@@ -581,7 +586,7 @@ export function VaultShell({
                   variant="quiet"
                   className="flex min-w-0 flex-col items-center justify-center gap-1 px-0! text-xs aria-[current]:text-accent-text"
                   aria-current={current ? 'page' : undefined}
-                  data-testid={icon === 'monitor-smartphone' ? 'nav-devices' : undefined}
+                  data-testid={icon === 'devices' ? 'nav-devices' : undefined}
                   onClick={go}
                 >
                   <Icon name={icon} />

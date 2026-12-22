@@ -1,7 +1,7 @@
 // Icons copied from Lucide 1.61.0 (`lucide-static`), ISC; some, as `lock` and `plus`, derive from
 // Feather, MIT.
 // Both notices are in ./LICENSE. Copied, not depended on (overview §13.7, D231, D233): add an icon
-// by copying its paths from the same version.
+// by copying its paths from the same version. `devices` and `sliders` are BlindVault's own (D366).
 
 import type { ReactNode } from 'react';
 
@@ -78,6 +78,13 @@ const PATHS = {
       <rect width="20" height="14" x="2" y="5" rx="2" />
       <line x1="2" x2="22" y1="10" y2="10" />
       <path d="M6 14h2" />
+    </>
+  ),
+  devices: (
+    <>
+      <rect width="13" height="10" x="2.5" y="5" rx="1.4" />
+      <path d="M1.5 18h11" />
+      <rect width="6" height="12" x="16" y="8" rx="1.5" />
     </>
   ),
   dices: (
@@ -254,14 +261,6 @@ const PATHS = {
       <path d="M4 19h16" />
     </>
   ),
-  'monitor-smartphone': (
-    <>
-      <path d="M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8" />
-      <path d="M10 19v-3.96 3.15" />
-      <path d="M7 19h5" />
-      <rect width="6" height="10" x="16" y="12" rx="2" />
-    </>
-  ),
   palette: (
     <>
       <path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" />
@@ -322,12 +321,6 @@ const PATHS = {
       <circle cx="11" cy="11" r="8" />
     </>
   ),
-  settings: (
-    <>
-      <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
-      <circle cx="12" cy="12" r="3" />
-    </>
-  ),
   share: (
     <>
       <path d="M12 2v13" />
@@ -339,6 +332,13 @@ const PATHS = {
     <>
       <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
       <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  sliders: (
+    <>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
     </>
   ),
   smartphone: (

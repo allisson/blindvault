@@ -29,11 +29,11 @@ function MainEntry({
   return (
     <button
       type="button"
-      className={`${ROW} ${DESTINATION} flex items-center gap-2`}
+      className={`${ROW} ${DESTINATION}`}
       aria-current={current ? 'page' : undefined}
       {...props}
     >
-      <Icon name={icon} className="text-muted" />
+      <Icon name={icon} />
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {count === undefined ? null : (
         <span aria-hidden="true" className="text-xs text-muted">
@@ -62,14 +62,14 @@ export function Sidebar({
   const screen = useSyncExternalStore(nav.subscribe, nav.current);
   return (
     <div className="flex min-h-full flex-col gap-2 pb-3">
-      <div className="px-5 pt-4 pb-1">
+      <div className="px-6 pt-4 pb-1">
         <Brand />
       </div>
       <FolderPane session={session} nav={nav} onChange={onChange} />
       <span className="flex-1" />
       <nav aria-label={m.shell.navigation} className="flex flex-col gap-1 px-3">
         <MainEntry
-          icon="monitor-smartphone"
+          icon="devices"
           count={devicesOf(session).listed.length}
           current={screen.name === 'devices'}
           data-testid="nav-devices"
@@ -80,7 +80,7 @@ export function Sidebar({
           {m.settings.pages.devices}
         </MainEntry>
         <MainEntry
-          icon="settings"
+          icon="sliders"
           current={screen.name === 'settings'}
           data-testid="nav-settings"
           onClick={() => {

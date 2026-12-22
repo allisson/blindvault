@@ -369,7 +369,7 @@ export function Unlock({
                 },
                 {
                   on: onPair,
-                  icon: 'monitor-smartphone',
+                  icon: 'devices',
                   label: m.replace.pairChoose,
                   note: m.replace.pairChooseNote,
                 },
@@ -567,7 +567,7 @@ function NoVault({
   const pair = (
     <StartOption
       key="pair"
-      icon="monitor-smartphone"
+      icon="devices"
       title={extension ? m.start.extensionPair : m.start.pair}
       note={extension ? m.start.extensionPairNote : m.start.pairNote}
       primary={extension}

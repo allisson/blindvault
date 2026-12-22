@@ -19,6 +19,7 @@ import { type Locator, type Page, chromium, expect, test } from '@playwright/tes
 
 import { type Violation, domChecks } from '../../../web/e2e/audit/lib/audit';
 import { L, setLanguage, variants } from '../../../web/e2e/audit/lib/i18n';
+import { backButton } from '../../../web/e2e/audit/lib/ui';
 import { TAGS } from '../../../web/e2e/axe';
 import { createVault } from '../../../web/e2e/create';
 import { RELAY, list, newLogin, nostrRelay, pair, turnOn } from '../../../web/e2e/relay';
@@ -99,7 +100,11 @@ class Capture {
     setLanguage(run.language);
   }
 
-  /** The state's two PNGs, axe in each theme and the DOM checks, as one line of checks.jsonl. */
+  /**
+   * The state's two PNGs, axe in each theme and the DOM checks, as one line of checks.jsonl. A toast
+   * comes out squeezed in the PNG alone: on the A54's screen its text is normal, and the DOM has its
+   * full width (D365).
+   */
   async snap(page: Page, state: string, artboard?: string): Promise<void> {
     const dir = `${OUT}${this.run.name}/`;
     mkdirSync(dir, { recursive: true });
@@ -176,7 +181,7 @@ const field = (page: Page, en: string): Locator =>
 
 /** A tab of the phone's bottom bar (D316). */
 async function tab(page: Page, en: 'Items' | 'Devices' | 'Settings'): Promise<void> {
-  const back = button(page, 'Back');
+  const back = backButton(page);
   while (await back.isVisible()) await back.click();
   await button(page.getByRole('contentinfo'), en).click();
 }
@@ -205,7 +210,7 @@ async function unlock(page: Page): Promise<void> {
 
 async function create(c: Capture, page: Page): Promise<void> {
   await button(page, 'Create a new vault').waitFor();
-  await c.snap(page, 'start', 'Main');
+  await c.snap(page, 'start', 'phase-11/Main');
   await button(page, 'Create a new vault').click();
   await page.getByTestId('recovery-phrase').waitFor();
   await c.snap(page, 'create-phrase', 'Criar-1');
@@ -708,7 +713,7 @@ async function capture(device: Device): Promise<void> {
     await settingsPage(app, 'language');
     await app.locator('select').selectOption('pt-BR');
     c.use(pt);
-    await button(app, 'Back').waitFor();
+    await backButton(app).waitFor();
   });
   c.use(pt);
   if (!switched) return;

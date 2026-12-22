@@ -8,6 +8,7 @@ import {
   backButton,
   confirmPhrase,
   createVault,
+  openAdvanced,
   openDevices,
   openNotices,
   openSettings,
@@ -234,6 +235,28 @@ test('keeps About’s verification command inside its card on the A54 (D320)', a
   expect(past).toBeLessThanOrEqual(0);
 });
 
+test('keeps each range of Locking inside its card on the A54, in Portuguese (D365)', async ({
+  page,
+}) => {
+  await create(page, 384);
+  await inPortuguese(page);
+  await a54Text(page);
+  await page.getByRole('button', { name: 'Configurações', exact: true }).first().click();
+  await page.getByTestId('settings-locking').click();
+  const hints = page.getByText(/^de \d+ a \d+$/);
+  await expect(hints).toHaveCount(3);
+  // The row is as wide as the card's content.
+  const past = await hints.evaluateAll((spans) =>
+    spans.map((span) => {
+      const row = span.closest('div');
+      return row
+        ? span.getBoundingClientRect().right - row.getBoundingClientRect().right
+        : Infinity;
+    }),
+  );
+  for (const px of past) expect(px).toBeLessThanOrEqual(0.5);
+});
+
 test('keeps a masked secret on one line beside Show and Copy on the A54, in Portuguese (D320)', async ({
   page,
 }) => {
@@ -358,6 +381,67 @@ test('puts a wizard step main action at the foot of a phone screen, on the page 
   await expect(page.getByTestId('wizard')).toBeVisible();
   const merge = await wizardBar(page);
   expect(merge.gap, 'the merge bar, from the foot of the screen').toBeLessThanOrEqual(24);
+});
+
+test("gives a wizard's action inside a card the card's ground on a phone (D366)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/');
+  await startScreen(page);
+  await page.getByRole('button', { name: 'Pair with an existing device', exact: true }).click();
+  await page.getByTestId('new-password').fill(PASSWORD);
+  await page.getByTestId('confirm-password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByTestId('pairing-paste')).toBeVisible({ timeout: 30_000 });
+  const [bar, card] = await page.locator('[data-wizard-bar]').evaluate((element) => {
+    const ground = (e: Element | null) => (e ? getComputedStyle(e).backgroundColor : 'none');
+    return [ground(element), ground(element.closest('[data-card]'))];
+  });
+  expect(bar).toBe(card);
+});
+
+test('lines up the sidebar’s folders with All items, a subfolder under its own, and names Back over a page of Devices (D366)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await confirmPhrase(page);
+  await page.getByTestId('new-password').fill(PASSWORD);
+  await page.getByTestId('confirm-password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create vault', exact: true }).click();
+  const ready = await page.getByRole('heading', { name: 'Vault ready' }).boundingBox({
+    timeout: 30_000,
+  });
+  await page.getByRole('button', { name: 'Open the vault', exact: true }).click();
+
+  const icon = async (name: string) =>
+    (await folders(page).getByRole('button', { name, exact: true }).locator('svg').boundingBox())
+      ?.x ?? -1;
+  await folders(page).getByRole('button', { name: 'New folder', exact: true }).click();
+  await page.getByTestId('folder-name').fill('Work');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  const all = await icon('All items');
+  expect(await icon('Work')).toBeCloseTo(all, 0);
+  expect(await icon('New folder')).toBeCloseTo(all, 0);
+  await page.getByRole('button', { name: 'Folder actions', exact: true }).click();
+  await page.getByRole('button', { name: 'New subfolder', exact: true }).click();
+  await page.getByTestId('folder-name').fill('Clients');
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+  expect(await icon('Clients')).toBeGreaterThan(all + 8);
+
+  await openSettings(page);
+  // "Vault ready" starts where a page does.
+  const settings = await page.getByRole('heading', { name: 'Settings', exact: true }).boundingBox();
+  expect(ready?.x).toBeCloseTo(settings?.x ?? -1, 0);
+  await expect(page.getByRole('region', { name: 'About', exact: true })).toBeVisible();
+
+  await openDevices(page);
+  await page.getByRole('button', { name: 'Pair a device…', exact: true }).click();
+  await openAdvanced(page);
+  await page.getByTestId('stun-open').click();
+  await page.getByRole('button', { name: 'Back to Devices', exact: true }).click();
+  await expect(page.getByTestId('devices')).toBeVisible();
 });
 
 test('puts a device row actions and the merge card button under their text on a phone (D318)', async ({

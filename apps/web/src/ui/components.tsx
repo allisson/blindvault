@@ -37,7 +37,8 @@ export const INPUT = `${TARGET} rounded-control border border-control bg-raised 
 export const ROW = `${TARGET} w-full truncate rounded-control px-2 text-left text-sm hover:bg-subtle aria-[current]:font-medium`;
 /** The open item in a list; the sidebar's destination is raised instead (D365). */
 export const PICKED = 'aria-[current]:bg-accent-soft';
-export const DESTINATION = 'aria-[current]:bg-raised aria-[current]:shadow-raised';
+export const DESTINATION =
+  'flex items-center gap-3 px-3! font-medium text-muted aria-[current]:bg-raised aria-[current]:text-fg aria-[current]:shadow-raised';
 
 /** The title of a screen and of an item, larger than a dialog's or a card's (D365). */
 export const SCREEN_TITLE = 'text-item sm:text-screen';
@@ -586,7 +587,7 @@ export function Field({
           ref={ref}
           id={id}
           type={password && shown ? 'text' : type}
-          className={`${INPUT} ${after ? 'w-36' : 'min-w-0 flex-1'} ${password ? 'pe-11' : ''}`}
+          className={`${INPUT} ${after ? 'w-36 min-w-0' : 'min-w-0 flex-1'} ${password ? 'pe-11' : ''}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(
             platform.kind,
@@ -615,7 +616,7 @@ export function Field({
           </button>
         ) : null}
         {after ? (
-          <span id={`${id}-after`} className="flex min-w-0 flex-1 items-center gap-3 text-muted">
+          <span id={`${id}-after`} className="flex flex-1 items-center gap-3 text-muted">
             {after}
           </span>
         ) : null}

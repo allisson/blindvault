@@ -152,15 +152,16 @@ function ListEntry({
   return (
     <button
       type="button"
-      className={`${ROW} ${DESTINATION} flex items-center gap-2`}
-      style={{ paddingLeft: `${String(0.5 + depth)}rem` }}
+      className={`${ROW} ${DESTINATION}`}
       aria-current={selected ? 'true' : undefined}
       data-choice
       onClick={() => {
         nav.showList(list);
       }}
     >
-      <Icon name={icon} className="text-muted" />
+      <span className="flex shrink-0" style={{ marginInlineStart: `${String(depth)}rem` }}>
+        <Icon name={icon} />
+      </span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
       <span aria-hidden="true" className="text-xs text-muted">
         {count}
@@ -200,7 +201,7 @@ export function FolderPane({
           {m.vault.trash}
         </ListEntry>
       )}
-      <h2 className="mt-3 px-2 text-label font-semibold text-muted uppercase">{m.vault.folders}</h2>
+      <h2 className="mt-4 mb-2 px-3 text-xs font-semibold text-muted">{m.vault.folders}</h2>
       {rows.map(({ folder, depth, items }) => (
         <ListEntry
           key={hex(folder.id)}
@@ -208,7 +209,7 @@ export function FolderPane({
           list={{ name: 'folder', id: folder.id }}
           icon="folder"
           count={items}
-          depth={depth + 1}
+          depth={depth}
         >
           {folder.name}
         </ListEntry>
@@ -234,7 +235,7 @@ export function FolderPane({
         ) : (
           <Button
             variant="quiet"
-            className="flex items-center gap-2 px-2 text-left text-muted"
+            className="flex items-center gap-3 px-3! text-left text-muted"
             onClick={() => {
               setCreating(true);
             }}
