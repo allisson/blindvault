@@ -1009,6 +1009,14 @@ const en = {
     filterType: 'Filter by type',
     allTypes: 'All types',
     types: 'Types',
+    itemCount: 'Items: {count}',
+    sort: 'Sort items',
+    sortNow: 'Sort items: {order}',
+    sortOrders: { name: 'Name', changed: 'Last change' },
+    sortHints: { name: 'A to Z, grouped by letter', changed: 'What changed last comes first' },
+    sortHintName: 'A to Z',
+    sortNote: 'Favorites always stay at the top of All items. The choice is for this device only.',
+    sortClose: 'Close',
     copyPassword: 'Copy password',
     clockBehind:
       'This device’s clock went back, so the vault is read-only until {date}. Sync still receives records.',
@@ -2631,6 +2639,18 @@ const ptBR: Messages = {
     filterType: 'Filtrar por tipo',
     allTypes: 'Todos os tipos',
     types: 'Tipos',
+    itemCount: 'Itens: {count}',
+    sort: 'Ordenar itens',
+    sortNow: 'Ordenar itens: {order}',
+    sortOrders: { name: 'Nome', changed: 'Modificação recente' },
+    sortHints: {
+      name: 'De A a Z, agrupado por letra',
+      changed: 'O que mudou por último vem primeiro',
+    },
+    sortHintName: 'De A a Z',
+    sortNote:
+      'Os favoritos ficam sempre no topo de Todos os itens. A escolha vale só para este aparelho.',
+    sortClose: 'Fechar',
     copyPassword: 'Copiar a senha',
     clockBehind:
       'O relógio deste aparelho voltou, então o cofre está somente leitura até {date}. A sincronização continua recebendo registros.',
