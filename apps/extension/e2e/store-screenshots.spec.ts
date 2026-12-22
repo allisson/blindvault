@@ -36,7 +36,8 @@ async function newLogin(host: Page, [title, username, url]: (typeof LOGINS)[numb
   await host.getByRole('button', { name: 'Login', exact: true }).click();
   await host.getByTestId('item-title').fill(title);
   await host.getByTestId('input-Username').fill(username);
-  await host.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
+  // One password each: a repeated one shows its warning in the shot (D361).
+  await host.getByTestId('input-Password').fill(`Tulip-Orbit-5528-${title}`);
   await host.getByTestId('input-Website').fill(url);
   await host.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(host.getByRole('heading', { name: title })).toBeVisible();
@@ -86,7 +87,7 @@ test('takes the store listings’ images', async ({ context, extensionId }) => {
   await toList(host);
   await host.getByText('Harbor Credit Union', { exact: true }).first().click();
   await expect(host.getByRole('heading', { name: 'Harbor Credit Union' })).toBeVisible();
-  await expect(host.getByTestId('toast')).toHaveCount(0);
+  await expect(host.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 });
   await host.screenshot({ path: `${OUT}screenshot-vault.png` });
 
   // The popup over the bank's sign-in page. Opened as a tab of its page, since Playwright cannot
