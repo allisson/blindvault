@@ -16,6 +16,25 @@ captured once its fonts loaded from Google Fonts. The app self-hosts them (secti
 The data is made up. The accent background on two rows of `Configuracoes` marks what is new for the
 review; the app does not draw it.
 
+## Where the app differs
+
+The differences decided so far; the audit of D365 fixes or records any other.
+
+| Artboard | Drawn | In the app | Reason |
+| --- | --- | --- | --- |
+| `Saude`, `Saude-celular` | A reason beside a weak password | No reason | The worker answers with the score alone (D362) |
+| `Lista`, `Item-repetida`, `Saude`, `Saude-celular`, `Saude-vazia`, `Aparelhos` | "8 itens", "Mesma senha em 2 logins", "2 relays configurados" | "Itens: 8", "Logins com a mesma senha: 2", "Relays configurados: 2" | The UI copy test refuses a plural that a count of 1 contradicts |
+| `Recuperacao-frase-antiga` | "Frase antiga" | "Frase anterior" | The term used in the rest of the app |
+| The Recovery screens, `Aparelhos-um` | "Fazer backup", "Parear aparelho" | "Fazer um backup", "Parear um aparelho" | The labels used in the rest of the app (#427) |
+| `Recuperacao-so-este` | "Não há backup nem outro aparelho pareado." | "Nenhum backup foi feito neste aparelho, e não há outro aparelho pareado." | Recovery states only what the app can verify (D361) |
+| `Ordenar` | "Os favoritos ficam sempre no topo." | "… no topo de Todos os itens." | Folders and search keep their order (D361) |
+| `Aparelhos`, `Aparelhos-celular`, `Aparelhos-um` | "Parear aparelho", "Reconectar um aparelho" | "Parear um aparelho…", "Reconectar um aparelho…" | The other device's instructions quote the buttons |
+| `Aparelhos-celular` | "hoje, 14:10" | The date | Recorded with the Devices screen (#426) |
+| `Aparelhos-um` | A short notice | The full storage warning | No warning is shortened (D361) |
+| All with a list | Neutral avatars | Colored avatars with the template's icon | D246 |
+| `Recuperacao-tablet` | No Back | Back, and the notices | Leaving the page would take the drawer (D365) |
+| `Item-favorito` | No Lock, the actions beside Back | Lock beside Back, the actions under the title | Lock is a phone's sign that the vault is open (D365) |
+
 ## Artboards by task
 
 | Artboard | Title | Size | Task |
