@@ -10,9 +10,9 @@ const EXTENSION = fileURLToPath(new URL('../../../', import.meta.url));
 export const OUT = `${EXTENSION}audit-results/capture/`;
 /** Screenshots of the tabs of a failed part, with AUDIT_DEBUG=1. */
 export const DEBUG = `${EXTENSION}audit-results/debug/`;
-/** The prototype's artboards, `<theme>/<Artboard>.png`. */
-export const PROTOTYPES = fileURLToPath(
-  new URL('../../../../../docs/prototypes/phase-11/', import.meta.url),
+/** The prototypes' artboards, `<theme>/<Artboard>.png`: Phase 13's in place of Phase 11's of that name. */
+export const PROTOTYPES = ['phase-13', 'phase-11'].map((phase) =>
+  fileURLToPath(new URL(`../../../../../docs/prototypes/${phase}/`, import.meta.url)),
 );
 /** The unpacked packages `pnpm build` writes. */
 export const PACKAGES = {

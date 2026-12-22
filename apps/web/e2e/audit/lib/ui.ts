@@ -115,6 +115,8 @@ export type SettingsPageName =
   | 'password'
   | 'passkey'
   | 'recovery'
+  | 'health'
+  | 'copies'
   | 'backup'
   | 'merge'
   | 'import'

@@ -1274,7 +1274,8 @@ const en = {
     asksEarlier: 'The backup from {date} asks for the previous 24 words.',
     mayAskEarlier: 'The backup from {date} may ask for the previous 24 words.',
     nothing: 'No backup was made on this device, and no other device is paired.',
-    nothingRecent: 'No backup made on this device and no sync in the last 30 days.',
+    nothingRecent:
+      'In the last 30 days, no backup was made on this device and no device synced with it.',
     backup: 'Backup',
     madeNever: 'No backup made on this device.',
     madeCurrent: 'Made on this device on {date}. It opens with the current phrase.',
@@ -2981,7 +2982,7 @@ const ptBR: Messages = {
     mayAskEarlier: 'O backup de {date} pode pedir as 24 palavras anteriores.',
     nothing: 'Nenhum backup foi feito neste aparelho, e não há outro aparelho pareado.',
     nothingRecent:
-      'Nenhum backup feito neste aparelho e nenhuma sincronização nos últimos 30 dias.',
+      'Nos últimos 30 dias, nenhum backup foi feito neste aparelho e nenhum outro sincronizou com ele.',
     backup: 'Backup',
     madeNever: 'Nenhum backup feito neste aparelho.',
     madeCurrent: 'Feito neste aparelho em {date}. Abre com a frase atual.',
