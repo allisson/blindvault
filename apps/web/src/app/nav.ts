@@ -12,11 +12,19 @@ export type DevicesFocus = 'pair' | 'readmit';
 
 /**
  * Where Settings puts the cursor: `backup` in the export's password field (D185, D188), the others
- * at their section, from "Vault ready" (D198). `devices` and a `DevicesFocus` open Devices, a main
+ * at their section, from "Vault ready" (D198); `copies` opens Recovery, from the last backup (D361). `devices` and a `DevicesFocus` open Devices, a main
  * destination of its own (D316). `refound` and `erase` are cards of the Risk zone page (D317).
  */
 export type SettingsFocus =
-  'backup' | 'passkey' | 'recovery' | 'devices' | DevicesFocus | 'refound' | 'erase' | 'import';
+  | 'backup'
+  | 'copies'
+  | 'passkey'
+  | 'recovery'
+  | 'devices'
+  | DevicesFocus
+  | 'refound'
+  | 'erase'
+  | 'import';
 
 /** A page of Settings, opened from its index (D252). */
 export type SettingsPage =
@@ -28,6 +36,8 @@ export type SettingsPage =
   | 'sitePasskeys'
   | 'recovery'
   | 'regenerate'
+  /** Recovery (D361): the copies left if this device is lost; `recovery` is the phrase's page. */
+  | 'copies'
   | 'backup'
   | 'merge'
   | 'import'
@@ -42,6 +52,7 @@ export const FOCUS_PAGE: Readonly<
   Record<Exclude<SettingsFocus, 'devices' | DevicesFocus>, SettingsPage>
 > = {
   backup: 'backup',
+  copies: 'copies',
   passkey: 'passkey',
   recovery: 'recovery',
   refound: 'risk',

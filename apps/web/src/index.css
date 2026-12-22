@@ -43,6 +43,7 @@
   --color-info-soft: var(--bv-info-soft);
   --color-info-text: var(--bv-info-text);
   --color-success: var(--bv-success);
+  --color-success-soft: var(--bv-success-soft);
   --color-avatar-1: var(--bv-avatar-1);
   --color-avatar-1-ink: var(--bv-avatar-1-ink);
   --color-avatar-2: var(--bv-avatar-2);
@@ -138,6 +139,7 @@
   --bv-info-soft: #f0f9ff;
   --bv-info-text: #082f49;
   --bv-success: #156339;
+  --bv-success-soft: #e4f4ec;
 
   /* The six avatar pairs of the list row and the item header (D246). */
   --bv-avatar-1: #dbeafe;
@@ -186,6 +188,7 @@
   --bv-info-soft: #082f49;
   --bv-info-text: #f0f9ff;
   --bv-success: #6bd9a3;
+  --bv-success-soft: #0f2a1d;
 
   /* The six avatar pairs of the list row and the item header (D246). */
   --bv-avatar-1: #1e3a8a;

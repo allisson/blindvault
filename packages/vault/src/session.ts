@@ -253,6 +253,8 @@ export interface RecoveryView {
   readonly phraseId: Uint8Array;
   /** Unix ms. */
   readonly phraseCreatedAt: number;
+  /** The device that wrote the held envelope: another one's phrase arrived here later than its date. */
+  readonly writtenBy: Uint8Array;
 }
 
 /**
@@ -1916,6 +1918,7 @@ export class VaultSession {
       keyslot: keyslotPublicKeyOf(content),
       phraseId: (content.get('phraseId') as Uint8Array).slice(),
       phraseCreatedAt: content.get('phraseCreatedAt') as number,
+      writtenBy: held.header.hlc.deviceId.slice(),
     };
   }
 
@@ -2015,6 +2018,7 @@ export class VaultSession {
             keyslot: { kind: 'xwing', publicKey: recovery.keyslotXWingPublicKey.slice() },
             phraseId: phraseId.slice(),
             phraseCreatedAt,
+            writtenBy: h.hlc.deviceId.slice(),
           },
           seen: { lastPhraseId: phraseId },
         };

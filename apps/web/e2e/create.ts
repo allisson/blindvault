@@ -94,6 +94,7 @@ export type SettingsPageName =
   | 'passkey'
   | 'recovery'
   | 'devices'
+  | 'copies'
   | 'backup'
   | 'merge'
   | 'import'
@@ -202,7 +203,7 @@ export async function switchSettingsPage(page: Page, name: SettingsPageName): Pr
 /** Back: on desktop, over a page of Settings, it names the screen it returns to (D317). */
 export function backButton(page: Page): Locator {
   return page.getByRole('button', {
-    name: /^Back( to (Settings|Backup|Recovery Phrase|Risk zone))?$/,
+    name: /^Back( to (Settings|Backup|Recovery Phrase|Recovery|Risk zone))?$/,
   });
 }
 

@@ -493,6 +493,26 @@ export function Badge({
   );
 }
 
+/** An icon in a tinted square, at the head of a card or a device's row. */
+const TILE = {
+  solid: 'bg-accent text-accent-ink',
+  accent: 'bg-accent-soft text-accent-text',
+  neutral: 'bg-subtle text-fg',
+} as const;
+
+export type TileTone = keyof typeof TILE;
+
+export function Tile({ icon, tone }: { readonly icon: IconName; readonly tone: TileTone }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex size-10 shrink-0 items-center justify-center rounded-control ${TILE[tone]}`}
+    >
+      <Icon name={icon} />
+    </span>
+  );
+}
+
 /**
  * A field's description: on Android its label first, since the WebView drops every name a field
  * gets and keeps its description (D299), then the field's error or hint.

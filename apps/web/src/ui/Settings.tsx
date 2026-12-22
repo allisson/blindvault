@@ -59,6 +59,8 @@ import {
   Overflow,
   TARGET,
   TextArea,
+  Tile,
+  type TileTone,
   describedBy,
 } from './components';
 import { EraseVault } from './EraseVault';
@@ -69,6 +71,7 @@ import { NewPassword } from './NewPassword';
 import { MeshResult, RelayPage } from './AutomaticSync';
 import { InviteDevice, OpenStun, ReadmitDevice, StunPage } from './Pairing';
 import { SyncDevice } from './Sync';
+import { Recovery, useRecovery } from './Recovery';
 import { RefoundVault } from './RefoundVault';
 import {
   OpenBackup,
@@ -88,7 +91,7 @@ const GROUPS: readonly (readonly [
 ])[] = [
   ['preferences', ['appearance', 'language', 'locking']],
   ['security', ['password', 'passkey', 'sitePasskeys', 'recovery']],
-  ['data', ['backup', 'merge', 'import', 'storage']],
+  ['data', ['copies', 'backup', 'merge', 'import', 'storage']],
   ['danger', ['refound', 'erase']],
   [undefined, ['about']],
 ];
@@ -102,6 +105,7 @@ const PAGE_ICON: Readonly<Record<SettingsPage, IconName>> = {
   sitePasskeys: 'globe',
   recovery: 'shield-check',
   regenerate: 'refresh-cw',
+  copies: 'history',
   backup: 'upload',
   merge: 'git-merge',
   import: 'download',
@@ -124,6 +128,7 @@ const BARE: ReadonlySet<SettingsPage> = new Set([
   'sitePasskeys',
   'recovery',
   'regenerate',
+  'copies',
   'backup',
   'merge',
   'import',
@@ -216,6 +221,7 @@ function SettingsIndex({
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
   const last = session.lastBackupAt;
   const appearance = currentAppearance();
+  const recovery = useRecovery(controller, session);
   const hint: Partial<Record<SettingsPage, string | undefined>> = {
     appearance: `${s.themes[appearance.theme]}, ${s.accents[appearance.accent]}`,
     language: LANGUAGE_NAME[language],
@@ -226,6 +232,7 @@ function SettingsIndex({
     recovery: session.recovery
       ? format(s.hintCreated, { date: shortDate(language, session.recovery.phraseCreatedAt) })
       : undefined,
+    copies: m.recovery.headline[recovery.headline],
     backup: last === undefined ? s.hintNever : date.format(last),
     storage: usage === null ? undefined : bytes(language, usage),
     about: __APP_VERSION__,
@@ -362,6 +369,7 @@ function SettingsPageView({
     regenerate: () => (
       <RegeneratePhrase controller={controller} session={session} onClose={leave} />
     ),
+    copies: () => <Recovery controller={controller} session={session} nav={nav} />,
     backup: () => <BackupSettings controller={controller} session={session} nav={nav} />,
     merge: () => <MergeBackup controller={controller} session={session} onClose={leave} />,
     import: () => <ImportItems controller={controller} session={session} onClose={leave} />,
@@ -376,6 +384,7 @@ function SettingsPageView({
   const intro: Partial<Record<SettingsPage, string>> = {
     locking: m.settings.lockingIntro,
     password: m.settings.passwordIntro,
+    copies: m.recovery.intro,
     backup: m.settings.backupIntro,
     merge: m.merge.intro,
     import: m.import.intro,
@@ -383,7 +392,11 @@ function SettingsPageView({
     sitePasskeys: m.settings.sitePasskeysIntro,
   };
   return (
-    <div className="flex w-full max-w-2xl flex-col gap-6 p-4" data-settings-page={page}>
+    // Recovery lays its cards out in columns (D361); the other pages keep a reading width.
+    <div
+      className={`flex w-full flex-col gap-6 p-4 ${page === 'copies' ? 'max-w-5xl' : 'max-w-2xl'}`}
+      data-settings-page={page}
+    >
       <div className="flex flex-col gap-2">
         <h1 tabIndex={-1} className="text-title">
           {pageTitle(m, page, controller.keystoreSupported)}
@@ -1369,24 +1382,6 @@ type RetireState =
   | { readonly kind: 'confirm' | 'working' | 'done'; readonly id: string; readonly name: string }
   | { readonly kind: 'refused' };
 
-/** A device's icon in a tinted square: the record names no kind of device, so one for all. */
-const TILE = {
-  solid: 'bg-accent text-accent-ink',
-  accent: 'bg-accent-soft text-accent-text',
-  neutral: 'bg-subtle text-fg',
-} as const;
-
-function Tile({ icon, tone }: { readonly icon: IconName; readonly tone: keyof typeof TILE }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex size-10 shrink-0 items-center justify-center rounded-control ${TILE[tone]}`}
-    >
-      <Icon name={icon} />
-    </span>
-  );
-}
-
 /** One of Devices' three cards: pair, sync, re-admit (D316). */
 function DevicesCard({
   icon,
@@ -1396,7 +1391,7 @@ function DevicesCard({
   children,
 }: {
   readonly icon: IconName;
-  readonly tone: keyof typeof TILE;
+  readonly tone: TileTone;
   readonly title: string;
   readonly intro: string;
   readonly children?: ReactNode;

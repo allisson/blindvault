@@ -134,6 +134,15 @@ test('regenerates the Recovery Phrase, keeping the vault, and asks for a new bac
   await expect(page.getByTestId('recovery-no-backup')).toHaveText(
     'No backup made on this device opens with the current Recovery Phrase yet: make one in Settings → Backup.',
   );
+  // Recovery never counts the earlier phrase's backup as a copy (D361).
+  await backButton(page).click();
+  await page.getByTestId('settings-copies').click();
+  const headline = page.getByTestId('copies-headline');
+  await expect(headline).toContainText('No recent copy opens with the current phrase');
+  await expect(headline).toContainText(/The backup from .+ asks for the earlier 24 words\./);
+  await expect(page.getByTestId('copies-backup')).toContainText(
+    'before the current phrase. Keep the earlier phrase while you keep that file.',
+  );
   // The export names the new phrase.
   await backButton(page).click();
   await page.getByTestId('settings-backup').click();

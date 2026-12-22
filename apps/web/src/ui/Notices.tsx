@@ -412,7 +412,7 @@ function LiveLine({
 
 /**
  * The sidebar's status card (D316): the lock state, the notices in a warning tone with the way to
- * their screen, the live sync and the last backup made on this device.
+ * their screen, the live sync and the last backup made on this device, which opens Recovery (D361).
  */
 export function StatusCard({
   controller,
@@ -457,12 +457,18 @@ export function StatusCard({
       {notices[0] ? <p>{notices[0].summary}</p> : null}
       {live ? <LiveLine controller={controller} nav={nav} live={live} /> : null}
       <UpdateEntry className="-mx-1 px-1" />
-      <p className="flex items-start gap-2" data-testid="status-backup">
-        <span className="flex h-5 shrink-0 items-center">
-          <Icon name="upload" className="size-4" />
-        </span>
-        <span>{backup}</span>
-      </p>
+      <button
+        type="button"
+        className="-mx-1 flex min-h-10 pointer-coarse:min-h-11 items-center gap-2 rounded-control px-1 text-start hover:underline"
+        onClick={() => {
+          nav.openSettings('copies');
+        }}
+        data-testid="status-backup"
+      >
+        <Icon name="upload" className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">{backup}</span>
+        <Icon name="chevron-right" className="size-4 shrink-0" />
+      </button>
     </section>
   );
 }
@@ -513,10 +519,18 @@ export function StatusLine({
     );
   }
   return (
-    <p className="flex items-center gap-2 text-sm text-muted" data-testid="status-line">
+    <button
+      type="button"
+      className="flex min-h-11 items-center gap-2 text-start text-sm font-semibold text-muted hover:underline"
+      onClick={() => {
+        nav.openSettings('copies');
+      }}
+      data-testid="status-line"
+    >
       <Icon name="upload" className="size-4 shrink-0" />
-      <span>{backup}</span>
-    </p>
+      <span className="min-w-0 flex-1">{backup}</span>
+      <Icon name="chevron-right" className="size-4 shrink-0" />
+    </button>
   );
 }
 

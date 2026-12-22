@@ -661,7 +661,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
   - Rating only the first 12 or 16 characters is rejected: it missed 103 and 111 of 266 weak passwords made of a repeated word.
 - [x] Favorites: the reserved tag `★` in `record-content.md`, the star on the detail, the section and the filter in the list, the popup's order; bulk tag actions and the tag editor keep it (D361)
 - [x] Sort by name or by last change, the choice kept in `localStorage`
-- [ ] Recovery: the screen, its three headlines, and its ways in from the status card, the phone's status line and Settings › Data
+- [x] Recovery: the screen, its three headlines, and its ways in from the status card, the phone's status line and Settings › Data
 - [ ] Password health: the screen in Settings › Security, its worker with the progress it reports (D362), and the Repeated badge on the detail
 - [ ] Devices: the list first, Pair as the one primary action, the automatic sync card, Re-admit below
 - [ ] Copy in en and pt-BR with the glossary's terms; section 13 of the overview amended with each screen

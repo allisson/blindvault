@@ -119,7 +119,7 @@ for (const [layout, width] of WIDTHS) {
     await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
     await noOverflow(page, 'Settings');
     // The densest pages (D252), and Devices, a main destination of its own (D316).
-    for (const row of ['backup', 'storage'] as const) {
+    for (const row of ['copies', 'backup', 'storage'] as const) {
       await page.getByTestId(`settings-${row}`).click();
       await noOverflow(page, `Settings, ${row}`);
       await backButton(page).click();
@@ -690,7 +690,7 @@ test.describe('on a coarse pointer', () => {
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
       await openSettings(page);
       expect(await smallTargets(page), `${layout}: Settings`).toEqual([]);
-      for (const row of ['backup', 'storage'] as const) {
+      for (const row of ['copies', 'backup', 'storage'] as const) {
         await page.getByTestId(`settings-${row}`).click();
         expect(await smallTargets(page), `${layout}: Settings, ${row}`).toEqual([]);
         await backButton(page).click();

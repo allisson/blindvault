@@ -810,6 +810,11 @@ test('Settings shows the sync on the row of its peer while it runs, and the last
     await expect(page.getByTestId('device-sync-state')).toHaveCount(0);
     await switchSettingsPage(page, 'storage');
     await expect(page.getByTestId('device-last-sync-any')).toHaveText(/^.+, with .+$/);
+    // The pairing alone makes the other device a recent copy (D361).
+    await switchSettingsPage(page, 'copies');
+    await expect(page.getByTestId('copies-headline')).toContainText(
+      /There is another recent copy.+ synced on .+\.$/,
+    );
     await switchSettingsPage(page, 'devices');
   }
   const before = await a.getByTestId('device-last-sync').innerText();
@@ -828,6 +833,9 @@ test('Settings shows the sync on the row of its peer while it runs, and the last
     await expect(page.getByTestId('device-last-sync-any')).toHaveText(
       /^.+\d{1,2}:\d{2}.*, with .+$/,
     );
+    await switchSettingsPage(page, 'copies');
+    await expect(page.getByTestId('copies-headline')).toContainText(/ is in sync now\.$/);
+    await expect(page.getByTestId('copies-devices')).toContainText('Live now');
     await switchSettingsPage(page, 'devices');
   }
   expect(before).toMatch(/\d{1,2}:\d{2}/);
