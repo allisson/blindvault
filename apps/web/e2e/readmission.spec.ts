@@ -15,6 +15,9 @@ import {
 import { PAIRING_URL } from '../playwright.config';
 import { fillPassword } from './password';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // A re-admission between two installations of the same vault, each in its own browser context,
 // through the screens alone (§9, D206, D207): one shows its text first, the other pastes it and
 // answers, the SAS is confirmed on both, then both know each other and hold every record.

@@ -2,6 +2,9 @@ import { type Browser, type Page, expect, test } from '@playwright/test';
 
 import type { Harness } from './harness';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // A person carries the responder's code to the initiator: the initiator reads the answer seconds
 // after the responder made it, and the responder must still be waiting (`pairing-protocol.md` §11,
 // D296). Both sides hold the camera before they gather, as in QR pairing (D161, D296).

@@ -4,6 +4,9 @@ import { PAIRING_URL } from '../playwright.config';
 import { createVault, openSettingsPage } from './create';
 import { RELAY, list, newLogin, nostrRelay, pair, turnOn } from './relay';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // Automatic sync (D349, D355) between three installations, each in its own browser context, over a
 // Nostr relay the test serves through `routeWebSocket`: A creates the vault and pairs B and C by
 // copy/paste, then each turns automatic sync on in Settings › Devices › Relays, with no code

@@ -10,6 +10,9 @@ import {
 import { PAIRING_URL } from '../playwright.config';
 import { fillPassword } from './password';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // The STUN list (D209): edited on the pairing screens, kept in `localStorage`, and handed to
 // `RTCPeerConnection` as the session's ICE servers. A stored list that cannot be read uses no STUN
 // server at all: the same network only is then on and cannot be turned off.

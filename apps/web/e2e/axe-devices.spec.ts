@@ -17,6 +17,9 @@ import {
 import { PAIRING_URL } from '../playwright.config';
 import { fillPassword } from './password';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // Creation, A's password again and B's password each run Argon2id at about 1 s (D9).
 test.setTimeout(300_000);
 

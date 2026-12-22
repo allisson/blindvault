@@ -16,6 +16,9 @@ import {
 import { PAIRING_URL } from '../playwright.config';
 import { fillPassword } from './password';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // A pairing between two installations, each in its own browser context, through the screens alone
 // (§8.4, D202, D203): the texts copied and pasted, the same network only (no STUN server), the SAS
 // compared and confirmed on both, then B holds the vault.

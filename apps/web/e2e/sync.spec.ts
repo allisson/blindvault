@@ -20,6 +20,9 @@ import {
 import { PAIRING_URL } from '../playwright.config';
 import { fillPassword } from './password';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // The manual sync flow between two paired installations, each in its own browser context, through
 // the screens alone (§9.1, sync-protocol.md §3 to §5, D216): the user picks the other device on
 // both, one shows its code first, the codes are copied and pasted, the same network only (no STUN

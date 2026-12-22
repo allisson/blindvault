@@ -22,6 +22,9 @@ import { expirePairing } from './expired';
 import { list as openList, nostrRelay, pair, turnOn } from './relay';
 import { PAIRING_URL } from '../playwright.config';
 
+// Playwright keeps a context opened by hand until its browser exits, so memory grows test by test.
+test.afterEach(({ browser }) => Promise.all(browser.contexts().map((c) => c.close())));
+
 // Creating a vault calibrates Argon2id at about 1 s (D9).
 test.setTimeout(120_000);
 
