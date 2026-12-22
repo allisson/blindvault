@@ -1522,24 +1522,26 @@ const en = {
     backupHidden:
       'The vault locks as soon as the app is hidden: if the browser hides it while it saves the file, the vault locks, and the export must be repeated.',
     devices: 'Devices',
-    devicesIntro:
-      'Each device keeps a full copy of the vault. There is no server in between: to exchange changes, you open BlindVault on both, and they talk directly.',
-    devicesSyncTitle: 'Sync',
-    devicesSyncIntro:
-      'Exchanges the changes with a device that already holds the vault. Use the button beside it in the list below.',
+    devicesIntro: 'Each device keeps a full copy of the vault. No server keeps your data.',
     devicesThis: 'This device',
     devicesRegistered: 'Registered on {date}',
     devicesLastSync: 'Last synced: {date}',
     devicesNeverSynced: 'Never synced',
     devicesSyncing: 'Syncing now',
     devicesLive: 'Live',
-    devicesLiveHint: 'Changes arrive at once while BlindVault is open on both.',
+    devicesLiveHint: 'Changes arrive at once while the vault is open on both.',
     devicesAutoTitle: 'Automatic sync',
     devicesAutoOn:
-      'On: this device syncs through its relays with every other device open at the same time.',
+      'This device syncs on its own with the others that have the vault open. Relays set up: {n}.',
     devicesAutoOff:
-      'Off: choose relays to sync with every other device open at the same time, with no code.',
+      'Today you sync from the list above, with a code. With a relay you choose, devices with the vault open sync on their own.',
     devicesAutoOpen: 'Relays',
+    devicesAutoStateOn: 'On',
+    devicesAutoStateOff: 'Off',
+    devicesAutoSetUp: 'Set up relays',
+    devicesMissing: 'Is a device missing from this list?',
+    devicesMissingWhen:
+      'Re-admit a device that already has this vault but came back from a backup, or that never talked to this one. No key leaves either device.',
     devicesAutoResult: 'Synced automatically since unlocking',
     devicesEnd: 'End',
     devicesMore: 'More actions',
@@ -1552,7 +1554,7 @@ const en = {
     devicesRetiredMany: '{n} retired devices are not shown here',
     devicesReadmit:
       'This device is not registered: it was restored from a backup, and the other devices do not know it. Until one of the devices below re-admits it, it exchanges data with them only through backups.',
-    devicesOnlyTitle: 'Your vault exists only on this device',
+    devicesOnlyTitle: 'Only this device has the vault',
     devicesOnly:
       'This is the only device of this vault. If this browser loses its storage, only a backup and the Recovery Phrase bring the vault back: make a backup, and pair another device.',
     devicesOnlyAndroid:
@@ -3230,23 +3232,26 @@ const ptBR: Messages = {
       'O cofre bloqueia assim que o app fica oculto: se o navegador o ocultar enquanto salva o arquivo, o cofre bloqueia e a exportação precisa ser repetida.',
     devices: 'Aparelhos',
     devicesIntro:
-      'Cada aparelho guarda uma cópia completa do cofre. Não existe servidor no meio: para trocar alterações, você abre o BlindVault nos dois e eles conversam direto.',
-    devicesSyncTitle: 'Sincronizar',
-    devicesSyncIntro:
-      'Troca as alterações com um aparelho que já tem o cofre. Use o botão ao lado dele na lista abaixo.',
+      'Cada aparelho guarda uma cópia completa do cofre. Nenhum servidor guarda seus dados.',
     devicesThis: 'Este aparelho',
     devicesRegistered: 'Registrado em {date}',
     devicesLastSync: 'Última sincronização: {date}',
     devicesNeverSynced: 'Nunca sincronizado',
     devicesSyncing: 'Sincronizando agora',
     devicesLive: 'Ao vivo',
-    devicesLiveHint: 'As alterações chegam na hora enquanto o BlindVault estiver aberto nos dois.',
+    devicesLiveHint: 'As alterações chegam na hora enquanto o cofre estiver aberto nos dois.',
     devicesAutoTitle: 'Sincronização automática',
     devicesAutoOn:
-      'Ligada: este aparelho sincroniza pelos seus relays com todo outro aparelho aberto ao mesmo tempo.',
+      'Este aparelho sincroniza sozinho com os outros que estiverem com o cofre aberto. Relays configurados: {n}.',
     devicesAutoOff:
-      'Desligada: escolha relays para sincronizar com todo outro aparelho aberto ao mesmo tempo, sem código.',
+      'Hoje você sincroniza pela lista acima, com um código. Com um relay que você escolher, os aparelhos com o cofre aberto sincronizam sozinhos.',
     devicesAutoOpen: 'Relays',
+    devicesAutoStateOn: 'Ligada',
+    devicesAutoStateOff: 'Desligada',
+    devicesAutoSetUp: 'Configurar relays',
+    devicesMissing: 'Falta um aparelho nesta lista?',
+    devicesMissingWhen:
+      'Reconecte um aparelho que já tem este cofre mas voltou de um backup, ou que nunca falou com este. Nenhuma chave sai de nenhum dos dois.',
     devicesAutoResult: 'Sincronizado automaticamente desde o desbloqueio',
     devicesEnd: 'Encerrar',
     devicesMore: 'Mais ações',
@@ -3259,7 +3264,7 @@ const ptBR: Messages = {
     devicesRetiredMany: '{n} aparelhos aposentados não aparecem aqui',
     devicesReadmit:
       'Este aparelho não está registrado: ele foi restaurado de um backup, e os outros aparelhos não o conhecem. Até que um dos aparelhos abaixo o reconecte, ele troca dados com eles só por backups.',
-    devicesOnlyTitle: 'Seu cofre só existe neste aparelho',
+    devicesOnlyTitle: 'Só este aparelho tem o cofre',
     devicesOnly:
       'Este é o único aparelho deste cofre. Se este navegador perder o armazenamento, só um backup e a Frase de Recuperação trazem o cofre de volta: faça um backup e pareie outro aparelho.',
     devicesOnlyAndroid:

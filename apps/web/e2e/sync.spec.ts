@@ -826,7 +826,7 @@ test('Settings shows the sync on the row of its peer while it runs, and the last
     await expect(page.getByTestId('device-sync-state')).toHaveText('Live');
     // A live row says changes arrive at once, and ends the sync from there (D316).
     await expect(
-      page.getByText('Changes arrive at once while BlindVault is open on both.', { exact: true }),
+      page.getByText('Changes arrive at once while the vault is open on both.', { exact: true }),
     ).toBeVisible();
     await expect(page.getByTestId('device-end')).toBeVisible();
     await switchSettingsPage(page, 'storage');

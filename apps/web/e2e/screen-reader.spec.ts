@@ -413,7 +413,7 @@ for (const [layout, width] of WIDTHS) {
     await expect(page.getByRole('main')).toMatchAriaSnapshot(`
       - main:
         - heading "Devices" [level=1]
-        - heading "Your vault exists only on this device" [level=2]
+        - heading "Only this device has the vault" [level=2]
         - paragraph: /only device of this vault/
         - button "Pair a device…"
         - button "Make a backup"
@@ -421,6 +421,8 @@ for (const [layout, width] of WIDTHS) {
           - listitem:
             - text: /This device Registered on /
             - button "Rename"
+        - heading "Is a device missing from this list?" [level=2]
+        - paragraph: /came back from a backup, or that never talked to this one/
         - button "Re-admit a device…"
     `);
     if (layout === 'mobile') {

@@ -475,6 +475,7 @@ export function Banner({
 const BADGE = {
   neutral: 'bg-subtle text-fg',
   accent: 'bg-accent-soft text-accent-text',
+  success: 'bg-success-soft text-success',
   warning: 'bg-warning-soft text-warning-text',
 } as const;
 

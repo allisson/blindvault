@@ -44,7 +44,7 @@ test('on desktop, the index fills the frame and a page takes its place (D317)', 
 
   // The only device: one card to pair another, and re-admission below the list (D316).
   await expect(
-    page.getByRole('heading', { name: 'Your vault exists only on this device', level: 2 }),
+    page.getByRole('heading', { name: 'Only this device has the vault', level: 2 }),
   ).toBeVisible();
   await expect(page.getByTestId('invite-start')).toBeVisible();
   await expect(page.getByTestId('readmission-start')).toBeVisible();
