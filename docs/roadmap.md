@@ -676,6 +676,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Audit again in both themes, the extension in Chrome and Firefox, and the A54, each difference from an artboard fixed or recorded (D365, D366)
 - [x] README screenshots retaken, then release v1.4.1 for a hands-on test
 - [x] Compare the canvas again, in Portuguese at every width, each difference fixed or recorded (D368)
+- [x] What the hands-on test of v1.4.1 on the A54 found: the phone's tabs clear of the screen's edge (D367). README screenshots retaken, then release v1.4.2
 
 ### Everyday Use Gate
 
