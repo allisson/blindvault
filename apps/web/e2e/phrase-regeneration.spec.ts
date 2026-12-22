@@ -139,9 +139,9 @@ test('regenerates the Recovery Phrase, keeping the vault, and asks for a new bac
   await page.getByTestId('settings-copies').click();
   const headline = page.getByTestId('copies-headline');
   await expect(headline).toContainText('No recent copy opens with the current phrase');
-  await expect(headline).toContainText(/The backup from .+ asks for the earlier 24 words\./);
+  await expect(headline).toContainText(/The backup from .+ asks for the previous 24 words\./);
   await expect(page.getByTestId('copies-backup')).toContainText(
-    'before the current phrase. Keep the earlier phrase while you keep that file.',
+    'before the current phrase. Keep the previous phrase while you keep that file.',
   );
   // The export names the new phrase.
   await backButton(page).click();

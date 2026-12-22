@@ -664,7 +664,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Recovery: the screen, its three headlines, and its ways in from the status card, the phone's status line and Settings › Data
 - [x] Password health: the screen in Settings › Security, its worker with the progress it reports (D362), and the Repeated badge on the detail
 - [x] Devices: the list first, Pair as the one primary action, the automatic sync card, Re-admit below
-- [ ] Copy in en and pt-BR with the glossary's terms; section 13 of the overview amended with each screen
+- [x] Copy in en and pt-BR with the glossary's terms; section 13 of the overview amended with each screen
 - [x] The negative tests of CRYPTO-INV-035 (D362), and any other new invariant in `security-invariants.md`
 - [ ] Audit of every new or changed screen at 375, 800 and 1280 px in both themes, the extension in Chrome and Firefox, and the Android app, as in D312–D314
 - [ ] README screenshots retaken: the current ones still show the Preview badge removed in D342
