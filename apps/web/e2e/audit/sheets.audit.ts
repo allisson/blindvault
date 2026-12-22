@@ -68,7 +68,9 @@ async function sheet(
     return found ? [found] : [];
   });
   if (artboard) {
-    const found = panel(`${PROTOTYPES}${theme}/${artboard}.png`, `prototype: ${artboard}`);
+    const [found] = PROTOTYPES.flatMap(
+      (dir) => panel(`${dir}${theme}/${artboard}.png`, `prototype: ${artboard}`) ?? [],
+    );
     if (found) panels.push(found);
   }
   if (panels.length === 0) return;

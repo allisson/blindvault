@@ -171,6 +171,20 @@ test('the popup’s Lock locks the session host, and the popup then shows it loc
   // command line gets none in Playwright's Chromium, so the row is left out. The keys are read in
   // popup-client.test.ts.
   await expect(page.getByTestId('popup-shortcut')).toHaveCount(0);
+  // Its 320 px hold the header's longest Lock, in Portuguese, and in English.
+  await page.setViewportSize({ width: 320, height: 600 });
+  for (const [language, lock] of [
+    ['pt-BR', 'Bloquear'],
+    ['en', 'Lock'],
+  ] as const) {
+    await page.evaluate((l) => {
+      localStorage.setItem('blindvault.language', l);
+    }, language);
+    await page.reload();
+    await expect(page.getByRole('button', { name: lock, exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), language).toBe(320);
+  }
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await expect(host.getByTestId('lock-state')).toHaveText('Locked');
   const again = await popup(context, extensionId);

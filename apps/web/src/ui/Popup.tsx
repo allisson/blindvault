@@ -197,11 +197,10 @@ export function Popup({
 
   return (
     <main ref={main} data-testid="popup" className="flex w-80 flex-col bg-surface text-fg">
-      <header className="flex items-center gap-2 border-b border-line px-4 py-3">
+      <header className="flex items-center gap-2 border-b border-line py-3 ps-4 pe-2">
         <Brand />
-        <span className="flex-1" />
         {state === 'unlocked' ? (
-          <>
+          <div className="ms-auto flex shrink-0 items-center">
             {readOnly ? null : (
               <Button
                 variant="quiet"
@@ -224,7 +223,7 @@ export function Popup({
             </Button>
             <Button
               variant="quiet"
-              className="inline-flex items-center gap-2 px-3!"
+              className="inline-flex items-center gap-2 px-2!"
               onClick={() => {
                 void lock(runtime).then(close);
               }}
@@ -232,7 +231,7 @@ export function Popup({
               <Icon name="lock" />
               {m.app.lock}
             </Button>
-          </>
+          </div>
         ) : null}
       </header>
       {state === 'locked' ? (

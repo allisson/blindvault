@@ -167,7 +167,10 @@ async function capture(c: Capture, site: Site): Promise<void> {
   const ready = await c.part(['host-passkeys', 'host-about'], async () => {
     await createVault(d, host);
     await newLogin(d, host, 'Harbor Credit Union', login);
+    await newLogin(d, host, 'Corner Forum', 'https://forum.example/');
     await newLogin(d, host, 'Elsewhere', 'https://other.example/');
+    await d.click(host, button('Favorite'));
+    await waitFor(d, host, tid('toast'));
     await d.click(host, button('Settings'));
     await d.click(host, tid('settings-sitePasskeys'));
     await waitFor(d, host, tid('site-passkeys-switch'));
@@ -180,12 +183,25 @@ async function capture(c: Capture, site: Site): Promise<void> {
   });
   if (!ready) return;
 
+  // The strength worker runs under the extension's own policy (D362).
+  await c.part(['host-health', 'host-recovery'], async () => {
+    await d.click(host, button('Settings'));
+    await d.click(host, tid('settings-health'));
+    await waitFor(d, host, `${tid('health')}[data-running="false"]`, 60_000);
+    await c.snap(host, 'host-health', HOST, 'Saude');
+    await d.click(host, back());
+    await d.click(host, tid('settings-copies'));
+    await waitFor(d, host, tid('copies'));
+    await c.snap(host, 'host-recovery', HOST, 'Main');
+    await d.click(host, button('All items'));
+  });
+
   const page = c.track(await d.open(login));
 
   await c.part(['popup-match', 'popup-search', 'popup-empty'], async () => {
     const popup = c.track(await d.openBehind(popupUrl, page));
     await waitFor(d, popup, tid('popup-matches'));
-    await c.snap(popup, 'popup-match', POPUP, 'Ext-popup');
+    await c.snap(popup, 'popup-match', POPUP, 'Popup');
     await d.fill(popup, 'input[type="search"]', 'bank ana');
     await d.fill(popup, 'input[type="search"]', 'harbor');
     await pause(300);
@@ -256,14 +272,17 @@ async function capture(c: Capture, site: Site): Promise<void> {
     await until(async () => (await d.run(page, result)) !== 'waiting', 'the create to end');
   });
 
-  await c.part(['confirm-frame'], async () => {
-    const opened = d.nextWindow('confirm.html');
-    await d.run(page, ask, 'frame-create');
-    const confirm = c.track(await opened());
-    await waitFor(d, confirm, armed('confirm-save'));
-    await c.snap(confirm, 'confirm-frame', CONFIRM, 'Passkey-frame');
-    await d.click(confirm, button('Cancel'));
-  });
+  // Firefox has no `featurePolicy`, so a frame of another origin is refused there (extension.md §7).
+  if (c.run.browser === 'chrome') {
+    await c.part(['confirm-frame'], async () => {
+      const opened = d.nextWindow('confirm.html');
+      await d.run(page, ask, 'frame-create');
+      const confirm = c.track(await opened());
+      await waitFor(d, confirm, armed('confirm-save'));
+      await c.snap(confirm, 'confirm-frame', CONFIRM, 'Passkey-frame');
+      await d.click(confirm, button('Cancel'));
+    });
+  }
 
   await c.part(['confirm-ended'], async () => {
     const opened = d.nextWindow('confirm.html');

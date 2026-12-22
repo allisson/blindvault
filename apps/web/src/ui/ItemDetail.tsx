@@ -22,7 +22,7 @@ import { host, rowPassword } from '../app/row';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format, roleName } from '../i18n/messages';
 import { platform } from '../platform';
-import { Badge, Button, Notice, Overflow, TARGET } from './components';
+import { Alert, Badge, Button, Notice, Overflow, TARGET } from './components';
 import { writeError } from './errors';
 import { useLayout, useSitePasskeysOff } from './hooks';
 import { Icon, type IconName } from './icons';
@@ -590,6 +590,8 @@ export function ItemDetail({
           </div>
         ) : null}
       </header>
+      {/* Beside the actions it answers, not below the fields and out of sight. */}
+      {error ? <Alert>{error}</Alert> : null}
       {view.readOnly === 'newer-content' ? <Notice>{m.items.readOnlyNewer}</Notice> : null}
       {view.readOnly === 'future-clock' ? <Notice>{m.items.readOnlyClock}</Notice> : null}
       {view.inTrash && view.purgeAt !== undefined ? (
@@ -628,11 +630,6 @@ export function ItemDetail({
           <Icon name="history" className="me-2" />
           {m.items.history}
         </Button>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
       ) : null}
     </article>
   );

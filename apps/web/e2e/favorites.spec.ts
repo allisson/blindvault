@@ -1,4 +1,4 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 
 import { audit } from './axe';
 import { createVault, toList } from './create';
@@ -107,6 +107,9 @@ test('refuses the mark on an item with 32 tags, and shows none in the trash', as
   await expect(page.getByRole('alert')).toHaveText(
     'This item already has 32 tags. Remove one to add it to the favorites.',
   );
+  // Under the star it answers, above the rest of the item.
+  const top = async (locator: Locator) => (await locator.boundingBox())?.y ?? NaN;
+  expect(await top(page.getByRole('alert'))).toBeLessThan(await top(button(page, 'History')));
   await expect(button(page, 'Favorite')).toHaveAttribute('aria-pressed', 'false');
   await button(page, 'More actions').click();
   await button(page, 'Move to trash').click();

@@ -11,9 +11,9 @@ export const OUT = `${WEB}audit-results/capture/`;
 export const SEED = `${WEB}audit-results/seed/`;
 /** Screenshots of the pages of a failed part, with AUDIT_DEBUG=1. */
 export const DEBUG = `${WEB}audit-results/debug/`;
-/** The prototype's artboards, `<theme>/<Artboard>.png`. */
-export const PROTOTYPES = fileURLToPath(
-  new URL('../../../../../docs/prototypes/phase-11/', import.meta.url),
+/** The prototypes' artboards, `<theme>/<Artboard>.png`: Phase 13's in place of Phase 11's of that name. */
+export const PROTOTYPES = ['phase-13', 'phase-11'].map((phase) =>
+  fileURLToPath(new URL(`../../../../../docs/prototypes/${phase}/`, import.meta.url)),
 );
 
 export const HEIGHT = 900;

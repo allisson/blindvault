@@ -119,7 +119,7 @@ function Empty({
         aria-hidden="true"
         className="flex size-14 items-center justify-center rounded-card bg-success-soft text-success"
       >
-        <Icon name={icon} />
+        <Icon name={icon} className="size-6!" />
       </span>
       <h2 className="text-lg font-semibold">{title}</h2>
       {children}
@@ -218,7 +218,7 @@ export function PasswordHealth({
             {progress}
           </p>
           <progress
-            className="w-full accent-accent"
+            className="h-2 w-full appearance-none overflow-hidden rounded-full border border-control bg-subtle [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-subtle [&::-webkit-progress-value]:bg-accent"
             aria-label={progress}
             max={total}
             value={done}

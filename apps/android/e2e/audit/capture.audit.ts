@@ -303,6 +303,83 @@ async function vault(c: Capture, page: Page, english: boolean): Promise<void> {
   }
 }
 
+/**
+ * The screens of Phase 13 (D361) on the vault of `create`: favorites and the order of the list,
+ * Recovery, Password health, Settings and Devices, each long one also at its end.
+ */
+async function everyday(c: Capture, page: Page, english: boolean): Promise<void> {
+  const whole = async (state: string, artboard?: string) => {
+    await c.snap(page, state, artboard);
+    await page.getByTestId('scroller').evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await c.snap(page, `${state}-end`);
+  };
+  const open = async (title: string) => {
+    await tab(page, 'Items');
+    await page.getByTestId('row-title').filter({ hasText: title }).first().click();
+    await page.getByRole('heading', { name: title, exact: true }).waitFor();
+  };
+
+  if (english) {
+    for (const [title, password] of [
+      ['Harbor Credit Union', 'Tulip-Orbit-5528-Granite'],
+      ['Lantern Mail', 'Tulip-Orbit-5528-Granite'],
+      ['Corner Forum', 'password1'],
+    ] as const) {
+      await tab(page, 'Items');
+      await button(page, 'New item').click();
+      await button(page, 'Login').click();
+      await page.getByTestId('item-title').fill(title);
+      await field(page, 'Username').fill('ana.lima');
+      await field(page, 'Password').fill(password);
+      await button(page, 'Save').click();
+      await page.getByRole('heading', { name: title, exact: true }).waitFor();
+    }
+    await c.part(['favorites-none'], async () => {
+      await tab(page, 'Items');
+      await page.getByTestId('favorites-pill').click();
+      await page.getByText(L('No favorites yet')).waitFor();
+      await c.snap(page, 'favorites-none', 'Favoritos-vazio');
+      await button(page, 'Show all items').click();
+    });
+    await open('Harbor Credit Union');
+    await button(page, 'Favorite').click();
+    await page.getByTestId('toast').waitFor();
+  }
+  await c.part(['item-repeated', 'favorites-list', 'sort-choices'], async () => {
+    await open('Harbor Credit Union');
+    await page.getByTestId('repeated-note').waitFor();
+    await c.snap(page, 'item-repeated', 'Item-favorito');
+    await tab(page, 'Items');
+    await c.snap(page, 'favorites-list', 'Lista-celular');
+    await page.getByTestId('sort-pill').click();
+    await page.getByRole('radio', { name: L('Last change') }).waitFor({ state: 'attached' });
+    await page.waitForTimeout(400);
+    await c.snap(page, 'sort-choices', 'Ordenar');
+    await button(page, 'Close').click();
+  });
+  await c.part(['settings-index', 'settings-index-end'], async () => {
+    await tab(page, 'Settings');
+    await page.getByTestId('settings-copies').waitFor();
+    await whole('settings-index');
+  });
+  await c.part(['recovery-only-this', 'recovery-only-this-end'], async () => {
+    await settingsPage(page, 'copies');
+    await whole('recovery-only-this', 'Recuperacao-so-este');
+  });
+  await c.part(['health-lists', 'health-lists-end'], async () => {
+    await settingsPage(page, 'health');
+    await page.locator('[data-testid="health"][data-running="false"]').waitFor({ timeout: 60_000 });
+    await whole('health-lists', 'Saude-celular');
+  });
+  await c.part(['devices-alone', 'devices-alone-end'], async () => {
+    await tab(page, 'Devices');
+    await page.getByTestId('devices').waitFor();
+    await whole('devices-alone', 'Aparelhos-um');
+  });
+}
+
 /** Biometric unlock set up: the owner's finger on the BiometricPrompt. */
 async function biometric(c: Capture, page: Page): Promise<void> {
   await c.part(['biometric-setup', 'biometric-on'], async () => {
@@ -577,6 +654,24 @@ async function capture(device: Device): Promise<void> {
   }
   if (process.env.AUDIT_ONLY === 'mesh') {
     await mesh(device);
+    return;
+  }
+
+  // AUDIT_ONLY=everyday: Phase 13's screens alone, on a new vault, with no step of the owner's.
+  if (process.env.AUDIT_ONLY === 'everyday') {
+    c.use(en);
+    freshStart();
+    const page = await device.page('index.html');
+    await page.evaluate((key) => {
+      localStorage.setItem(key, 'en');
+    }, LANGUAGE_KEY);
+    await page.reload();
+    await create(c, page);
+    await everyday(c, page, true);
+    await settingsPage(page, 'language');
+    await page.locator('select').selectOption('pt-BR');
+    c.use(pt);
+    await everyday(c, page, false);
     return;
   }
 

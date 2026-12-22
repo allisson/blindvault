@@ -9,9 +9,9 @@ const ANDROID = fileURLToPath(new URL('../../../', import.meta.url));
 export const OUT = `${ANDROID}audit-results/capture/`;
 /** Screenshots of the app's windows when a part fails, with AUDIT_DEBUG=1. */
 export const DEBUG = `${ANDROID}audit-results/debug/`;
-/** The prototype's artboards, `<theme>/<Artboard>.png`. */
-export const PROTOTYPES = fileURLToPath(
-  new URL('../../../../../docs/prototypes/phase-11/', import.meta.url),
+/** The prototypes' artboards, `<theme>/<Artboard>.png`: Phase 13's in place of Phase 11's of that name. */
+export const PROTOTYPES = ['phase-13', 'phase-11'].map((phase) =>
+  fileURLToPath(new URL(`../../../../../docs/prototypes/${phase}/`, import.meta.url)),
 );
 /** The debug build `assembleDebug` writes, another package than the release (android.md §2). */
 export const APK = `${ANDROID}app/build/outputs/apk/debug/app-debug.apk`;

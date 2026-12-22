@@ -120,7 +120,7 @@ test('says what is left if this device is lost, from the last backup line and Se
   await openSettingsPage(page, 'copies');
   await expect(headline).toContainText('Only this device has the recent data');
   await expect(headline).toContainText(
-    'No backup made on this device and no sync in the last 30 days.',
+    'In the last 30 days, no backup was made on this device and no device synced with it.',
   );
 });
 
