@@ -833,6 +833,8 @@ function EraseSettings({
 /** The open page's heading takes the cursor, as a new screen (D252). */
 function focusHeading(): void {
   document.querySelector<HTMLElement>('[data-title-place] h1, [data-settings-page] h1')?.focus();
+  // On a phone the title may be in the fixed header (D365), so its focus does not scroll the page.
+  document.querySelector('[data-testid="scroller"]')?.scrollTo(0, 0);
 }
 
 /** Puts the cursor on a Risk zone card's heading, the card of the row chosen (D317). */

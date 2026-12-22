@@ -757,6 +757,11 @@ test('heads a phone screen with its title or Back beside Lock, fixed, over the b
   });
   expect(await middle(lock)).toBe(before);
 
+  // The next destination opens at its top: its title, in the header, is outside what scrolls.
+  await tabs.getByRole('button', { name: 'Devices', exact: true }).click();
+  await expect(header.getByRole('heading', { name: 'Devices', exact: true })).toBeFocused();
+  await expect(page.getByTestId('scroller')).toHaveJSProperty('scrollTop', 0);
+
   // The item editor's main action takes the foot; the item keeps the bar, on the list it came from.
   await tabs.getByRole('button', { name: 'Items', exact: true }).click();
   await newLogin(page);
