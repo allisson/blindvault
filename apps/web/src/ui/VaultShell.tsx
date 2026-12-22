@@ -20,9 +20,9 @@ import { format } from '../i18n/messages';
 import {
   Brand,
   Button,
-  LockState,
   Notice,
   SharedOriginWarning,
+  TitlePlace,
   UpdateDialog,
   UpdateEntry,
   WizardPlace,
@@ -132,11 +132,9 @@ function DetailPane({
   );
 }
 
-/** Shows a phone's bottom bar: on the lists, Devices and the Settings index (D316). */
+/** A phone's bottom bar shows on every screen but the item editor, and a wizard hides it (D365). */
 function tabbed(screen: Screen): boolean {
-  return (
-    isList(screen) || ((screen.name === 'devices' || screen.name === 'settings') && !screen.page)
-  );
+  return screen.name !== 'new' && screen.name !== 'edit';
 }
 
 /**
@@ -149,15 +147,17 @@ function destinationHome(screen: Screen): boolean {
 
 /**
  * The header of a tablet and a phone; a desktop has the sidebar instead (D316). A tablet opens the
- * sidebar from Menu and shows the notices or the live sync as a pill. A phone drills down: Back on
- * a detail, a Settings page and Notices, with the lock state, a wizard's Cancel, New item on a list
- * and Lock always there (D245, D254).
+ * sidebar from Menu and shows the notices or the live sync as a pill. A phone has no bar over the
+ * title: a main destination's title shares its line with Lock, and New item on a list; a detail, a
+ * Settings page and Notices have Back in its place, with a wizard's Cancel (D245, D254, D365).
  */
 function Header({
   controller,
   session,
   nav,
   mobile,
+  backTo,
+  title,
   wizard,
   lock,
   menu,
@@ -166,6 +166,10 @@ function Header({
   readonly session: VaultSession;
   readonly nav: Navigation;
   readonly mobile: boolean;
+  /** The Settings screen Back returns to, named on a phone (D365). */
+  readonly backTo: string | undefined;
+  /** Where a main destination's title goes on a phone (D365). */
+  readonly title: (element: HTMLElement | null) => void;
   /** Where a wizard's Cancel goes on a phone (D254). */
   readonly wizard: (element: HTMLElement | null) => void;
   readonly lock: ComponentProps<'button'>;
@@ -182,14 +186,14 @@ function Header({
   // Under "Vault ready" a new item would open unseen (D198).
   const adds = isList(screen) && screen.name !== 'trash' && session.writable && !controller.ready;
   const lockButton = (
-    <Button variant="secondary" className="flex shrink-0 items-center" {...lock}>
+    <Button variant="secondary" className="ms-auto flex shrink-0 items-center" {...lock}>
       <Icon name="lock" className="me-2" />
       {m.app.lock}
     </Button>
   );
   return (
     <header
-      className={`flex items-center border-b border-line py-2 ${mobile ? 'gap-1 px-3' : 'gap-2 bg-raised px-5'}`}
+      className={`flex items-center gap-2 ${mobile ? 'flex-wrap px-4 pt-3 pb-2' : 'border-b border-line bg-raised px-5 py-2'}`}
     >
       {mobile ? null : (
         <Button variant="quiet" className="shrink-0 px-3" aria-label={m.shell.menu} {...menu}>
@@ -199,22 +203,37 @@ function Header({
       {back ? (
         <Button
           variant="quiet"
-          className="shrink-0 ps-2"
+          className={mobile ? '-ms-2 px-2!' : 'shrink-0 ps-2'}
+          aria-label={
+            !mobile ? undefined : backTo ? format(m.app.backTo, { name: backTo }) : m.app.back
+          }
           onClick={() => {
             nav.back();
           }}
         >
-          <Icon name="chevron-left" className="me-1" />
-          {m.app.back}
+          <Icon name={mobile ? 'arrow-left' : 'chevron-left'} className={mobile ? '' : 'me-1'} />
+          {!mobile ? (
+            m.app.back
+          ) : isDetail(screen) ? null : (
+            // The arrow alone leaves a wizard's Cancel its room.
+            <span className="ms-2 group-has-[[data-wizard]]:hidden">{backTo ?? m.app.back}</span>
+          )}
         </Button>
       ) : null}
-      {/* A phone's drill-down keeps Back and the lock state only (D254). */}
-      {mobile && back ? null : <Brand compact={mobile} />}
-      <span className="flex-1" />
+      {mobile ? null : <Brand />}
+      {mobile ? null : <span className="flex-1" />}
       {mobile ? null : <StatusPill controller={controller} session={session} nav={nav} />}
-      {/* Lock, shown only while the vault is open, says so on a tablet (D365). */}
-      {mobile ? <LockState unlocked compact className="shrink-0 whitespace-nowrap" /> : null}
+      {mobile ? (
+        // Under Cancel and Lock while a wizard is open, where one line has no room for the three.
+        <div
+          ref={title}
+          data-title-place
+          className="min-w-0 flex-1 empty:hidden [&>h1]:truncate group-has-[[data-wizard]]:order-last group-has-[[data-wizard]]:basis-full"
+        />
+      ) : null}
       {mobile ? <span ref={wizard} className="contents" /> : null}
+      {/* Lock, shown only while the vault is open, says so on a tablet and a phone (D365). */}
+      {lockButton}
       {mobile && adds ? (
         <Button
           className="shrink-0 px-4"
@@ -228,7 +247,6 @@ function Header({
           <Icon name="plus" />
         </Button>
       ) : null}
-      {lockButton}
     </header>
   );
 }
@@ -331,6 +349,7 @@ export function VaultShell({
 
   // The tablet drawer closes on any navigation, and when the layout is no longer tablet (D197).
   const [wizardHeader, setWizardHeader] = useState<HTMLElement | null>(null);
+  const [titleHeader, setTitleHeader] = useState<HTMLElement | null>(null);
   useEffect(() => {
     setDrawer(false);
   }, [screen, layout]);
@@ -465,6 +484,8 @@ export function VaultShell({
               session={session}
               nav={nav}
               mobile={mobile}
+              backTo={backTo}
+              title={setTitleHeader}
               wizard={setWizardHeader}
               lock={lock}
               menu={{
@@ -507,21 +528,24 @@ export function VaultShell({
             ) : null}
             <main className={`flex flex-col ${fill ? 'min-h-0 flex-1' : 'shrink-0'}`}>
               <WizardPlace.Provider value={{ header: mobile ? wizardHeader : null }}>
-                {body}
+                <TitlePlace.Provider value={mobile && (main || !ready) ? titleHeader : null}>
+                  {body}
+                </TitlePlace.Provider>
               </WizardPlace.Provider>
             </main>
           </div>
           {mobile && tabbed(screen) ? (
-            // A wizard's screen takes the foot of a phone for its main action (D316). The tabs take
+            // A wizard's screen takes the foot of a phone for its main action (D316). An open item
+            // marks the list it came from (D365). The tabs take
             // the whole width, no gap between them, so "Configurações" stays whole with the
             // system's text at 115 % (D320).
-            <footer className="grid grid-cols-4 border-t border-line py-1 group-has-[[data-wizard]]:hidden">
+            <footer className="grid grid-cols-4 border-t border-line bg-raised pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] group-has-[[data-wizard]]:hidden">
               {(
                 [
                   [
                     'list',
                     m.vault.items,
-                    screen.name === 'vault' || screen.name === 'folder',
+                    !main && nav.list().name !== 'trash',
                     () => {
                       nav.showList({ name: 'vault' });
                     },
@@ -529,7 +553,7 @@ export function VaultShell({
                   [
                     'trash-2',
                     m.vault.trash,
-                    screen.name === 'trash',
+                    !main && nav.list().name === 'trash',
                     () => {
                       nav.showList({ name: 'trash' });
                     },

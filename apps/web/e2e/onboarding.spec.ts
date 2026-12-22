@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 
 import { formAlert } from './alerts';
-import { confirmPhrase, openNotices, openVault, startScreen, toList } from './create';
+import { confirmPhrase, openNotices, openVault, startScreen, toList, unlockedSign } from './create';
 import { lock } from './lock';
 
 // The first screen, the three starts and "Vault ready" (overview §13.3, D198).
@@ -29,7 +29,7 @@ async function create(page: Page) {
   await page.getByTestId('new-password').fill(PASSWORD);
   await page.getByTestId('confirm-password').fill(PASSWORD);
   await button(page, 'Create vault').click();
-  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+  await expect(unlockedSign(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('ready')).toBeVisible();
 }
 
@@ -157,7 +157,7 @@ for (const width of [390, 1280] as const) {
     await lock(page);
     await page.getByTestId('unlock-password').fill(PASSWORD);
     await button(page, 'Unlock').click();
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+    await expect(unlockedSign(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('panes')).toBeVisible();
     await expect(ready).toHaveCount(0);
   });

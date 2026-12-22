@@ -382,7 +382,7 @@ function TemplatePicker({
 }) {
   const m = useMessages();
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-4 p-4 lg:p-8">
+    <div className="flex w-full max-w-5xl flex-col gap-4 p-4 max-sm:pt-1 lg:p-8">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className={`${ITEM_TITLE} me-auto`}>{m.items.new}</h1>
         <Button
@@ -546,7 +546,7 @@ export function ItemEditor({
     <form
       ref={form}
       noValidate
-      className="flex w-full max-w-2xl flex-col gap-4 p-4 lg:max-w-3xl lg:p-8"
+      className="flex w-full max-w-2xl flex-col gap-4 p-4 max-sm:pt-1 lg:max-w-3xl lg:p-8"
       onKeyDown={(e) => {
         // Ctrl/⌘ + Enter saves from any field, the notes included; not from a dialog (D251).
         const inDialog = e.target instanceof Element && e.target.closest('dialog') !== null;

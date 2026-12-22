@@ -25,7 +25,7 @@ import {
   saveListOrder,
 } from '../app/list-order';
 import { NO_MARKS, extend, markAll, marked, marksKey, marksScope, toggle } from '../app/marks';
-import { type Navigation } from '../app/nav';
+import { type Navigation, isList } from '../app/nav';
 import { letter } from '../app/row';
 import { type SearchIndex } from '../app/search';
 import { listMove } from '../app/shortcuts';
@@ -34,7 +34,17 @@ import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { platform } from '../platform';
 import { BulkActions } from './BulkActions';
-import { Button, describedBy, INPUT, PICKED, PILL, Pill, ROW, TARGET } from './components';
+import {
+  Button,
+  describedBy,
+  INPUT,
+  MainTitle,
+  PICKED,
+  PILL,
+  Pill,
+  ROW,
+  TARGET,
+} from './components';
 import { useFinePointer, useLayout } from './hooks';
 import { Icon } from './icons';
 import { FirstSteps } from './FirstSteps';
@@ -309,94 +319,107 @@ export function ItemList({
   // A trashed record's purge date, short (D318).
   const purged = (at: number | undefined) =>
     at === undefined ? undefined : format(m.vault.purgedOn, { date: shortDate(language, at) });
+  // A phone's title shares its line with Lock and New item, so the folder's menu and Select sit
+  // beside the search; the trash has no search and no New item (D365).
+  const besideSearch = layout === 'mobile' && list.name !== 'trash';
+  const tools = (
+    <>
+      <span ref={setMenu} className="contents" />
+      {bulk ? (
+        // An icon out of the mode, so a narrow pane keeps its heading; Done in it (D347).
+        <Button
+          variant={selectMode ? 'primary' : 'quiet'}
+          className={selectMode ? '' : 'px-2!'}
+          aria-label={selectMode ? undefined : m.bulk.select}
+          title={selectMode ? undefined : m.bulk.select}
+          data-testid="select-mode"
+          onClick={() => {
+            if (selectMode) leave();
+            else setSelecting(true);
+          }}
+        >
+          {selectMode ? m.bulk.done : <Icon name="square-check" />}
+        </Button>
+      ) : null}
+    </>
+  );
   return (
-    <section aria-label={heading} className="flex min-w-0 flex-col gap-2 p-4">
+    <section aria-label={heading} className="flex min-w-0 flex-col gap-2 p-4 max-sm:pt-0">
       {/* Stays at the top of its scrolling pane, so New item and search are always at hand. */}
-      <div className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-surface px-4 pt-4 pb-2 sm:bg-raised">
-        <div className="flex items-center gap-2">
-          <h2 className="min-w-0 flex-1 truncate text-xl font-semibold max-sm:text-3xl max-sm:font-bold">
-            {heading}
-          </h2>
-          <span ref={setMenu} className="contents" />
-          {bulk ? (
-            // An icon out of the mode, so a narrow pane keeps its heading; Done in it (D347).
-            <Button
-              variant={selectMode ? 'primary' : 'quiet'}
-              className={selectMode ? '' : 'px-2!'}
-              aria-label={selectMode ? undefined : m.bulk.select}
-              title={selectMode ? undefined : m.bulk.select}
-              data-testid="select-mode"
-              onClick={() => {
-                if (selectMode) leave();
-                else setSelecting(true);
-              }}
-            >
-              {selectMode ? m.bulk.done : <Icon name="square-check" />}
-            </Button>
-          ) : null}
-          {/* On mobile, New item is the header's action (D245). */}
-          {list.name !== 'trash' && session.writable && layout !== 'mobile' && !selectMode ? (
-            // An icon over the tablet's narrow list, so the heading keeps its room (D364).
-            <Button
-              className={layout === 'tablet' ? 'shrink-0 px-4' : ''}
-              aria-label={m.items.new}
-              title={`${m.items.new} (N)`}
-              aria-keyshortcuts="N"
-              onClick={() => {
-                nav.select({ name: 'new' });
-              }}
-            >
-              <Icon name="plus" className={layout === 'tablet' ? '' : 'me-2'} />
-              {layout === 'tablet' ? null : m.items.new}
-            </Button>
-          ) : null}
-        </div>
+      <div className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-surface px-4 pt-4 pb-2 max-sm:mt-0 max-sm:pt-1 sm:bg-raised">
+        <MainTitle shown={isList(screen)}>
+          <div className="flex items-center gap-2">
+            <h2 className="min-w-0 flex-1 truncate max-sm:text-screen sm:text-xl sm:font-semibold">
+              {heading}
+            </h2>
+            {besideSearch ? null : tools}
+            {/* On mobile, New item is the header's action (D245). */}
+            {list.name !== 'trash' && session.writable && layout !== 'mobile' && !selectMode ? (
+              // An icon over the tablet's narrow list, so the heading keeps its room (D364).
+              <Button
+                className={layout === 'tablet' ? 'shrink-0 px-4' : ''}
+                aria-label={m.items.new}
+                title={`${m.items.new} (N)`}
+                aria-keyshortcuts="N"
+                onClick={() => {
+                  nav.select({ name: 'new' });
+                }}
+              >
+                <Icon name="plus" className={layout === 'tablet' ? '' : 'me-2'} />
+                {layout === 'tablet' ? null : m.items.new}
+              </Button>
+            ) : null}
+          </div>
+        </MainTitle>
         {list.name !== 'trash' ? (
           <>
             {/* Read only as the search's description, on Android (D299). */}
             <span hidden id={searchLabel}>
               {m.vault.search}
             </span>
-            <div className="relative flex items-center">
-              <Icon name="search" className="pointer-events-none absolute start-3 text-muted" />
-              <input
-                ref={searchRef}
-                type="search"
-                aria-label={m.vault.search}
-                aria-describedby={describedBy(platform.kind, searchLabel)}
-                title={m.vault.searchHint}
-                placeholder={m.vault.search}
-                aria-keyshortcuts="Control+K Meta+K"
-                autoComplete="off"
-                spellCheck={false}
-                className={`${INPUT} w-full ps-10 ${fine ? 'pe-24' : ''}`}
-                value={query}
-                onChange={(e) => {
-                  onQuery(e.target.value);
-                }}
-                onKeyDown={(e) => {
-                  // ↓ moves into the list; Esc clears the search, in every browser (D251).
-                  if (e.key === 'ArrowDown' && !e.altKey) {
-                    const first = rows()[0];
-                    if (!first) return;
-                    e.preventDefault();
-                    first.focus();
-                  } else if (e.key === 'Escape' && query !== '') {
-                    e.preventDefault();
-                    onQuery('');
-                  }
-                }}
-                data-testid="search"
-              />
-              {/* Seen only: aria-keyshortcuts says it; the field's own clear button takes its place. */}
-              {fine && query === '' ? (
-                <kbd
-                  aria-hidden="true"
-                  className="pointer-events-none absolute end-3 rounded-control bg-subtle px-2 py-1 font-mono text-xs font-semibold text-muted"
-                >
-                  Ctrl/⌘ K
-                </kbd>
-              ) : null}
+            <div className="flex items-center gap-2">
+              <div className="relative flex min-w-0 flex-1 items-center">
+                <Icon name="search" className="pointer-events-none absolute start-3 text-muted" />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  aria-label={m.vault.search}
+                  aria-describedby={describedBy(platform.kind, searchLabel)}
+                  title={m.vault.searchHint}
+                  placeholder={m.vault.search}
+                  aria-keyshortcuts="Control+K Meta+K"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className={`${INPUT} w-full ps-10 ${fine ? 'pe-24' : ''}`}
+                  value={query}
+                  onChange={(e) => {
+                    onQuery(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    // ↓ moves into the list; Esc clears the search, in every browser (D251).
+                    if (e.key === 'ArrowDown' && !e.altKey) {
+                      const first = rows()[0];
+                      if (!first) return;
+                      e.preventDefault();
+                      first.focus();
+                    } else if (e.key === 'Escape' && query !== '') {
+                      e.preventDefault();
+                      onQuery('');
+                    }
+                  }}
+                  data-testid="search"
+                />
+                {/* Seen only: aria-keyshortcuts says it; the field's own clear button takes its place. */}
+                {fine && query === '' ? (
+                  <kbd
+                    aria-hidden="true"
+                    className="pointer-events-none absolute end-3 rounded-control bg-subtle px-2 py-1 font-mono text-xs font-semibold text-muted"
+                  >
+                    Ctrl/⌘ K
+                  </kbd>
+                ) : null}
+              </div>
+              {besideSearch ? tools : null}
             </div>
           </>
         ) : null}

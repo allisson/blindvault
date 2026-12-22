@@ -672,7 +672,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Record the frame of the canvas, and what stays different from it, in the overview (D365) and in the prototype's `README.md`
 - [x] Contact sheets of the three audits fail when a run or an artboard is missing (D365)
 - [x] The canvas's frame on desktop and tablet: titles, margins, sidebar, list column, tablet header (D365)
-- [ ] The canvas's frame on a phone: no bar over the title, Lock fixed, the bottom bar on every screen but a wizard and the item editor (D365)
+- [x] The canvas's frame on a phone: no bar over the title, Lock fixed, the bottom bar on every screen but a wizard and the item editor (D365)
 - [ ] Audit again in both themes, the extension in Chrome and Firefox, and the A54, each difference from an artboard fixed or recorded (D365)
 - [ ] README screenshots retaken, then release v1.4.1 for a hands-on test
 

@@ -480,7 +480,7 @@ export function ItemDetail({
 
   return (
     <article
-      className="flex w-full max-w-2xl flex-col gap-4 p-4 lg:max-w-3xl lg:p-8"
+      className="flex w-full max-w-2xl flex-col gap-4 p-4 max-sm:pt-1 lg:max-w-3xl lg:p-8"
       aria-label={item?.title}
     >
       <header className="flex flex-wrap items-start gap-3">

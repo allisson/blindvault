@@ -11,6 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import { manifestHash } from '../app/build-info';
 import { armAfterDelay } from '../app/input-delay';
@@ -39,11 +40,11 @@ export const PICKED = 'aria-[current]:bg-accent-soft';
 export const DESTINATION = 'aria-[current]:bg-raised aria-[current]:shadow-raised';
 
 /** The title of a screen and of an item, larger than a dialog's or a card's (D365). */
-export const SCREEN_TITLE = 'text-title sm:text-screen';
-export const ITEM_TITLE = 'text-title sm:text-item';
+export const SCREEN_TITLE = 'text-item sm:text-screen';
+export const ITEM_TITLE = 'text-item';
 
 /** A page's margins; on a desktop, a page under Back sits closer to it (D365). */
-export const PAGE = 'p-4 sm:px-8 sm:py-7 lg:px-12 lg:group-data-back:pt-1';
+export const PAGE = 'px-4 pt-1 pb-6 sm:px-8 sm:py-7 lg:px-12 lg:group-data-back:pt-1';
 
 const LOOK = {
   primary: 'bg-accent text-accent-ink enabled:hover:bg-accent-hover',
@@ -740,17 +741,12 @@ export function Alert({ className = '', ...props }: ComponentProps<'div'>) {
 }
 
 /**
- * The always-visible lock state (overview §13.2), neutral with its padlock (D254). `compact` keeps
- * the padlock alone on a phone's header, its text for screen readers, so Back and a wizard's Cancel
- * fit (D314).
- */
+ * The always-visible lock state (overview §13.2), neutral with its padlock (D254). */
 export function LockState({
   unlocked,
-  compact = false,
   className = '',
 }: {
   readonly unlocked: boolean;
-  readonly compact?: boolean;
   readonly className?: string;
 }) {
   const m = useMessages();
@@ -760,22 +756,19 @@ export function LockState({
       className={`inline-flex items-center gap-1 text-muted ${className}`}
     >
       <Icon name={unlocked ? 'lock-open' : 'lock'} className="size-3.5" />
-      <span className={compact ? 'sr-only' : undefined}>
-        {unlocked ? m.app.unlocked : m.app.locked}
-      </span>
+      <span>{unlocked ? m.app.unlocked : m.app.locked}</span>
     </Badge>
   );
 }
 
 /**
- * The app's name with its mark (D254, D342). `compact` keeps the name for screen readers only, so a
- * phone's header fits its actions.
+ * The app's name with its mark (D254, D342).
  */
-export function Brand({ compact = false }: { readonly compact?: boolean }) {
+export function Brand() {
   const m = useMessages();
   return (
     // The app's name never shrinks: what shares its bar gives way to it (D318).
-    <div className={`flex items-center gap-2 ${compact ? 'min-w-0' : 'shrink-0'}`}>
+    <div className="flex shrink-0 items-center gap-2">
       <span
         aria-hidden="true"
         className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-accent-ink"
@@ -783,7 +776,7 @@ export function Brand({ compact = false }: { readonly compact?: boolean }) {
       >
         <Icon name="shield-check" />
       </span>
-      <span className={compact ? 'sr-only' : 'font-semibold whitespace-nowrap'}>{m.app.name}</span>
+      <span className="font-semibold whitespace-nowrap">{m.app.name}</span>
     </div>
   );
 }
@@ -940,6 +933,24 @@ export const WizardPlace = createContext<{
   readonly header: HTMLElement | null;
   readonly card?: boolean;
 }>({ header: null });
+
+/** Where a phone's main destination puts its title: the header's line, beside Lock (D365). */
+export const TitlePlace = createContext<HTMLElement | null>(null);
+
+/**
+ * A main destination's title: in the header on a phone, in its own place elsewhere (D365). A list
+ * under another screen stays mounted, so it says whether it is `shown`.
+ */
+export function MainTitle({
+  shown = true,
+  children,
+}: {
+  readonly shown?: boolean;
+  readonly children: ReactNode;
+}) {
+  const place = useContext(TitlePlace);
+  return place && shown ? createPortal(children, place) : children;
+}
 
 /**
  * Before unlock only the Safari warning applies: it does not depend on the vault (D55, D196). With

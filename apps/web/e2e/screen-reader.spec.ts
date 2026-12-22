@@ -136,7 +136,6 @@ for (const [layout, width] of WIDTHS) {
       layout === 'mobile'
         ? `
       - region "Items":
-        - heading "Items" [level=2]
         - searchbox "Search"${steps(3, '        ')}`
         : `
       - region "Items":
@@ -145,6 +144,15 @@ for (const [layout, width] of WIDTHS) {
         - paragraph: No items yet.
       - region "Details":${steps(2, '        ')}`,
     );
+
+    if (layout === 'mobile') {
+      // The title shares its line with Lock and New item, in the header (D365).
+      await expect(page.getByRole('banner')).toMatchAriaSnapshot(`
+        - heading "Items" [level=2]
+        - button "Lock"
+        - button "New item"
+      `);
+    }
 
     // A refused save: the field is invalid and the reason is an alert, at the field and the button.
     await button(page, 'New item').click();
@@ -387,9 +395,9 @@ for (const [layout, width] of WIDTHS) {
     } else {
       await expect(body).toMatchAriaSnapshot(`
         - banner:
-          - text: BlindVault Unlocked
-          - button "New item"
+          - heading "Items" [level=2]
           - button "Lock"
+          - button "New item"
         - main:
           - region "Items":
             - searchbox "Search"
@@ -409,9 +417,16 @@ for (const [layout, width] of WIDTHS) {
     // Devices: its title, the one-device card with its two actions, this device's row and the
     // re-admission (D316).
     await openDevices(page);
+    if (layout === 'mobile') {
+      // On a phone the title is in the header (D365).
+      await expect(page.getByRole('banner')).toMatchAriaSnapshot(`
+        - heading "Devices" [level=1]
+        - button "Lock"
+      `);
+    }
     await expect(page.getByRole('main')).toMatchAriaSnapshot(`
       - main:
-        - heading "Devices" [level=1]
+        ${layout === 'mobile' ? '' : '- heading "Devices" [level=1]'}
         - heading "Only this device has the vault" [level=2]
         - paragraph: /only device of this vault/
         - button "Pair a device…"
@@ -453,10 +468,17 @@ test.describe("a pairing's error screen", () => {
       await page.goto('/');
       await createVault(page, PASSWORD);
       await expirePairing(page, PASSWORD);
+      if (layout === 'mobile') {
+        // On a phone the title is in the header (D365).
+        await expect(page.getByRole('banner')).toMatchAriaSnapshot(`
+          - heading "Devices" [level=1]
+          - button "Lock"
+        `);
+      }
       // What happened is an alert, then what to do and the two ways out (D316).
       await expect(page.getByRole('main')).toMatchAriaSnapshot(`
         - main:
-          - heading "Devices" [level=1]
+          ${layout === 'mobile' ? '' : '- heading "Devices" [level=1]'}
           - heading "Pair a device" [level=2]
           - heading "The pairing expired" [level=3]
           - alert: The pairing took too long and expired.

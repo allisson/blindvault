@@ -56,6 +56,7 @@ import {
   describedBy,
   Field,
   INPUT,
+  MainTitle,
   Notice,
   Overflow,
   PAGE,
@@ -243,7 +244,9 @@ function SettingsIndex({
   };
   return (
     <div className={`@container flex w-full max-w-5xl flex-col gap-6 ${PAGE}`}>
-      <h1 className={SCREEN_TITLE}>{s.title}</h1>
+      <MainTitle>
+        <h1 className={SCREEN_TITLE}>{s.title}</h1>
+      </MainTitle>
       {/* Two columns where there is room, read in rows (D317). */}
       <div className="grid items-start gap-6 @2xl:grid-cols-2">
         {GROUPS.map(([group, pages]) => (
@@ -829,7 +832,7 @@ function EraseSettings({
 
 /** The open page's heading takes the cursor, as a new screen (D252). */
 function focusHeading(): void {
-  document.querySelector<HTMLElement>('[data-settings-page] h1')?.focus();
+  document.querySelector<HTMLElement>('[data-title-place] h1, [data-settings-page] h1')?.focus();
 }
 
 /** Puts the cursor on a Risk zone card's heading, the card of the row chosen (D317). */
@@ -1472,10 +1475,12 @@ function DeviceSettings({
   return (
     <section className="flex flex-col gap-6" data-testid="devices" data-section="devices">
       {/* The heading is a direct child, so a wizard anywhere on the page leaves it shown (D254). */}
-      <div className="grid gap-x-6 gap-y-3 sm:grid-cols-[1fr_auto] sm:gap-y-2">
-        <h1 tabIndex={-1} className={SCREEN_TITLE}>
-          {m.settings.pages.devices}
-        </h1>
+      <div className="grid gap-x-6 gap-y-3 empty:hidden sm:grid-cols-[1fr_auto] sm:gap-y-2">
+        <MainTitle>
+          <h1 tabIndex={-1} className={SCREEN_TITLE}>
+            {m.settings.pages.devices}
+          </h1>
+        </MainTitle>
         {only ? null : (
           <>
             <p className="max-w-2xl text-muted max-sm:hidden">{m.settings.devicesIntro}</p>
