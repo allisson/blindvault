@@ -28,6 +28,40 @@ export const RUNS: readonly Run[] = [
   { name: 'a54-pt', language: 'pt-BR' },
 ];
 
+/** The states captured in English only (see the web's sheets.ts). */
+export const ONLY: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  [
+    'about',
+    'auto-devices',
+    'auto-ended',
+    'auto-live',
+    'backup',
+    'biometric-on',
+    'biometric-setup',
+    'create-confirm',
+    'create-password',
+    'create-phrase',
+    'devices',
+    'editor',
+    'favorites-none',
+    'import',
+    'item',
+    'locking',
+    'ready',
+    'relay-card-off',
+    'relay-card-on',
+    'relay-empty',
+    'relay-filled',
+    'relay-refused',
+    'settings',
+    'start',
+    'this-device',
+    'unlock-biometric',
+    'unlock-wrong',
+    'vault',
+  ].map((state) => [state, ['a54-en']]),
+);
+
 export const THEMES = ['light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
 

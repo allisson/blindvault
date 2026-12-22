@@ -31,6 +31,14 @@ export const RUNS: readonly Run[] = [
   { name: 'pt-375', width: 375, locale: 'pt-BR' },
 ];
 
+/** The states only some layouts have, with the runs that show them (see sheets.ts). */
+export const ONLY: Readonly<Record<string, readonly string[]>> = {
+  'tablet-drawer': ['en-800'],
+  'type-filter': ['en-375', 'en-800', 'pt-375'],
+  'folder-sheet': ['en-375', 'pt-375'],
+  'favorites-none': ['en-375', 'pt-375'],
+};
+
 export const THEMES = ['light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
 
