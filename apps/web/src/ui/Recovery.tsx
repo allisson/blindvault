@@ -9,7 +9,7 @@ import { peerSyncState } from '../app/devices';
 import { hex } from '../app/ids';
 import { type Navigation } from '../app/nav';
 import { type RecoveryFacts, recoveryOf } from '../app/recovery';
-import { shortDate } from '../app/short-date';
+import { datedYear, shortDate } from '../app/short-date';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { Badge, Button, Tile } from './components';
@@ -62,9 +62,7 @@ function Dated({ text, at }: { readonly text: string; readonly at: number }) {
   return (
     <p>
       {before}
-      <strong className="font-semibold text-fg">
-        {new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(at)}
-      </strong>
+      <strong className="font-semibold text-fg">{datedYear(language, at)}</strong>
       {after}
     </p>
   );

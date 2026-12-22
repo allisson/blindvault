@@ -20,6 +20,7 @@
   --color-subtle: var(--bv-subtle);
   --color-fg: var(--bv-fg);
   --color-muted: var(--bv-muted);
+  --color-action: var(--bv-action);
   --color-line: var(--bv-line);
   --color-control: var(--bv-control);
   --color-scrim: var(--bv-scrim);
@@ -125,6 +126,7 @@
   --bv-subtle: #f4f6f9;
   --bv-fg: #17202b;
   --bv-muted: #5a6779;
+  --bv-action: #435063;
   --bv-line: #d9dfe6;
   --bv-control: #848b94;
   --bv-scrim: #17202b4d;
@@ -174,6 +176,7 @@
   --bv-subtle: #1c252f;
   --bv-fg: #e8edf3;
   --bv-muted: #97a2b1;
+  --bv-action: #b6c0cc;
   --bv-line: #2a3441;
   --bv-control: #5f6873;
   --bv-scrim: #0000008c;

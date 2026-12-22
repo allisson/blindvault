@@ -18,7 +18,7 @@ review; the app does not draw it.
 
 ## Where the app differs
 
-The differences decided so far; the audit of D365 fixes or records any other.
+The differences decided so far; the audits of D365 and D368 fixed or recorded the others.
 
 | Artboard | Drawn | In the app | Reason |
 | --- | --- | --- | --- |
@@ -42,6 +42,15 @@ The differences decided so far; the audit of D365 fixes or records any other.
 | `Item-repetida` | "Repetida" beside the masked password | Beside the field's label | A revealed password can take the whole line |
 | `Aparelhos`, `Configuracoes` and the wizards on a phone | Cancel and Close at the edge | Indented by the button's padding | The target keeps its 44 px and its hover ground |
 | All on a phone | 18 px side margins | 16 px | Spacing stays on the 4 px scale (D254) |
+| `Configuracoes` | An eye, a globe, a clock, two arrows and two devices for Appearance, Language, Locking, Merge and This device | A palette, the languages icon, a timer, a merge and a drive | Each icon says what its row does (D368) |
+| `Configuracoes` | "Sobre o BlindVault" alone | The version beside it | Seen without opening the page (D368) |
+| `Aparelhos` | The retired devices as an underlined link | The text with a chevron | It opens a screen, as every row with a chevron (D368) |
+| `Popup` | The copy icon and a key | A person and a key; New login in the header | Two copies need two icons; a login is created from the popup (D368) |
+| `Lista`, `Item-repetida` | Copy on the open item's row alone | On every login | A password is copied without opening its item (D368) |
+| `Lista`, `Item-repetida` | Four types | Developer credential too, by its whole name | The canvas has no item of it (D368) |
+| `Main`, `Lista` and the other desktop artboards | A live sync's line alone | Show and End under it | A sync is ended from any screen (D368) |
+| `Recuperacao-tablet` | The app's name alone | The logo beside it | The same header on every tablet screen (D368) |
+| All | Text of 13 and 15 px, a sidebar of 248 px, icons of 20 px in a tile | 14 and 16 px, 256 px, icons of 16 px | The type and the spacing scales of section 13.7 (D368) |
 
 ## Artboards by task
 

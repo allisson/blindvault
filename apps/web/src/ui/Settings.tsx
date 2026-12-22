@@ -145,7 +145,7 @@ const BARE: ReadonlySet<SettingsPage> = new Set([
 
 const LANGUAGE_NAME: Readonly<Record<Language, string>> = {
   en: 'English',
-  'pt-BR': 'Português (Brasil)',
+  'pt-BR': 'Português',
 };
 
 /** The page's title: on Android, the unlock passkey's page is biometric unlock's (android.md §5). */
@@ -223,7 +223,6 @@ function SettingsIndex({
   const keystore = controller.keystoreSupported;
   const storage = useSyncExternalStore(controller.storage.subscribe, controller.storage.getState);
   const usage = storage?.usage ?? null;
-  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
   const last = session.lastBackupAt;
   const appearance = currentAppearance();
   const recovery = useRecovery(controller, session);
@@ -231,14 +230,18 @@ function SettingsIndex({
     appearance: `${s.themes[appearance.theme]}, ${s.accents[appearance.accent]}`,
     language: LANGUAGE_NAME[language],
     locking: format(s.hintMinutes, { n: String(session.preferences.autoLockMinutes) }),
-    passkey: (keystore ? session.keystoreSetUp : session.passkeyCredentialId !== undefined)
-      ? s.hintOn
-      : s.hintOff,
+    passkey: keystore
+      ? session.keystoreSetUp
+        ? s.hintOn
+        : s.hintOff
+      : session.passkeyCredentialId !== undefined
+        ? s.hintPasskeyOn
+        : s.hintPasskeyOff,
     recovery: session.recovery
       ? format(s.hintCreated, { date: shortDate(language, session.recovery.phraseCreatedAt) })
       : undefined,
     copies: m.recovery.headline[recovery.headline],
-    backup: last === undefined ? s.hintNever : date.format(last),
+    backup: last === undefined ? s.hintNever : shortDate(language, last),
     storage: usage === null ? undefined : bytes(language, usage),
     about: __APP_VERSION__,
   };
@@ -273,7 +276,7 @@ function SettingsIndex({
                   <Icon name={PAGE_ICON[page]} />
                   {/* A value that does not fit beside the label goes under it, whole (D318). */}
                   <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
-                    <span className="font-medium">{pageTitle(m, page, keystore)}</span>
+                    <span className="font-[550]">{pageTitle(m, page, keystore)}</span>
                     {hint[page] ? (
                       <span
                         className={`min-w-0 text-sm break-words ${page === 'backup' && last === undefined ? 'text-danger' : 'text-muted'}`}
@@ -282,7 +285,7 @@ function SettingsIndex({
                       </span>
                     ) : null}
                   </span>
-                  <Icon name="chevron-right" className="text-muted" />
+                  <Icon name="chevron-right" className={group === 'danger' ? '' : 'text-muted'} />
                 </button>
               </li>
             ))}

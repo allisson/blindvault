@@ -1,4 +1,4 @@
-// Where the screen audit reads and writes, and the four runs (see seed.setup.ts).
+// Where the screen audit reads and writes, and the six runs (see seed.setup.ts).
 
 import { fileURLToPath } from 'node:url';
 
@@ -29,12 +29,15 @@ export const RUNS: readonly Run[] = [
   { name: 'en-800', width: 800, locale: 'en-US' },
   { name: 'en-1280', width: 1280, locale: 'en-US' },
   { name: 'pt-375', width: 375, locale: 'pt-BR' },
+  // The canvas is in Portuguese: its wider artboards are compared in it too (D368).
+  { name: 'pt-800', width: 800, locale: 'pt-BR' },
+  { name: 'pt-1280', width: 1280, locale: 'pt-BR' },
 ];
 
 /** The states only some layouts have, with the runs that show them (see sheets.ts). */
 export const ONLY: Readonly<Record<string, readonly string[]>> = {
-  'tablet-drawer': ['en-800'],
-  'type-filter': ['en-375', 'en-800', 'pt-375'],
+  'tablet-drawer': ['en-800', 'pt-800'],
+  'type-filter': ['en-375', 'en-800', 'pt-375', 'pt-800'],
   'folder-sheet': ['en-375', 'pt-375'],
   'favorites-none': ['en-375', 'pt-375'],
 };

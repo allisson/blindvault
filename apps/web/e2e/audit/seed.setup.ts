@@ -7,7 +7,7 @@
 //   pnpm --filter @blindvault/web audit:capture
 //
 // Output, in apps/web/audit-results/capture/ (not committed):
-//   <run>/<state>-<theme>.png   the viewport of a state; runs are en-375, en-800, en-1280, pt-375
+//   <run>/<state>-<theme>.png   the viewport of a state; runs are those of lib/env.ts
 //   checks.jsonl                one line per run and state: axe's violations in each theme, the
 //                               horizontal overflow, the clipped texts and the overlapping controls
 //   skips.jsonl                 a state a run could not reach, and why

@@ -38,7 +38,7 @@ export function ToastRegion({ children }: { readonly children: ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      {/* Above the phone's bottom navigation; at the corner of a desktop's detail (D316). */}
+      {/* Above the phone's bottom navigation, as wide as its content (D368); at the corner of a desktop's detail (D316). */}
       <div
         role="status"
         data-testid="toast-region"
@@ -48,7 +48,7 @@ export function ToastRegion({ children }: { readonly children: ReactNode }) {
           <p
             key={toast.n}
             data-testid="toast"
-            className="flex max-w-md items-center gap-2 rounded-card bg-fg px-4 py-3 text-sm text-surface shadow-raised motion-safe:animate-enter"
+            className="flex max-w-md items-center gap-2 max-sm:w-full rounded-card bg-fg px-4 py-3 text-sm text-surface shadow-raised motion-safe:animate-enter"
           >
             {toast.done ? <Icon name="check" className="shrink-0" /> : null}
             {toast.text}

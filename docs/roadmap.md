@@ -675,6 +675,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] The canvas's frame on a phone: no bar over the title, Lock fixed, the bottom bar on every screen but a wizard and the item editor (D365)
 - [x] Audit again in both themes, the extension in Chrome and Firefox, and the A54, each difference from an artboard fixed or recorded (D365, D366)
 - [x] README screenshots retaken, then release v1.4.1 for a hands-on test
+- [x] Compare the canvas again, in Portuguese at every width, each difference fixed or recorded (D368)
 
 ### Everyday Use Gate
 

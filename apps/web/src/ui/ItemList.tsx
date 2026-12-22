@@ -286,6 +286,9 @@ export function ItemList({
   const chips = layout === 'desktop';
   const typeName = (t: Filter | undefined) =>
     t === undefined ? m.vault.allTypes : t === 'favorites' ? m.vault.favorites : m.templates[t];
+  // A chip's shorter name, so the chips take fewer lines (D368).
+  const chipName = (t: Filter | undefined) =>
+    t === undefined ? m.vault.chipAll : t === 'card' ? m.vault.chipCard : typeName(t);
   const typeCount = (t: Filter | undefined) =>
     t === undefined ? all : t === 'favorites' ? favorites : counts.get(t);
   const chipList: readonly (Filter | undefined)[] = [
@@ -437,7 +440,7 @@ export function ItemList({
               >
                 {t === 'favorites' ? <Icon name="star" className="size-3.5!" /> : null}
                 {/* The count is in the name, as seen, so a chip is never named as a template is. */}
-                {typeName(t)} {typeCount(t)}
+                {chipName(t)} {typeCount(t)}
               </button>
             ))}
           </div>

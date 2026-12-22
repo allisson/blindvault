@@ -102,33 +102,45 @@ function Words({ value }: { readonly value: string }) {
 }
 
 /**
+ * In the detail's row, a grid of two columns, a field's label and value stand at the start and its
+ * buttons at the end, centered over both lines (D368).
+ */
+export const FIELD_ROW = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1';
+export const FIELD_ACTIONS = 'col-start-2 row-span-2 row-start-1 flex items-center';
+
+/**
  * A stored secret, masked until shown; copied without being shown when `clearSeconds` is set. A
- * shown seed phrase (`words`) is a numbered grid.
+ * shown seed phrase (`words`) is a numbered grid. `row`: inside a `FIELD_ROW`.
  */
 export function SecretView({
   value,
   label,
   clearSeconds,
   words = false,
+  row = false,
 }: {
   readonly value: string;
   readonly label: string;
   readonly clearSeconds?: number | undefined;
   readonly words?: boolean;
+  readonly row?: boolean;
 }) {
   const m = useMessages();
   const [shown, setShown] = useState(false);
   const { copy, checked } = useCopy(clearSeconds);
   return (
-    <div className="flex flex-col gap-1">
-      {/* Shown words take the whole row, whole words each, with the buttons below (D247). */}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <div
-          data-testid={`secret-${label}`}
-          className={`min-w-0 flex-1 font-mono text-value whitespace-pre-wrap ${shown && words ? 'basis-full' : 'break-all'}`}
-        >
-          {!shown ? <Mask /> : words ? <Words value={value} /> : value}
-        </div>
+    // Shown words take the whole row, whole words each, with the buttons below, or in a
+    // `FIELD_ROW` beside the label (D247).
+    <div className={row ? 'contents' : 'flex flex-wrap items-center justify-end gap-2'}>
+      <div
+        data-testid={`secret-${label}`}
+        className={`min-w-0 flex-1 font-mono text-value whitespace-pre-wrap ${shown && words ? (row ? 'col-span-2' : 'basis-full') : 'break-all'}`}
+      >
+        {!shown ? <Mask /> : words ? <Words value={value} /> : value}
+      </div>
+      <div
+        className={row ? `${FIELD_ACTIONS} ${shown && words ? 'row-span-1!' : ''}` : 'flex gap-2'}
+      >
         <Toggle
           shown={shown}
           onToggle={() => {

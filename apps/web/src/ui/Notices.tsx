@@ -9,6 +9,7 @@ import { type ReactNode, useSyncExternalStore } from 'react';
 import { type BackupReminder } from '../app/backup-reminder';
 import { type VaultController } from '../app/controller';
 import { type Navigation } from '../app/nav';
+import { shortDate } from '../app/short-date';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
 import { Button, LockState, PAGE, SCREEN_TITLE, UpdateEntry } from './components';
@@ -359,7 +360,7 @@ function useLastBackup(session: VaultSession): string {
   return last === undefined
     ? m.shell.noBackup
     : format(m.shell.lastBackup, {
-        date: new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(last),
+        date: shortDate(language, last),
       });
 }
 
@@ -376,8 +377,8 @@ function LiveLine({
   const m = useLanguage().messages;
   return (
     <div className="flex flex-col gap-1" data-testid="live-sync">
-      <p role="status" className="flex items-start gap-2 text-success">
-        <span className="flex h-5 shrink-0 items-center">
+      <p role="status" className="flex items-start gap-2 text-fg">
+        <span className="flex h-5 shrink-0 items-center text-success">
           <Icon name="refresh-cw" className="size-4" />
         </span>
         <span className="min-w-0">{liveText(m, live)}</span>

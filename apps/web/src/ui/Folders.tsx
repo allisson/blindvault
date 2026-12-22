@@ -235,7 +235,7 @@ export function FolderPane({
         ) : (
           <Button
             variant="quiet"
-            className="flex items-center gap-3 px-3! text-left text-muted"
+            className="flex items-center gap-3 px-3! text-left font-medium!"
             onClick={() => {
               setCreating(true);
             }}
