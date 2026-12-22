@@ -15,6 +15,7 @@ import {
   readPhrase,
   startScreen,
   toList,
+  unlockedSign,
 } from './create';
 import { expirePairing } from './expired';
 import { list as openList, nostrRelay, pair, turnOn } from './relay';
@@ -45,7 +46,7 @@ async function resize(page: Page, width: number): Promise<void> {
   await page.setViewportSize({ width, height: 800 });
   await expect(page.locator('[data-layout]')).toHaveAttribute('data-layout', LAYOUT[width] ?? '');
   // A resize never locks (D15).
-  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+  await expect(unlockedSign(page)).toBeVisible();
 }
 
 /** Saves a login and leaves its view open. */
@@ -77,7 +78,7 @@ for (const [layout, width] of WIDTHS) {
     const secret = page.getByTestId('secret-Password');
     await expect(secret).toHaveText(MASK);
     await expect(page.getByText(SECRET)).toHaveCount(0);
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+    await expect(unlockedSign(page)).toBeVisible();
     await noOverflow(page, 'an item');
 
     const search = page.getByTestId('search');
@@ -116,7 +117,7 @@ for (const [layout, width] of WIDTHS) {
     // Mobile has Settings in its bottom navigation, below the lists; a tablet, in Menu's drawer.
     if (layout === 'mobile') await backButton(page).click();
     await openSettings(page);
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+    await expect(unlockedSign(page)).toBeVisible();
     await noOverflow(page, 'Settings');
     // The densest pages (D252), and Devices, a main destination of its own (D316).
     for (const row of ['copies', 'backup', 'storage'] as const) {
@@ -125,7 +126,7 @@ for (const [layout, width] of WIDTHS) {
       await backButton(page).click();
     }
     await openDevices(page);
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+    await expect(unlockedSign(page)).toBeVisible();
     await noOverflow(page, 'Devices');
   });
 }
@@ -158,7 +159,7 @@ test('keeps the Settings rows on a phone screen with the system text enlarged (D
   await page.reload();
   await page.getByTestId('unlock-password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
-  await expect(page.getByTestId('lock-state')).toHaveText('Desbloqueado');
+  await expect(unlockedSign(page)).toBeVisible();
   await page.getByRole('button', { name: 'Configurações', exact: true }).first().click();
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '115%';
@@ -179,7 +180,7 @@ async function inPortuguese(page: Page): Promise<void> {
   await page.reload();
   await page.getByTestId('unlock-password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Desbloquear', exact: true }).click();
-  await expect(page.getByTestId('lock-state')).toHaveText('Desbloqueado');
+  await expect(unlockedSign(page)).toBeVisible();
 }
 
 test('shows the phone bottom bar labels whole at 375 px in Portuguese (D318)', async ({ page }) => {
@@ -334,7 +335,7 @@ test('puts a wizard step main action at the foot of a phone screen, on the page 
   await page.getByTestId('new-password').fill(PASSWORD);
   await page.getByTestId('confirm-password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create vault', exact: true }).click();
-  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+  await expect(unlockedSign(page)).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Open the vault', exact: true }).click();
 
   // Devices: the first step of a pairing, the bottom bar of tabs giving the foot to the action.
@@ -409,7 +410,7 @@ test('starts the Notices page where the content of Settings starts, on a tablet 
     else {
       await page.getByTestId('unlock-password').fill(PASSWORD);
       await page.getByRole('button', { name: 'Unlock', exact: true }).click();
-      await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+      await expect(unlockedSign(page)).toBeVisible({ timeout: 30_000 });
     }
     await openNotices(page);
     const notices = await page.getByRole('heading', { name: 'Notices', exact: true }).boundingBox();
@@ -505,7 +506,7 @@ test('opens the tablet drawer over the list, and closes it by Escape, the backdr
   await folders(page).getByRole('button', { name: 'Trash', exact: true }).click();
   await expect(folders(page)).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Trash', exact: true })).toBeVisible();
-  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+  await expect(unlockedSign(page)).toBeVisible();
 });
 
 test("goes one screen back on the browser's back, through one entry that carries nothing (D167, D197)", async ({
@@ -526,7 +527,7 @@ test("goes one screen back on the browser's back, through one entry that carries
   await page.goBack();
   await expect(heading).toBeHidden();
   await expect(row).toBeVisible();
-  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+  await expect(unlockedSign(page)).toBeVisible();
 
   // Deeper again: the same single entry, pushed again.
   await row.click();
@@ -591,7 +592,7 @@ test('asks before leaving an editor with changes, by Cancel, Back or the browser
   await page.goBack();
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(title).toHaveCount(0);
-  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+  await expect(unlockedSign(page)).toBeVisible();
 
   // A refused save puts the cursor in the field it marks.
   await page.getByRole('button', { name: 'New item', exact: true }).click();
@@ -809,35 +810,35 @@ for (const [layout, width] of WIDTHS) {
   }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/');
-    const state = page.getByTestId('lock-state');
+    const state = unlockedSign(page);
     await confirmPhrase(page);
     await page.getByTestId('new-password').fill(PASSWORD);
     await page.getByTestId('confirm-password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Create vault', exact: true }).click();
     await expect(page.getByTestId('ready')).toBeVisible({ timeout: 30_000 });
-    await expect(state, 'on Vault ready').toHaveText('Unlocked');
+    await expect(state, 'on Vault ready').toBeVisible();
     await page.getByRole('button', { name: 'Open the vault', exact: true }).click();
 
     await openNotices(page);
-    await expect(state, 'on Notices').toHaveText('Unlocked');
+    await expect(state, 'on Notices').toBeVisible();
     await toList(page);
     await newLogin(page);
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await expect(state, 'in the editor').toHaveText('Unlocked');
+    await expect(state, 'in the editor').toBeVisible();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await page.getByRole('button', { name: 'History', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'History' }).first()).toBeVisible();
-    await expect(state, 'in the history').toHaveText('Unlocked');
+    await expect(state, 'in the history').toBeVisible();
 
     await toList(page);
     await openDevices(page);
     await page.getByTestId('invite-start').click();
     await expect(page.getByTestId('wizard')).toBeVisible();
-    await expect(state, 'in a pairing').toHaveText('Unlocked');
+    await expect(state, 'in a pairing').toBeVisible();
     await toList(page);
     await openSettingsPage(page, 'merge');
     await expect(page.getByTestId('wizard')).toBeVisible();
-    await expect(state, 'in a merge').toHaveText('Unlocked');
+    await expect(state, 'in a merge').toBeVisible();
   });
 }
 
@@ -858,7 +859,7 @@ test.describe("a pairing's error screen", () => {
     const bar = await wizardBar(page);
     expect(bar.gap, 'the error screen bar, from the foot of the screen').toBeLessThanOrEqual(24);
     expect(bar.ground, 'the error screen bar takes the page ground').toBe(true);
-    await expect(page.getByTestId('lock-state')).toHaveText('Unlocked');
+    await expect(unlockedSign(page)).toBeVisible();
     await noOverflow(page, "a pairing's error screen");
   });
 });

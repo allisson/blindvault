@@ -4,6 +4,18 @@
 import { type Locator, type Page, expect } from '@playwright/test';
 
 /**
+ * What says the vault is open (overview §13.1, D365): the badge, on a desktop in the status card, or
+ * the header's Lock, which shows only then. A locked screen has neither.
+ */
+export function unlockedSign(page: Page): Locator {
+  return page
+    .getByTestId('lock-state')
+    .filter({ hasText: /^(Unlocked|Desbloqueado)$/ })
+    .or(page.getByRole('banner').getByRole('button', { name: /^(Lock|Bloquear)$/ }))
+    .first();
+}
+
+/**
  * Waits for the three starts. Playwright's WebKit is Safari in a plain tab, where the first screen
  * advises installing the app first (D103, D198): this continues in the tab.
  */
@@ -66,7 +78,7 @@ export async function confirmPhrase(page: Page): Promise<string[]> {
 
 /** Closes "Vault ready", shown once after a creation or a restore (D198). */
 export async function openVault(page: Page): Promise<void> {
-  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
+  await expect(unlockedSign(page)).toBeVisible({ timeout: 60_000 });
   await page.getByRole('button', { name: 'Open the vault', exact: true }).click();
   await expect(page.getByTestId('ready')).toHaveCount(0);
 }
@@ -80,7 +92,7 @@ export async function createVault(page: Page, password: string): Promise<string[
   await page.getByTestId('new-password').fill(password);
   await page.getByTestId('confirm-password').fill(password);
   await page.getByRole('button', { name: 'Create vault', exact: true }).click();
-  await expect(page.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 30_000 });
+  await expect(unlockedSign(page)).toBeVisible({ timeout: 30_000 });
   await openVault(page);
   return words;
 }

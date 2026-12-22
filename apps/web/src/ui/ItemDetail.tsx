@@ -22,7 +22,7 @@ import { host, rowPassword } from '../app/row';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format, roleName } from '../i18n/messages';
 import { platform } from '../platform';
-import { Alert, Badge, Button, Notice, Overflow, TARGET } from './components';
+import { Alert, Badge, Button, ITEM_TITLE, Notice, Overflow, TARGET } from './components';
 import { writeError } from './errors';
 import { useLayout, useSitePasskeysOff } from './hooks';
 import { Icon, type IconName } from './icons';
@@ -479,11 +479,14 @@ export function ItemDetail({
   const trashable = editable && !view.inTrash;
 
   return (
-    <article className="flex w-full max-w-2xl flex-col gap-4 p-4" aria-label={item?.title}>
+    <article
+      className="flex w-full max-w-2xl flex-col gap-4 p-4 lg:max-w-3xl lg:p-8"
+      aria-label={item?.title}
+    >
       <header className="flex flex-wrap items-start gap-3">
         {item ? <Avatar title={item.title} templateId={item.templateId} large /> : null}
         <div className="flex min-w-0 flex-1 basis-48 flex-col gap-2">
-          <h1 className="text-title break-words">{item?.title ?? m.items.newerTitle}</h1>
+          <h1 className={`${ITEM_TITLE} break-words`}>{item?.title ?? m.items.newerTitle}</h1>
           {item ? (
             <ul className="flex flex-wrap gap-2">
               {template ? (

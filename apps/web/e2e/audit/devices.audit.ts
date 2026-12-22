@@ -3,6 +3,7 @@
 
 import { type Page, expect } from '@playwright/test';
 
+import { unlockedSign } from '../create';
 import { deniedCamera } from '../camera';
 import { fillPassword } from '../password';
 import { RELAY, nostrRelay } from '../relay';
@@ -99,7 +100,7 @@ test('a pairing, step by step, on both devices', async ({ open }) => {
       await btn(b, 'Yes, it is the same').click();
       await expect(tid(a, 'pairing-done')).toBeVisible({ timeout: 60_000 });
       await snap(a, 'pair-holder-4', 'Parear-4');
-      await expect(tid(b, 'lock-state')).toHaveText(L('Unlocked'), { timeout: 60_000 });
+      await expect(unlockedSign(b)).toBeVisible({ timeout: 60_000 });
       await expect(tid(b, 'ready')).toBeVisible();
       await snap(b, 'pair-joiner-4', 'Parear-4');
     },

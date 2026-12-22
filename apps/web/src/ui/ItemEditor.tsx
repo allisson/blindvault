@@ -37,13 +37,14 @@ import {
   Button,
   CardMark,
   ConfirmDialog,
+  describedBy,
   Field,
   INPUT,
+  ITEM_TITLE,
   Modal,
   Overflow,
   TARGET,
   TextArea,
-  describedBy,
 } from './components';
 import { writeError } from './errors';
 import { Generator } from './Generator';
@@ -381,9 +382,9 @@ function TemplatePicker({
 }) {
   const m = useMessages();
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-4 p-4">
+    <div className="flex w-full max-w-5xl flex-col gap-4 p-4 lg:p-8">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-title me-auto">{m.items.new}</h1>
+        <h1 className={`${ITEM_TITLE} me-auto`}>{m.items.new}</h1>
         <Button
           variant="quiet"
           onClick={() => {
@@ -545,7 +546,7 @@ export function ItemEditor({
     <form
       ref={form}
       noValidate
-      className="flex w-full max-w-2xl flex-col gap-4 p-4"
+      className="flex w-full max-w-2xl flex-col gap-4 p-4 lg:max-w-3xl lg:p-8"
       onKeyDown={(e) => {
         // Ctrl/⌘ + Enter saves from any field, the notes included; not from a dialog (D251).
         const inDialog = e.target instanceof Element && e.target.closest('dialog') !== null;
@@ -619,7 +620,7 @@ export function ItemEditor({
             {format(id ? m.items.editOf : m.items.newOf, { template: templateName })}
           </h1>
           {/* The Title field below says it to a screen reader. */}
-          <p aria-hidden="true" className="text-title break-words">
+          <p aria-hidden="true" className={`${ITEM_TITLE} break-words`}>
             {draft.title.trim() !== '' ? draft.title : templateName}
           </p>
         </div>

@@ -12,6 +12,7 @@ import {
   openNotices,
   startScreen,
   toList,
+  unlockedSign,
 } from './create';
 import { PAIRING_URL } from '../playwright.config';
 import { fillPassword } from './password';
@@ -102,7 +103,7 @@ for (const [layout, width] of WIDTHS) {
       await expect(a.getByText('Waiting for the other device…')).toBeVisible();
       await audit(a, 'A waiting for B');
       await button(b, 'Yes, it is the same').click();
-      await expect(b.getByTestId('lock-state')).toHaveText('Unlocked', { timeout: 60_000 });
+      await expect(unlockedSign(b)).toBeVisible({ timeout: 60_000 });
       await audit(b, 'Vault ready after a pairing');
       await expect(a.getByTestId('pairing-done')).toBeVisible({ timeout: 60_000 });
       await audit(a, 'the paired device');

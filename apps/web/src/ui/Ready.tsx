@@ -12,7 +12,7 @@ import {
   readyLinks,
 } from '../app/ready';
 import { useMessages } from '../i18n/context';
-import { Badge, Button, CardMark, TARGET } from './components';
+import { Badge, Button, CardMark, SCREEN_TITLE, TARGET } from './components';
 import { Icon, type IconName } from './icons';
 import { joinSteps } from './Pairing';
 import { BlobNotices } from './RestoreVault';
@@ -113,7 +113,7 @@ export function Ready({
       >
         <Icon name="check" />
       </span>
-      <h1 id="ready-title" className="text-title">
+      <h1 id="ready-title" className={SCREEN_TITLE}>
         {m.ready.title}
       </h1>
       <p className="text-sm">{m.ready.intro}</p>
@@ -226,7 +226,7 @@ function Received({
     >
       <Wizard steps={joinSteps(m)} step={4} screen={false}>
         <CardMark name="check" tone="accent" />
-        <h1 id="ready-title" className="text-title">
+        <h1 id="ready-title" className={SCREEN_TITLE}>
           {m.ready.receivedTitle}
         </h1>
         <p className="text-muted">{m.ready.receivedIntro}</p>

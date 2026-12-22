@@ -9,7 +9,7 @@ import { type VaultController } from '../app/controller';
 import { devicesOf } from '../app/devices';
 import { type Navigation } from '../app/nav';
 import { useMessages } from '../i18n/context';
-import { Brand, Button, ROW } from './components';
+import { Brand, Button, DESTINATION, ROW } from './components';
 import { FolderPane } from './Folders';
 import { Icon, type IconName } from './icons';
 import { StatusCard } from './Notices';
@@ -29,7 +29,7 @@ function MainEntry({
   return (
     <button
       type="button"
-      className={`${ROW} flex items-center gap-2`}
+      className={`${ROW} ${DESTINATION} flex items-center gap-2`}
       aria-current={current ? 'page' : undefined}
       {...props}
     >

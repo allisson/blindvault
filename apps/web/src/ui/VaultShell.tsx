@@ -189,12 +189,11 @@ function Header({
   );
   return (
     <header
-      className={`flex items-center border-b border-line py-2 ${mobile ? 'gap-1 px-3' : 'gap-2 px-4'}`}
+      className={`flex items-center border-b border-line py-2 ${mobile ? 'gap-1 px-3' : 'gap-2 bg-raised px-5'}`}
     >
       {mobile ? null : (
-        <Button variant="secondary" className="flex shrink-0 items-center" {...menu}>
-          <Icon name="menu" className="me-2" />
-          {m.shell.menu}
+        <Button variant="quiet" className="shrink-0 px-3" aria-label={m.shell.menu} {...menu}>
+          <Icon name="menu" />
         </Button>
       )}
       {back ? (
@@ -213,7 +212,8 @@ function Header({
       {mobile && back ? null : <Brand compact={mobile} />}
       <span className="flex-1" />
       {mobile ? null : <StatusPill controller={controller} session={session} nav={nav} />}
-      <LockState unlocked compact={mobile} className="shrink-0 whitespace-nowrap" />
+      {/* Lock, shown only while the vault is open, says so on a tablet (D365). */}
+      {mobile ? <LockState unlocked compact className="shrink-0 whitespace-nowrap" /> : null}
       {mobile ? <span ref={wizard} className="contents" /> : null}
       {mobile && adds ? (
         <Button
@@ -367,6 +367,8 @@ export function VaultShell({
         ? m.settings.pages[below.page]
         : m.settings.title
       : undefined;
+  // A desktop has no header, so Back sits over the page.
+  const backShown = layout === 'desktop' && main && !destinationHome(screen);
   const detailShown = isDetail(screen);
   // Mobile drills down: a list, then the detail; its folders are the list's pill (D254).
   const shown = {
@@ -381,11 +383,10 @@ export function VaultShell({
     tablet: 'grid min-h-0 grid-cols-[18rem_1fr] grid-rows-[minmax(0,1fr)]',
     mobile: 'flex flex-col',
   }[layout];
-  const listPlace = mobile ? 'flex-1' : 'min-h-0 border-r border-line';
-  // Devices and Notices: centered, scrolling on their own beside the sidebar.
-  const place = mobile
-    ? 'flex justify-center'
-    : 'flex min-h-0 flex-1 justify-center overflow-y-auto';
+  const listPlace = mobile ? 'flex-1' : 'min-h-0 border-r border-line bg-raised';
+  // A main destination: from the left edge, under Back, scrolling on its own beside the sidebar
+  // (D317, D318, D365).
+  const place = mobile ? 'flex' : 'flex min-h-0 flex-1 overflow-y-auto';
   const body = (
     <>
       {ready && !main ? (
@@ -399,8 +400,7 @@ export function VaultShell({
         <div className={`flex min-w-0 flex-1 ${shown.detail ? '' : 'hidden'}`}>{detail}</div>
       </div>
       {screen.name === 'settings' ? (
-        // Settings keeps its pages at the left, under Back, as the prototype does (D317).
-        <div className={`${place} justify-start!`}>
+        <div className={place}>
           <Settings
             controller={controller}
             session={session}
@@ -420,8 +420,7 @@ export function VaultShell({
           />
         </div>
       ) : screen.name === 'notices' ? (
-        // From the same edge as Settings' pages, not centered (D318).
-        <div className={`${place} justify-start!`}>
+        <div className={place}>
           <NoticesScreen controller={controller} session={session} nav={nav} />
         </div>
       ) : null}
@@ -459,7 +458,7 @@ export function VaultShell({
             </div>
           </>
         ) : null}
-        <div className="group flex min-w-0 flex-1 flex-col">
+        <div className="group flex min-w-0 flex-1 flex-col" data-back={backShown ? '' : undefined}>
           {layout === 'desktop' ? null : (
             <Header
               controller={controller}
@@ -491,8 +490,8 @@ export function VaultShell({
             ) : null}
             {/* A desktop has no header: a main destination's Back sits above it (D316), naming
                 the Settings screen it returns to (D317); Devices and the Settings index have none (D318). */}
-            {layout === 'desktop' && main && !destinationHome(screen) ? (
-              <div className="px-2 pt-2">
+            {backShown ? (
+              <div className="px-10 pt-4">
                 <Button
                   variant="quiet"
                   className="ps-2"

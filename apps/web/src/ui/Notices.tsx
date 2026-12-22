@@ -11,7 +11,7 @@ import { type VaultController } from '../app/controller';
 import { type Navigation } from '../app/nav';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
-import { Button, LockState, UpdateEntry } from './components';
+import { Button, LockState, PAGE, SCREEN_TITLE, UpdateEntry } from './components';
 import { useLayout, useSitePasskeysOff } from './hooks';
 import { Icon } from './icons';
 import { useWarnings, warningText } from './StorageState';
@@ -311,8 +311,8 @@ export function NoticesScreen({
   const m = useLanguage().messages;
   const notices = useNotices(controller, session, nav);
   return (
-    <div className="flex w-full max-w-2xl flex-col gap-4 p-4" data-testid="notices">
-      <h1 tabIndex={-1} className="text-title">
+    <div className={`flex w-full max-w-[51rem] flex-col gap-4 ${PAGE}`} data-testid="notices">
+      <h1 tabIndex={-1} className={SCREEN_TITLE}>
         {m.shell.notices}
       </h1>
       <p className="text-sm text-muted">{m.shell.noticesIntro}</p>

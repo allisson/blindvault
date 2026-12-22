@@ -53,14 +53,16 @@ import {
   Button,
   CardMark,
   ConfirmDialog,
+  describedBy,
   Field,
   INPUT,
   Notice,
   Overflow,
+  PAGE,
+  SCREEN_TITLE,
   TARGET,
   TextArea,
   Tile,
-  describedBy,
 } from './components';
 import { EraseVault } from './EraseVault';
 import { ExportPassword } from './ExportPassword';
@@ -240,10 +242,10 @@ function SettingsIndex({
     about: __APP_VERSION__,
   };
   return (
-    <div className="@container flex w-full max-w-5xl flex-col gap-6 p-4">
-      <h1 className="text-title">{s.title}</h1>
+    <div className={`@container flex w-full max-w-5xl flex-col gap-6 ${PAGE}`}>
+      <h1 className={SCREEN_TITLE}>{s.title}</h1>
       {/* Two columns where there is room, read in rows (D317). */}
-      <div className="grid items-start gap-6 @3xl:grid-cols-2">
+      <div className="grid items-start gap-6 @2xl:grid-cols-2">
         {GROUPS.map(([group, pages]) => (
           <SettingsGroup key={group ?? 'other'} title={group ? s.groups[group] : undefined}>
             {pages.filter(shown).map((page) => (
@@ -397,11 +399,11 @@ function SettingsPageView({
   return (
     // Recovery lays its cards out in columns (D361); the other pages keep a reading width.
     <div
-      className={`flex w-full flex-col gap-6 p-4 ${page === 'copies' ? 'max-w-5xl' : 'max-w-2xl'}`}
+      className={`flex w-full flex-col gap-6 ${PAGE} ${page === 'copies' ? 'max-w-5xl' : 'max-w-[51rem]'}`}
       data-settings-page={page}
     >
       <div className="flex flex-col gap-2">
-        <h1 tabIndex={-1} className="text-title">
+        <h1 tabIndex={-1} className={SCREEN_TITLE}>
           {pageTitle(m, page, controller.keystoreSupported)}
         </h1>
         {intro[page] ? (
@@ -451,7 +453,7 @@ export function DevicesScreen({
       {page === 'retired' ? (
         <RetiredDevices controller={controller} session={session} />
       ) : page === 'relay' ? (
-        <div className="flex w-full max-w-3xl flex-col p-4" data-settings-page="relay">
+        <div className={`flex w-full max-w-[51rem] flex-col ${PAGE}`} data-settings-page="relay">
           <RelayPage
             controller={controller}
             onDone={() => {
@@ -460,7 +462,7 @@ export function DevicesScreen({
           />
         </div>
       ) : page === 'stun' ? (
-        <div className="flex w-full max-w-3xl flex-col p-4" data-settings-page="stun">
+        <div className={`flex w-full max-w-[51rem] flex-col ${PAGE}`} data-settings-page="stun">
           <StunPage
             heading="h1"
             onDone={() => {
@@ -469,7 +471,10 @@ export function DevicesScreen({
           />
         </div>
       ) : (
-        <div className="flex w-full max-w-4xl flex-col gap-6 p-4" data-settings-page="devices">
+        <div
+          className={`flex w-full max-w-5xl flex-col gap-6 ${PAGE}`}
+          data-settings-page="devices"
+        >
           <OpenStun.Provider value={openStun}>
             <DeviceSettings controller={controller} session={session} nav={nav} open={focus} />
           </OpenStun.Provider>
@@ -1468,7 +1473,7 @@ function DeviceSettings({
     <section className="flex flex-col gap-6" data-testid="devices" data-section="devices">
       {/* The heading is a direct child, so a wizard anywhere on the page leaves it shown (D254). */}
       <div className="grid gap-x-6 gap-y-3 sm:grid-cols-[1fr_auto] sm:gap-y-2">
-        <h1 tabIndex={-1} className="text-title">
+        <h1 tabIndex={-1} className={SCREEN_TITLE}>
           {m.settings.pages.devices}
         </h1>
         {only ? null : (
@@ -1826,9 +1831,12 @@ function RetiredDevices({
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'long' });
   const peer = devices.retired.find((d) => hex(d.deviceId) === notify);
   return (
-    <div className="flex w-full max-w-3xl flex-col gap-6 p-4" data-settings-page="retired-devices">
+    <div
+      className={`flex w-full max-w-[51rem] flex-col gap-6 ${PAGE}`}
+      data-settings-page="retired-devices"
+    >
       <div className="flex flex-col gap-2">
-        <h1 tabIndex={-1} className="text-title">
+        <h1 tabIndex={-1} className={SCREEN_TITLE}>
           {m.settings.devicesRetiredList}
         </h1>
         <p className="text-muted">{m.settings.devicesRetiredNotify}</p>

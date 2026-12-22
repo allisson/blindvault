@@ -3,6 +3,7 @@
 
 import { type Locator, type Page, expect } from '@playwright/test';
 
+import { unlockedSign } from '../../create';
 import { fillPassword } from '../../password';
 import { PASSWORD_A } from './env';
 import { L, anyOf, escapeRegExp, pattern, variants } from './i18n';
@@ -75,7 +76,7 @@ export async function answerConfirmation(
 }
 
 export async function openVault(page: Page): Promise<void> {
-  await expect(tid(page, 'lock-state')).toHaveText(L('Unlocked'), { timeout: 60_000 });
+  await expect(unlockedSign(page)).toBeVisible({ timeout: 60_000 });
   await btn(page, 'Open the vault').click();
   await expect(tid(page, 'ready')).toHaveCount(0);
 }
@@ -83,7 +84,7 @@ export async function openVault(page: Page): Promise<void> {
 export async function unlock(page: Page, password = PASSWORD_A): Promise<void> {
   await fillPassword(tid(page, 'unlock-password'), password);
   await btn(page, 'Unlock').click();
-  await expect(tid(page, 'lock-state')).toHaveText(L('Unlocked'), { timeout: 90_000 });
+  await expect(unlockedSign(page)).toBeVisible({ timeout: 90_000 });
 }
 
 export async function lockApp(page: Page): Promise<void> {
