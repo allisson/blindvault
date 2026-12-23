@@ -51,7 +51,7 @@ export function ResetPassword({
               setStep('password');
             }}
           >
-            <p className="text-sm">{m.reset.intro}</p>
+            <p className="text-copy">{m.reset.intro}</p>
             {/* A count, never a gate: a wrong count is named when the reset runs (D316). */}
             <TextArea
               label={m.restore.phrase}
@@ -89,7 +89,7 @@ export function ResetPassword({
               });
             }}
           >
-            <p className="text-sm">{m.reset.passwordIntro}</p>
+            <p className="text-copy">{m.reset.passwordIntro}</p>
             <NewPassword
               label={m.restore.local}
               confirmLabel={m.restore.confirm}

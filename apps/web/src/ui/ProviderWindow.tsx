@@ -65,7 +65,7 @@ export function ProviderWindow({
       const reason = why(m, state.unbound);
       return (
         <Card title={m.app.name}>
-          <p className="text-sm" data-testid="provider-unbound">
+          <p className="text-copy" data-testid="provider-unbound">
             {format(m.confirm.unbound, {
               app: state.packageName,
               domain: state.unbound.domains.join(', '),
@@ -82,7 +82,7 @@ export function ProviderWindow({
     case 'no-vault':
       return (
         <Card title={m.app.name}>
-          <p className="text-sm">{m.confirm.noVault}</p>
+          <p className="text-copy">{m.confirm.noVault}</p>
           {cancel}
         </Card>
       );
@@ -180,7 +180,7 @@ function Password({
         />
       ) : null}
       {state.logins.length === 0 ? (
-        <p className="text-sm">{m.confirm.noLogins}</p>
+        <p className="text-copy">{m.confirm.noLogins}</p>
       ) : (
         <ul className="flex flex-col gap-1">
           {state.logins.map((l) => (
@@ -188,7 +188,7 @@ function Password({
               <button
                 type="button"
                 disabled={state.busy}
-                className={`${TARGET} flex w-full flex-col items-start rounded-control bg-raised p-2 text-start text-sm disabled:opacity-50`}
+                className={`${TARGET} flex w-full flex-col items-start rounded-control bg-raised p-2 text-start text-copy disabled:opacity-50`}
                 onClick={() => {
                   void flow.pick(l.itemId);
                 }}

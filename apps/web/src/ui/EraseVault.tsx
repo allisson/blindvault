@@ -62,8 +62,8 @@ export function EraseVault({
           ) : null}
         </>
       ) : null}
-      {text ? <p className="text-sm">{text}</p> : null}
-      <label className={`${TARGET} flex items-center gap-2 text-sm`}>
+      {text ? <p className="text-copy">{text}</p> : null}
+      <label className={`${TARGET} flex items-center gap-2 text-copy`}>
         <input
           type="checkbox"
           aria-label={m.erase.understand}

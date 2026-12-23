@@ -22,7 +22,16 @@ import { host, rowPassword } from '../app/row';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format, roleName } from '../i18n/messages';
 import { platform } from '../platform';
-import { Alert, Badge, Button, ITEM_TITLE, Notice, Overflow, TARGET } from './components';
+import {
+  Alert,
+  Badge,
+  Button,
+  ICON_ONLY,
+  ITEM_TITLE,
+  Notice,
+  Overflow,
+  TARGET,
+} from './components';
 import { writeError } from './errors';
 import { useLayout, useSitePasskeysOff } from './hooks';
 import { Icon, type IconName } from './icons';
@@ -65,7 +74,7 @@ function openable(value: string): boolean {
 const ICON_BUTTON = `${TARGET} inline-flex min-w-10 shrink-0 items-center justify-center rounded-control text-action hover:bg-subtle`;
 
 /** The same with its text: a field's copy, and on a desktop an attachment's download (D316, D368). */
-const LABELLED_BUTTON = `${TARGET} inline-flex shrink-0 items-center rounded-control px-4 text-sm font-semibold text-action hover:bg-subtle`;
+const LABELLED_BUTTON = `min-h-11 inline-flex shrink-0 items-center rounded-control px-gutter text-base sm:rounded-small sm:px-3 sm:text-copy sm:pointer-fine:min-h-9 font-semibold text-action hover:bg-subtle`;
 
 /**
  * An attachment as text, with no preview (D273), and its download while this device holds its blob;
@@ -221,7 +230,7 @@ export function FieldValue({
         <div className={row ? 'contents' : 'flex flex-col gap-1'}>
           <SecretView value={value} label={name} clearSeconds={clearSeconds} words row={row} />
           {seedPhraseChecksumValid(value) ? null : (
-            <p className="col-span-2 text-sm text-warning">{m.items.checksum}</p>
+            <p className="col-span-2 text-copy text-warning">{m.items.checksum}</p>
           )}
         </div>
       );
@@ -282,7 +291,8 @@ function Chip({
       <span className="truncate">{text}</span>
     </>
   );
-  const look = 'inline-flex max-w-full items-center gap-1 rounded-full bg-subtle px-3 py-1 text-xs';
+  const look =
+    'inline-flex max-w-full items-center gap-1 rounded-full bg-subtle px-3 py-1 text-xs font-semibold text-action';
   return onClick ? (
     <li className="flex max-w-full">
       <button
@@ -298,7 +308,7 @@ function Chip({
   );
 }
 
-const CARD = 'rounded-card border border-line bg-raised shadow-raised';
+const CARD = 'rounded-card border border-line bg-raised';
 
 /**
  * A titled card of the detail (D247), its heading above it (D316), or `quiet`: only for a screen
@@ -449,7 +459,7 @@ export function ItemDetail({
             className={`py-3 ${row ? FIELD_ROW : 'flex flex-col gap-1'}`}
           >
             <dt
-              className={`flex items-center gap-2 ${titled ? 'font-semibold' : 'text-xs font-medium text-muted'}`}
+              className={`flex items-center gap-2 ${titled ? 'font-semibold' : 'text-sm text-muted'}`}
             >
               {titled ? (
                 <Icon
@@ -503,7 +513,7 @@ export function ItemDetail({
 
   return (
     <article
-      className="flex w-full max-w-2xl flex-col gap-4 p-4 max-sm:pt-1 lg:max-w-3xl lg:p-8"
+      className="flex w-full max-w-2xl flex-col gap-4 px-gutter pt-1 pb-4 sm:p-4 lg:max-w-3xl lg:p-8"
       aria-label={item?.title}
     >
       <header className="flex flex-wrap items-start gap-3">
@@ -549,7 +559,7 @@ export function ItemDetail({
               <>
                 <Button
                   variant="secondary"
-                  className={mobile ? 'px-3!' : ''}
+                  className={mobile ? ICON_ONLY : ''}
                   aria-pressed={favorite}
                   aria-label={mobile ? m.items.favorite : undefined}
                   title={mobile ? m.items.favorite : undefined}
@@ -578,6 +588,7 @@ export function ItemDetail({
               <Overflow label={m.items.moreActions} bordered sheet>
                 {duplicable ? (
                   <Button
+                    small
                     variant="quiet"
                     className="text-left"
                     disabled={working}
@@ -588,6 +599,7 @@ export function ItemDetail({
                   </Button>
                 ) : null}
                 <Button
+                  small
                   variant="quiet"
                   className="text-left"
                   onClick={() => {
@@ -600,6 +612,7 @@ export function ItemDetail({
                 {trashable ? <hr className="my-1 border-line" /> : null}
                 {trashable ? (
                   <Button
+                    small
                     variant="quiet"
                     className="text-left text-danger!"
                     disabled={working}
@@ -647,6 +660,7 @@ export function ItemDetail({
       {!view.inTrash ? (
         // Beside the menu's entry (D254).
         <Button
+          small
           variant="quiet"
           className="self-start"
           onClick={() => {

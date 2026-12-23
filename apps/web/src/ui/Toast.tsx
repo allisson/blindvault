@@ -42,13 +42,13 @@ export function ToastRegion({ children }: { readonly children: ReactNode }) {
       <div
         role="status"
         data-testid="toast-region"
-        className={`pointer-events-none fixed inset-x-0 z-40 flex px-4 ${layout === 'mobile' ? 'bottom-20 justify-center' : layout === 'desktop' ? 'bottom-6 justify-end px-8' : 'bottom-4 justify-center'}`}
+        className={`pointer-events-none fixed inset-x-0 z-40 flex px-gutter ${layout === 'mobile' ? 'bottom-20 justify-center' : layout === 'desktop' ? 'bottom-6 justify-end px-8' : 'bottom-4 justify-center'}`}
       >
         {toast ? (
           <p
             key={toast.n}
             data-testid="toast"
-            className="flex max-w-md items-center gap-2 max-sm:w-full rounded-card bg-fg px-4 py-3 text-sm text-surface shadow-raised motion-safe:animate-enter"
+            className="flex max-w-md items-center gap-2 max-sm:w-full rounded-card bg-fg px-4 py-3 text-copy text-surface shadow-raised motion-safe:animate-enter"
           >
             {toast.done ? <Icon name="check" className="shrink-0" /> : null}
             {toast.text}

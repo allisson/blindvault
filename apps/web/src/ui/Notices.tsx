@@ -57,7 +57,7 @@ function NoticeCard({
       role={role}
       data-testid={testId}
       {...data}
-      className="flex flex-col gap-3 rounded-card bg-warning-soft p-4 text-sm text-warning-text"
+      className="flex flex-col gap-3 rounded-card bg-warning-soft p-4 text-copy text-warning-text"
     >
       <div className="flex gap-2">
         <span className="flex h-5 shrink-0 items-center">
@@ -102,6 +102,7 @@ function useNotices(
           actions={
             <>
               <Button
+                small
                 variant="secondary"
                 onClick={() => {
                   nav.openSettings('backup');
@@ -111,6 +112,7 @@ function useNotices(
                 {m.vault.reminderBackup}
               </Button>
               <Button
+                small
                 variant="quiet"
                 className="text-warning-text"
                 onClick={() => {
@@ -138,6 +140,7 @@ function useNotices(
           actions={
             clock.far ? (
               <Button
+                small
                 variant="secondary"
                 data-testid="clock-refound"
                 onClick={() => {
@@ -183,6 +186,7 @@ function useNotices(
           testId="after-restore"
           actions={
             <Button
+              small
               variant="quiet"
               className="text-warning-text"
               onClick={() => {
@@ -208,6 +212,7 @@ function useNotices(
           actions={
             <>
               <Button
+                small
                 variant="secondary"
                 onClick={() => {
                   controller.dismissRefounded();
@@ -217,6 +222,7 @@ function useNotices(
                 {m.restore.openSettings}
               </Button>
               <Button
+                small
                 variant="quiet"
                 className="text-warning-text"
                 onClick={() => {
@@ -242,6 +248,7 @@ function useNotices(
           testId="leftover-passkey"
           actions={
             <Button
+              small
               variant="quiet"
               className="text-warning-text"
               onClick={() => {
@@ -267,6 +274,7 @@ function useNotices(
           actions={
             <>
               <Button
+                small
                 variant="secondary"
                 onClick={() => {
                   nav.openMain({ name: 'settings', page: 'sitePasskeys' });
@@ -276,6 +284,7 @@ function useNotices(
                 {m.vault.sitePasskeysOpen}
               </Button>
               <Button
+                small
                 variant="quiet"
                 className="text-warning-text"
                 onClick={() => {
@@ -386,8 +395,9 @@ function LiveLine({
       {live.unseen ? <p className="ps-6 text-xs">{m.sync.liveNotices}</p> : null}
       <div className="flex gap-1 ps-4">
         <Button
+          small
           variant="quiet"
-          className="px-2"
+          className="px-2!"
           onClick={() => {
             nav.openSettings('devices');
           }}
@@ -396,8 +406,9 @@ function LiveLine({
           {m.sync.liveShow}
         </Button>
         <Button
+          small
           variant="quiet"
-          className="px-2"
+          className="px-2!"
           onClick={() => {
             if (live.automatic) controller.endMesh();
             else controller.cancelSync();
@@ -436,8 +447,8 @@ export function StatusCard({
       aria-label={m.shell.notices}
       data-testid="status-card"
       data-tone={warn ? 'warning' : undefined}
-      className={`flex flex-col gap-2 rounded-card p-3 text-sm ${
-        warn ? 'bg-warning-soft text-warning-text' : 'border border-line bg-raised text-muted'
+      className={`flex flex-col gap-2 rounded-card p-rail text-sm ${
+        warn ? 'bg-warning-soft text-warning-text' : 'border border-line bg-raised text-action'
       }`}
     >
       {desktop ? <LockState unlocked className="self-start" /> : null}
@@ -512,7 +523,7 @@ export function StatusLine({
           </button>
         ) : null}
         {live ? (
-          <div className="rounded-card bg-subtle px-3 py-2 text-sm">
+          <div className="rounded-card bg-subtle px-3 py-2 text-copy">
             <LiveLine controller={controller} nav={nav} live={live} />
           </div>
         ) : null}

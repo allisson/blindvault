@@ -23,13 +23,13 @@ export function PhraseWords({
   const m = useMessages();
   return (
     <>
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-title">{title}</h2>
       {wrong ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-copy text-danger">
           {m.create.confirmWrong}
         </p>
       ) : null}
-      <p className="text-sm">{m.create.phraseIntro}</p>
+      <p className="text-copy">{m.create.phraseIntro}</p>
       {/* No copy or download: the clipboard and downloaded files are outside the app (D179). Three
           columns, numbered, in a card, at every width (D316); a word never breaks, and the longest
           of the list, eight letters, fits at 320 px (D237). */}
@@ -78,7 +78,7 @@ export function ConfirmWords({
   const [typed, setTyped] = useState<readonly string[]>(positions.map(() => ''));
   return (
     <>
-      <p className="text-sm">{m.create.confirmIntro}</p>
+      <p className="text-copy">{m.create.confirmIntro}</p>
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {

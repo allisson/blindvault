@@ -30,7 +30,7 @@ export function RepeatedNote({
   return (
     <div
       data-testid="repeated-note"
-      className="mt-2 flex flex-wrap items-center gap-x-3 rounded-control bg-warning-soft px-3 py-1 text-sm text-warning-text"
+      className="mt-2 flex flex-wrap items-center gap-x-3 rounded-control bg-warning-soft px-3 py-1 text-copy text-warning-text"
     >
       <Icon name="triangle-alert" className="size-4" />
       <span className="min-w-0 flex-1 basis-40 break-words">
@@ -63,6 +63,7 @@ function Rows({ logins, nav }: { readonly logins: readonly Login[]; readonly nav
             <span className="text-sm break-words text-muted">{subtitle(item)}</span>
           </span>
           <Button
+            small
             variant="secondary"
             className="shrink-0"
             aria-label={`${m.health.open}: ${item.title}`}
@@ -93,7 +94,7 @@ function Group({
   const id = useId();
   return (
     <section aria-labelledby={id} data-testid={testId} className="flex flex-col gap-2">
-      <h2 id={id} className="font-semibold">
+      <h2 id={id} className="text-heading">
         {title}
       </h2>
       <p className="text-sm text-muted">{intro}</p>
@@ -121,7 +122,7 @@ function Empty({
       >
         <Icon name={icon} className="size-6!" />
       </span>
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-title">{title}</h2>
       {children}
     </div>
   );
@@ -186,7 +187,7 @@ export function PasswordHealth({
 
   return (
     <div className="flex flex-col gap-6" data-testid="health" data-running={running}>
-      <p className="flex gap-3 rounded-card bg-accent-soft px-4 py-3 text-sm">
+      <p className="flex gap-3 rounded-card bg-accent-soft px-4 py-3 text-copy">
         <span className="flex h-5 items-center">
           <Icon name="lock" className="size-4" />
         </span>

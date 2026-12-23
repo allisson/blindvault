@@ -99,7 +99,16 @@ export function Wizard({
   // step's column leaves a QR code too small to read.
   const beside = other !== undefined && place.card !== true;
   const cancel = onCancel ? (
-    <Button variant="quiet" onClick={onCancel} data-testid={cancelTestId}>
+    <Button
+      small
+      variant="quiet"
+      // Its text at the edge it stands on, not its padding (D369).
+      className={
+        place.card ? '-me-gutter sm:-me-3' : place.header || claimed ? '' : '-ms-gutter sm:-ms-3'
+      }
+      onClick={onCancel}
+      data-testid={cancelTestId}
+    >
       {cancelLabel ?? m.wizard.cancel}
     </Button>
   ) : null;
@@ -109,7 +118,7 @@ export function Wizard({
   const aside = other ? (
     // Beside the step on a computer, under it elsewhere (D316).
     <aside
-      className={`flex flex-col gap-2 rounded-card border border-line bg-raised p-4 text-sm ${beside ? 'xl:w-64 xl:shrink-0' : ''}`}
+      className={`flex flex-col gap-2 rounded-card border border-line bg-raised p-4 text-copy ${beside ? 'xl:w-64 xl:shrink-0' : ''}`}
       data-testid="wizard-other"
     >
       <span className="flex items-center gap-2 font-semibold">
@@ -167,7 +176,7 @@ export function Wizard({
           }
         >
           {title ? (
-            <h2 ref={setTarget} tabIndex={-1} className="font-semibold">
+            <h2 ref={setTarget} tabIndex={-1} className="text-heading">
               {title}
             </h2>
           ) : null}
@@ -244,7 +253,7 @@ export function AdvancedOptions({
 }) {
   const m = useMessages();
   return (
-    <details className="text-sm" open={open || undefined} data-testid="advanced-options">
+    <details className="text-copy" open={open || undefined} data-testid="advanced-options">
       <summary className="cursor-pointer">{m.wizard.advanced}</summary>
       <div className="mt-2">{children}</div>
     </details>
@@ -283,11 +292,11 @@ export function FileDrop({
   const [over, setOver] = useState(false);
   return (
     <div className="flex flex-col gap-1">
-      <span id={`${id}-label`} className="text-sm font-medium">
+      <span id={`${id}-label`} className="text-label text-action">
         {label}
       </span>
       <label
-        className={`flex cursor-pointer rounded-card text-sm has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus ${file && !over ? 'items-center gap-3 border border-accent bg-raised p-4' : `flex-col items-center gap-1 border-2 border-dashed p-6 text-center ${over ? 'border-accent bg-accent-soft' : 'border-control bg-subtle'}`}`}
+        className={`flex cursor-pointer rounded-card text-copy has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus ${file && !over ? 'items-center gap-3 border border-accent bg-raised p-4' : `flex-col items-center gap-1 border-2 border-dashed p-6 text-center ${over ? 'border-accent bg-accent-soft' : 'border-control bg-subtle'}`}`}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);

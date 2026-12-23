@@ -60,7 +60,7 @@ export function CreateVault({
       return (
         <Card title={m.create.title}>
           <Wizard steps={steps} step={1} onCancel={cancel}>
-            <p className="text-sm">{m.create.intro}</p>
+            <p className="text-copy">{m.create.intro}</p>
             <PhraseWords
               title={m.create.phraseTitle}
               words={step.words}
@@ -118,7 +118,7 @@ function SetPassword({
   }, []);
   return (
     <>
-      <p className="text-sm">{m.create.passwordIntro}</p>
+      <p className="text-copy">{m.create.passwordIntro}</p>
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {

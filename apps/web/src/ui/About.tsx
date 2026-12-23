@@ -47,7 +47,7 @@ export function AboutBuild() {
   const hash = useRead(manifestHash);
   const certificate = useRead(platform.signingCertificate);
   return (
-    <div data-testid="about" className="flex flex-col gap-4 text-sm">
+    <div data-testid="about" className="flex flex-col gap-4 text-copy">
       {/* The version beside its name, each hash under its own (D317). */}
       <dl className="divide-y divide-line rounded-card border border-line bg-raised px-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
@@ -105,7 +105,7 @@ export function AboutBuild() {
         target="_blank"
         rel="noopener noreferrer"
         // An outlined button, as the prototype draws it (D316).
-        className="flex min-h-10 items-center justify-center gap-2 rounded-control border border-control bg-raised px-4 font-semibold text-fg pointer-coarse:min-h-11 hover:bg-subtle"
+        className="flex min-h-11 items-center justify-center gap-2 rounded-control border border-line bg-raised px-gutter font-semibold text-action hover:bg-subtle"
       >
         <Icon name="external-link" />
         {m.about.releases}

@@ -81,7 +81,8 @@ test('its pages keep the app’s font, over the one Chrome gives an extension’
       const s = getComputedStyle(document.body);
       return { size: s.fontSize, family: s.fontFamily };
     });
-    expect(font.size, path).toBe('16px');
+    // The canvas's 15 px (D369); Chrome's own 75 % would give 12.
+    expect(font.size, path).toBe('15px');
     expect(font.family, path).toMatch(/^"Instrument Sans"/);
   }
 });

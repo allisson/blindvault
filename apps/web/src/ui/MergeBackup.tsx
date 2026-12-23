@@ -90,7 +90,7 @@ export function MergeBackup({
         ) : null}
         {step.kind === 'confirm' ? (
           <div className="flex flex-col gap-4" data-testid="merge-confirm">
-            <p className="text-sm">
+            <p className="text-copy">
               {format(m.merge.confirm, { date: date(step.exportedAt, true) })}
             </p>
             <WizardActions>
@@ -156,7 +156,7 @@ export function MergeNotices({
       .join(', ');
   return (
     <div className="flex flex-col gap-2" data-testid="merge-result">
-      <p role="status" className="flex gap-2 rounded-control bg-subtle px-3 py-2 text-sm">
+      <p role="status" className="flex gap-2 rounded-control bg-subtle px-3 py-2 text-copy">
         <span className="flex h-5 items-center">
           <Icon name="check" />
         </span>

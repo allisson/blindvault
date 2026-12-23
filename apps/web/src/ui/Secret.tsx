@@ -26,7 +26,7 @@ function Mask() {
 function Toggle({ shown, onToggle }: { readonly shown: boolean; readonly onToggle: () => void }) {
   const m = useMessages();
   return (
-    <Button variant="quiet" aria-pressed={shown} onClick={onToggle}>
+    <Button small variant="quiet" aria-pressed={shown} onClick={onToggle}>
       <Icon name={shown ? 'eye-off' : 'eye'} className="me-2" />
       {shown ? m.items.hide : m.items.show}
     </Button>
@@ -73,6 +73,7 @@ export function CopyButton({
 }) {
   return (
     <Button
+      small
       variant={bordered ? 'secondary' : 'quiet'}
       aria-label={`${label}: ${name}`}
       onClick={onCopy}
@@ -209,7 +210,7 @@ export function SecretInput({
   } as const;
   return (
     <div className="flex flex-col gap-1">
-      <label id={`${id}-label`} htmlFor={id} className="text-sm font-medium">
+      <label id={`${id}-label`} htmlFor={id} className="text-label">
         {label}
       </label>
       {/* With an action, a phone puts the buttons under the field, so the field keeps its width. */}

@@ -11,7 +11,7 @@ import { Icon } from './icons';
 
 /** The facts of a request, a label beside each value, in a card (D316). */
 export const FACTS =
-  'grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-card border border-line bg-raised px-4 py-3 text-sm';
+  'grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-card border border-line bg-raised px-4 py-3 text-copy';
 
 /** The window's actions, at its foot: each the window's width. */
 const FOOT = 'mt-auto flex flex-col gap-2 [&>button]:w-full';
@@ -80,7 +80,7 @@ export function Confirm({
       <>
         <section className="flex flex-col items-center gap-2 rounded-card bg-subtle px-4 py-6 text-center">
           <Icon name="lock" className="size-6! text-muted" />
-          <h1 className="text-lg font-semibold">{m.confirm.lockedTitle}</h1>
+          <h1 className="text-title">{m.confirm.lockedTitle}</h1>
           <p className="text-sm text-muted">{m.confirm.locked}</p>
         </section>
         <div className={FOOT}>
@@ -195,7 +195,7 @@ export function ConfirmRequest({
           <Notice icon="info">{format(m.confirm.none, { rpId: state.rpId })}</Notice>
         ) : (
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-sm font-medium text-muted">{m.confirm.choose}</legend>
+            <legend className="mb-1 text-label text-muted">{m.confirm.choose}</legend>
             {state.passkeys.map((p) => (
               <Choice
                 key={p.credentialId}
@@ -244,7 +244,7 @@ export function ConfirmRequest({
       {frame}
       {bound}
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium text-muted">{m.confirm.saveIn}</legend>
+        <legend className="mb-1 text-label text-muted">{m.confirm.saveIn}</legend>
         {state.items.map((item) => (
           <Choice
             key={item.itemId}
@@ -346,7 +346,7 @@ function Choice({
   const detailId = useId();
   return (
     <label
-      className={`${TARGET} flex items-start gap-3 rounded-card border border-line bg-raised p-3 text-sm has-checked:border-accent has-checked:bg-accent-soft has-checked:ring-1 has-checked:ring-accent`}
+      className={`${TARGET} flex items-start gap-3 rounded-card border border-line bg-raised p-3 text-copy has-checked:border-accent has-checked:bg-accent-soft has-checked:ring-1 has-checked:ring-accent`}
     >
       <input
         type="radio"

@@ -62,20 +62,49 @@
   --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
 
-  /* Two radii: controls and cards. */
+  /* Three radii: controls, small buttons and cards. */
   --radius-control: 0.6875rem;
+  --radius-small: 0.5625rem;
   --radius-card: 1rem;
 
-  /* Heights (D316): a control, a small control, a text field. */
-  --spacing-control: 2.75rem;
-  --spacing-control-sm: 2.25rem;
+  /*
+   * The canvas's measures off the 4 px scale (D369): a text field's height, a phone's margin and a
+   * button's padding, the padding of the sidebar and
+   * its card, and a chip's. Other spacing stays on the scale
+   * (a unit test refuses a half step).
+   */
   --spacing-field: 2.875rem;
+  --spacing-gutter: 1.125rem;
+  --spacing-rail: 0.875rem;
+  --spacing-chip: 0.625rem;
 
   /*
-   * Type (D254, D365): screen titles 30 px and item titles 26 px, dialog and card titles 22 px,
-   * section labels 11 px (uppercase where used), field values 15 px. Spacing stays on the 4 px scale (a unit test
-   * refuses a half step).
+   * Type (D369), the canvas's sizes: chips 12.5 px, secondary text and section labels 13, a field's
+   * label 13.5, a card's text and a small button 14, the sidebar 14.5, text, buttons and field
+   * values 15, a card's title 16, dialogs 21, item titles 26, screen titles 30; a phone's tabs 12.
    */
+  --text-tab: 0.75rem;
+  --text-tab--line-height: 1rem;
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.1875rem;
+  --text-label: 0.84375rem;
+  --text-label--line-height: 1.25rem;
+  --text-label--font-weight: 600;
+  --text-copy: 0.875rem;
+  --text-copy--line-height: 1.25rem;
+  --text-nav: 0.90625rem;
+  --text-nav--line-height: 1.25rem;
+  --text-nav--font-weight: 550;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.40625rem;
+  --text-heading: 1rem;
+  --text-heading--line-height: 1.3125rem;
+  --text-heading--font-weight: 650;
+  /* A field on a touch screen: iOS zooms the page into one under 16 px. */
+  --text-touch: 1rem;
+  --text-touch--line-height: 1.5rem;
   --text-screen: 1.875rem;
   --text-screen--line-height: 2.125rem;
   --text-screen--font-weight: 650;
@@ -84,9 +113,9 @@
   --text-item--line-height: 1.875rem;
   --text-item--font-weight: 650;
   --text-item--letter-spacing: -0.022em;
-  --text-title: 1.375rem;
-  --text-title--line-height: 1.75rem;
-  --text-title--font-weight: 600;
+  --text-title: 1.3125rem;
+  --text-title--line-height: 1.5625rem;
+  --text-title--font-weight: 650;
   --text-title--letter-spacing: -0.015em;
   --text-value: 0.9375rem;
   --text-value--line-height: 1.375rem;
@@ -388,6 +417,8 @@
 /* Chrome gives an extension's pages a body in system-ui at 75 %: the body keeps the app's font (D319). */
 body {
   font: inherit;
+  font-size: var(--text-base);
+  line-height: 1.5;
   background-color: var(--color-surface);
   color: var(--color-fg);
   accent-color: var(--color-accent);

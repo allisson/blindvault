@@ -677,6 +677,11 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] README screenshots retaken, then release v1.4.1 for a hands-on test
 - [x] Compare the canvas again, in Portuguese at every width, each difference fixed or recorded (D368)
 - [x] What the hands-on test of v1.4.1 on the A54 found: the phone's tabs clear of the screen's edge (D367). README screenshots retaken, then release v1.4.2
+- [x] The canvas prevails (D369): its measures, light edges on buttons with text, and a test that measures the shared components against its CSS
+- [ ] The canvas's list, item detail and avatars (D369)
+- [ ] The canvas's texts, Settings and Devices (D369)
+- [ ] The canvas's popup, and a weak password's reason, with CRYPTO-INV-035 and its negative tests (D369)
+- [ ] Audit in both themes, the extension in Chrome and Firefox, and the A54; the prototype's `README.md` left with the exceptions alone; README screenshots retaken, then release v1.5.0
 
 ### Everyday Use Gate
 

@@ -56,7 +56,7 @@ export function Generator({
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-3 text-lg font-semibold">{m.generator.title}</legend>
       {/* A segmented control (D315); each choice is still a radio. */}
-      <div className="flex self-start rounded-control bg-subtle p-1 text-sm">
+      <div className="flex self-start rounded-control bg-subtle p-1 text-copy">
         {(['characters', 'words'] as const).map((mode) => (
           <label
             key={mode}
@@ -109,7 +109,7 @@ export function Generator({
             />
           </div>
           {/* Chips (D315); each is still a checkbox. */}
-          <div className="flex flex-wrap gap-2 text-sm">
+          <div className="flex flex-wrap gap-2 text-copy">
             {SETS.map((set) => (
               <label
                 key={set}
@@ -170,10 +170,11 @@ export function Generator({
           : format(m.generator.entropy, { bits: String(Math.floor(bits)) })}
       </p>
       <div className="flex flex-wrap justify-end gap-2 max-sm:flex-col-reverse">
-        <Button variant="secondary" onClick={onCancel}>
+        <Button small variant="secondary" onClick={onCancel}>
           {m.items.cancel}
         </Button>
         <Button
+          small
           disabled={bits === null}
           onClick={() => {
             const generated =

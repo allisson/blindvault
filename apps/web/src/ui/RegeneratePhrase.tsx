@@ -103,11 +103,11 @@ export function RegenerateCard({
   const block = session.regenerationBlock;
   return (
     <div className="flex flex-col gap-4" data-testid="regenerate">
-      <h2 className="font-semibold">{m.settings.regenTitle}</h2>
+      <h2 className="text-heading">{m.settings.regenTitle}</h2>
       <BlockNotices session={session} />
       {block ? null : (
         <>
-          <p className="text-sm">{m.settings.regenIntro}</p>
+          <p className="text-copy">{m.settings.regenIntro}</p>
           <Button
             variant="secondary"
             className="self-start"
@@ -184,7 +184,7 @@ export function RegeneratePhrase({
             <Notice>
               <span data-testid="regenerate-exposed">{m.settings.regenExposed}</span>
             </Notice>
-            <p className="text-sm">{m.settings.regenBackups}</p>
+            <p className="text-copy">{m.settings.regenBackups}</p>
             <WizardActions>
               <Button
                 onClick={() => {
@@ -232,7 +232,7 @@ export function RegeneratePhrase({
               run({ kind: 'password', password });
             }}
           >
-            <p className="text-sm">{m.settings.regenAuthIntro}</p>
+            <p className="text-copy">{m.settings.regenAuthIntro}</p>
             <Field
               label={m.settings.regenAuth}
               type="password"
@@ -278,14 +278,14 @@ export function RegeneratePhrase({
         ) : null}
         {step.kind === 'done' ? (
           <div className="flex flex-col gap-2" data-testid="regenerate-done">
-            <p role="status" className="text-sm">
+            <p role="status" className="text-copy">
               {format(m.settings.regenDone, {
                 id: phraseLabel(step.recovery.phraseId),
                 date: date(step.recovery.phraseCreatedAt),
               })}
             </p>
             <Notice>{m.settings.regenOtherDevices}</Notice>
-            <p className="text-sm">{m.settings.regenOldBackups}</p>
+            <p className="text-copy">{m.settings.regenOldBackups}</p>
             <Button className="self-start" onClick={openBackup}>
               {m.settings.regenBackupNow}
             </Button>

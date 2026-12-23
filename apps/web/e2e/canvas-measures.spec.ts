@@ -1,0 +1,88 @@
+// The app's shared components against the canvas's own CSS (D369): the measures are read from the
+// frozen artboard, so a component that drifts from it fails here and not in a side-by-side look.
+
+import { readFileSync } from 'node:fs';
+
+import { type Browser, type Locator, type Page, expect, test } from '@playwright/test';
+
+import { createVault, openDevices, openSettings, toList } from './create';
+
+const ARTBOARD = readFileSync(
+  new URL('../../../docs/prototypes/phase-13/sources/Lista.dc.html', import.meta.url),
+  'utf8',
+);
+const CSS = /<style>[\s\S]*?<\/style>/.exec(ARTBOARD)?.[0] ?? '';
+
+const TEXT = ['font-size', 'font-weight'] as const;
+const BUTTON = [...TEXT, 'height', 'padding-left', 'border-top-left-radius'] as const;
+
+const measure = (at: Locator, properties: readonly string[]) =>
+  at.evaluate((element, names) => {
+    const style = getComputedStyle(element);
+    return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
+  }, properties);
+
+/** A canvas component by its classes, drawn alone with the canvas's CSS. */
+async function canvas(browser: Browser): Promise<(classes: string) => Locator> {
+  const page = await browser.newPage();
+  const drawn = ['btn', 'btn p', 'btn sm', 'btn sm p', 'chip', 'nav', 'card', 'tile', 'inp', 'h1'];
+  await page.setContent(
+    `${CSS}<div class="bv acc-blue">${drawn.map((c) => `<div class="${c}">x</div>`).join('')}</div>`,
+  );
+  return (classes) => page.locator(`[class="${classes}"]`);
+}
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+
+test('the shared components have the measures of the canvas on a computer', async ({
+  browser,
+  page,
+}) => {
+  expect(CSS).not.toBe('');
+  const drawn = await canvas(browser);
+  const same = async (at: Locator, classes: string, properties: readonly string[]) => {
+    expect(await measure(at, properties), classes).toEqual(
+      await measure(drawn(classes), properties),
+    );
+  };
+  await page.setViewportSize({ width: 1280, height: 880 });
+  await page.goto('/');
+  await createVault(page, 'quartz-lantern-velvet-harbor-9214');
+  await toList(page);
+
+  await same(button(page, 'Lock now'), 'btn sm', [...BUTTON, 'border-top-color', 'color']);
+  await same(page.getByTestId('nav-settings'), 'nav', [...BUTTON, 'color']);
+  await same(page.getByTestId('lock-state'), 'chip', [...TEXT, 'height', 'padding-left']);
+  expect((await page.getByRole('complementary').boundingBox())?.width).toBe(248);
+
+  await openSettings(page);
+  await same(page.getByRole('heading', { name: 'Settings', exact: true }), 'h1', TEXT);
+
+  await openDevices(page);
+  await same(page.getByTestId('invite-start'), 'btn p', BUTTON);
+});
+
+test('a phone keeps the 44 px buttons and the 18 px margins of the canvas', async ({
+  browser,
+  page,
+}) => {
+  const drawn = await canvas(browser);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await createVault(page, 'quartz-lantern-velvet-harbor-9214');
+  await toList(page);
+  const lock = button(page, 'Lock');
+  expect(await measure(lock, BUTTON)).toEqual(await measure(drawn('btn'), BUTTON));
+  expect((await page.getByRole('heading', { name: 'Items', exact: true }).boundingBox())?.x).toBe(
+    18,
+  );
+});
+
+test("a tablet's header is as tall as the canvas's", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 940 });
+  await page.goto('/');
+  await createVault(page, 'quartz-lantern-velvet-harbor-9214');
+  await toList(page);
+  // 14 px over and under a 44 px button, and the line.
+  expect((await page.getByRole('banner').boundingBox())?.height).toBe(73);
+});

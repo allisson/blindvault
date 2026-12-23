@@ -134,6 +134,7 @@ export function RefoundVault({
             <Notice>{session.retired ? r.warnRetired : r.warnSync}</Notice>
             <Notice>{r.warnTrash}</Notice>
             <Button
+              small
               variant="quiet"
               className="self-start"
               onClick={() => {
@@ -157,8 +158,8 @@ export function RefoundVault({
                 </span>
               </Notice>
             ) : null}
-            <p className="text-sm">{r.warnCopied}</p>
-            <label className={`${TARGET} flex items-start gap-2 text-sm`}>
+            <p className="text-copy">{r.warnCopied}</p>
+            <label className={`${TARGET} flex items-start gap-2 text-copy`}>
               <input
                 type="checkbox"
                 aria-label={r.understand}
@@ -171,7 +172,7 @@ export function RefoundVault({
               {r.understand}
             </label>
             {rejected ? (
-              <label className={`${TARGET} flex items-start gap-2 text-sm`}>
+              <label className={`${TARGET} flex items-start gap-2 text-copy`}>
                 <input
                   type="checkbox"
                   aria-label={format(r.understandRejected, { names: rejected })}
@@ -204,7 +205,7 @@ export function RefoundVault({
               auth({ kind: 'password', password: current });
             }}
           >
-            <p className="text-sm">{r.authIntro}</p>
+            <p className="text-copy">{r.authIntro}</p>
             <Field
               label={r.auth}
               type="password"
@@ -292,7 +293,7 @@ export function RefoundVault({
                 });
             }}
           >
-            <p className="text-sm">{r.passwordIntro}</p>
+            <p className="text-copy">{r.passwordIntro}</p>
             <NewPassword label={r.password} confirmLabel={r.confirmPassword} onChange={onNext} />
             <WizardActions>
               <Button type="submit" disabled={working || !next}>
@@ -300,7 +301,7 @@ export function RefoundVault({
               </Button>
             </WizardActions>
             {error ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-copy text-danger">
                 {error}
               </p>
             ) : null}
