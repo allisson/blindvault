@@ -474,7 +474,7 @@ test('lines up the sidebar’s folders with All items, a subfolder under its own
   await expect(page.getByRole('region', { name: 'About', exact: true })).toBeVisible();
 
   await openDevices(page);
-  await page.getByRole('button', { name: 'Pair a device…', exact: true }).click();
+  await page.getByRole('button', { name: 'Pair a device', exact: true }).click();
   await openAdvanced(page);
   await page.getByTestId('stun-open').click();
   await page.getByRole('button', { name: 'Back to Devices', exact: true }).click();
@@ -973,9 +973,8 @@ test.describe('a phone with automatic sync live', () => {
     const notice = b.getByTestId('notices-open').locator('visible=true');
     const live = b.getByTestId('live-sync').locator('visible=true');
     await expect(notice).toHaveText(/^\d+ notices? · /);
-    await expect(live).toContainText('Automatic sync with', { timeout: 60_000 });
+    await expect(live).toContainText('Live with', { timeout: 60_000 });
     await expect(live.getByTestId('live-sync-show')).toBeVisible();
-    await expect(live.getByTestId('live-sync-end')).toBeVisible();
     await expect(b.getByTestId('status-line')).toHaveCount(0);
     const [top, under, steps] = await Promise.all([
       notice.boundingBox(),

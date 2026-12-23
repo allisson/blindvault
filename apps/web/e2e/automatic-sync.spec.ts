@@ -64,7 +64,7 @@ test('three devices with automatic sync on converge with no code exchanged, unti
 
   for (const page of [a, b, c]) await turnOn(page);
   for (const page of [a, b, c]) {
-    await expect(page.getByTestId('live-sync')).toContainText('Automatic sync with', {
+    await expect(page.getByTestId('live-sync')).toContainText('Live with', {
       timeout: 60_000,
     });
   }
@@ -80,7 +80,8 @@ test('three devices with automatic sync on converge with no code exchanged, unti
   await openSettingsPage(c, 'devices');
   await expect(c.getByTestId('mesh-result')).toContainText('Merged. Added: 1.');
 
-  await a.getByTestId('live-sync-end').click();
+  await a.getByTestId('live-sync-show').click();
+  await a.getByTestId('device-end').first().click();
   await expect(a.getByTestId('live-sync')).toHaveCount(0);
   await newLogin(a, 'After End');
   await list(b);

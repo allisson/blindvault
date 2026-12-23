@@ -528,7 +528,9 @@ export function Badge({
 const TILE = {
   solid: 'bg-accent text-accent-ink',
   accent: 'bg-accent-soft text-accent-text',
-  neutral: 'bg-subtle text-fg',
+  neutral: 'bg-subtle text-action',
+  /** Beside a card's heading: the neutral one with an edge (D369). */
+  card: 'border border-line bg-subtle text-action',
 } as const;
 
 export type TileTone = keyof typeof TILE;
@@ -760,7 +762,7 @@ export function Alert({ className = '', ...props }: ComponentProps<'div'>) {
 }
 
 /**
- * The always-visible lock state (overview §13.2), neutral with its padlock (D254). */
+ * The always-visible lock state (overview §13.2), neutral (D254); its padlock says locked (D369). */
 export function LockState({
   unlocked,
   className = '',
@@ -774,27 +776,29 @@ export function LockState({
       data-testid="lock-state"
       className={`inline-flex items-center gap-1 text-muted ${className}`}
     >
-      <Icon name={unlocked ? 'lock-open' : 'lock'} className="size-3.5" />
+      {unlocked ? null : <Icon name="lock" className="size-3.5" />}
       <span>{unlocked ? m.app.unlocked : m.app.locked}</span>
     </Badge>
   );
 }
 
 /**
- * The app's name with its mark (D254, D342).
+ * The app's name with its mark (D254, D342), or alone in a tablet's header (D369).
  */
-export function Brand() {
+export function Brand({ mark = true }: { readonly mark?: boolean }) {
   const m = useMessages();
   return (
     // The app's name never shrinks: what shares its bar gives way to it (D318).
     <div className="flex shrink-0 items-center gap-2">
-      <span
-        aria-hidden="true"
-        className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-accent-ink"
-        data-testid="brand-icon"
-      >
-        <Icon name="shield-check" />
-      </span>
+      {mark ? (
+        <span
+          aria-hidden="true"
+          className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-accent-ink"
+          data-testid="brand-icon"
+        >
+          <Icon name="shield-check" />
+        </span>
+      ) : null}
       <span className="font-semibold whitespace-nowrap">{m.app.name}</span>
     </div>
   );

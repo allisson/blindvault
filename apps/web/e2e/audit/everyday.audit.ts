@@ -167,7 +167,7 @@ test('Settings, down to its last rows', async ({ open }) => {
   });
 });
 
-test('Recovery: only this device, a recent backup, then one for the previous phrase', async ({
+test('Recovery: only this device, a recent backup, then one for the old phrase', async ({
   open,
 }) => {
   const page = await unlocked(open);

@@ -291,7 +291,7 @@ test.describe('devices a merge brings', () => {
   /** A pairs a new installation, same network only; A ends back in its vault. */
   async function pair(browser: Browser, a: Page, logged: string[]) {
     await openSettingsPage(a, 'devices');
-    await button(a, 'Pair a device…').click();
+    await button(a, 'Pair a device').click();
     await checkSameNetwork(a);
     await fillPassword(a.getByTestId('invite-password'), PASSWORD);
     await button(a, 'Continue').click();

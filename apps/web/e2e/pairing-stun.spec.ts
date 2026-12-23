@@ -74,7 +74,7 @@ test('a STUN list of its own, on a page over Devices: refused when invalid, save
   const a = await device(browser);
   await createVault(a, PASSWORD_A);
   await openSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await openAdvanced(a);
   const hint = a.getByTestId('same-network-hint');
   await expect(hint).toContainText('(stun.l.google.com, stun.cloudflare.com)');
@@ -116,7 +116,7 @@ test('a STUN list of its own, on a page over Devices: refused when invalid, save
   expect(await stored(a)).toBe('["stun:127.0.0.1:3478","stun:stun.invalid:3479"]');
 
   // The pairing hands exactly that list to the connection.
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await openAdvanced(a);
   await expect(hint).toContainText('(127.0.0.1, stun.invalid)');
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
@@ -128,14 +128,14 @@ test('a STUN list of its own, on a page over Devices: refused when invalid, save
   await button(a, 'Cancel').click();
 
   // The page shows the list stored, until the defaults are restored.
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await openAdvanced(a);
   await a.getByTestId('stun-open').click();
   await expect(text).toHaveValue('stun:127.0.0.1:3478\nstun:stun.invalid:3479');
   await a.getByTestId('stun-reset').click();
   await expect(a.getByTestId('stun')).toHaveCount(0);
   expect(await stored(a)).toBeNull();
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await openAdvanced(a);
   await expect(hint).toContainText('(stun.l.google.com, stun.cloudflare.com)');
 
@@ -162,7 +162,7 @@ test('an unreadable stored list: the same network only, locked on, and the pairi
 
   await createVault(a, PASSWORD_A);
   await openSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
   await button(a, 'Continue').click();

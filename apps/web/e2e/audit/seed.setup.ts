@@ -207,7 +207,7 @@ const LOGIN_WITH_PASSKEY: ItemInput = {
 /** Pairs a new device with `a` through the numbers both compare; returns the new one, in its vault. */
 async function pair(browser: Browser, a: Page): Promise<Page> {
   await openSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
   await button(a, 'Continue').click();

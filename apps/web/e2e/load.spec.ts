@@ -87,7 +87,7 @@ test('trashes and restores 2,000 items × 20 versions in bulk (D347)', async ({
   await timedUnlock(page);
   await page.getByTestId('select-mode').click();
   await page.getByRole('button', { name: 'Select all', exact: true }).click();
-  await expect(page.getByTestId('bulk-count')).toHaveText(`Items marked: ${String(ITEMS)}`);
+  await expect(page.getByTestId('bulk-count')).toHaveText(`${String(ITEMS)} items marked`);
   const trash = await timed(
     page,
     async () => {
@@ -96,7 +96,7 @@ test('trashes and restores 2,000 items × 20 versions in bulk (D347)', async ({
       // The button shows busy while the session writes (D347).
       await expect(action).toHaveAttribute('aria-busy', 'true');
     },
-    `Items moved to the trash: ${String(ITEMS)}.`,
+    `${String(ITEMS)} items moved to the trash.`,
   );
   await page
     .getByRole('navigation', { name: 'Folders' })
@@ -112,7 +112,7 @@ test('trashes and restores 2,000 items × 20 versions in bulk (D347)', async ({
       // The button shows busy while the session writes (D347).
       await expect(action).toHaveAttribute('aria-busy', 'true');
     },
-    `Items restored from the trash: ${String(ITEMS)}.`,
+    `${String(ITEMS)} items restored from the trash.`,
   );
   console.log(
     `[load] ${browserName}: bulk trash of ${String(ITEMS)} items ${String(trash)} ms, bulk restore ${String(restore)} ms`,

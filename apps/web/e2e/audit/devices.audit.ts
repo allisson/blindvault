@@ -41,7 +41,7 @@ test('Devices with only this one, its name and the STUN servers', async ({ open 
     again,
   );
   await attempt(['stun'], async () => {
-    await btn(page, 'Pair a device…').click();
+    await btn(page, 'Pair a device').click();
     await openAdvanced(page);
     await tid(page, 'stun-open').click();
     await expect(page.getByRole('heading', { name: L('STUN servers'), level: 1 })).toBeVisible();
@@ -158,7 +158,7 @@ test('a pairing answered by a device that holds the vault', async ({ open }) => 
   const b = await unlocked(open, 'restored-b', PASSWORD_B);
   await attempt(['pair-error-vault'], async () => {
     await openDevices(a);
-    await btn(a, 'Pair a device…').click();
+    await btn(a, 'Pair a device').click();
     await checkSameNetwork(a);
     await fillPassword(tid(a, 'invite-password'), PASSWORD_A);
     await btn(a, 'Continue').click();
@@ -271,7 +271,7 @@ test('automatic sync: the relay page, the bar, the rows and the result (D355)', 
     await tid(b, 'relay-save').click();
     await expect(tid(b, 'relay-open')).toHaveAttribute('data-state', 'on');
     await toList(a);
-    await liveBar(a, variants('Automatic sync with {names}')[0] ?? '');
+    await liveBar(a, variants('Live with {name}')[0]?.split('{')[0] ?? '');
     await snap(a, 'auto-live');
     await toList(b);
     await btn(b, 'New item').click();

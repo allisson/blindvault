@@ -35,10 +35,10 @@ test('a vault holding passkeys says sites are not offered them while the switch 
   await page.getByRole('radio', { name: 'Bitwarden' }).check();
   await page.getByTestId('import-file').setInputFiles(BITWARDEN);
   await page.getByTestId('file-continue').click();
-  await expect(page.getByTestId('import-preview')).toContainText('Passkeys imported: 1.');
+  await expect(page.getByTestId('import-preview')).toContainText('1 passkey imported.');
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
-    /Items imported into .+: 4\./,
+    /4 items imported into .+\./,
   );
 
   // The passkey's card says it in one line.

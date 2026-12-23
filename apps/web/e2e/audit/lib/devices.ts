@@ -21,7 +21,7 @@ export async function reachSas(
   hook: (stage: Stage) => Promise<void> = () => Promise.resolve(),
 ): Promise<void> {
   await openDevices(a);
-  await btn(a, 'Pair a device…').click();
+  await btn(a, 'Pair a device').click();
   await expect(tid(a, 'wizard-step')).toBeVisible();
   await hook('holder-1');
   await checkSameNetwork(a);
@@ -53,14 +53,14 @@ export async function reachSas(
 
 export type ReadmitStage = 'start' | 'codes' | 'sas';
 
-/** Settings › Devices › Re-admit a device…, same network only; `first` shows its text first. */
+/** Settings › Devices › Re-admit a device, same network only; `first` shows its text first. */
 export async function startReadmission(
   page: Page,
   first: boolean,
   hook: (stage: 'start') => Promise<void> = () => Promise.resolve(),
 ): Promise<void> {
   await openDevices(page);
-  await btn(page, 'Re-admit a device…').click();
+  await btn(page, 'Re-admit a device').click();
   await expect(tid(page, 'readmit-device')).toBeVisible();
   await hook('start');
   await checkSameNetwork(tid(page, 'readmit-device'));

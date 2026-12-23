@@ -71,7 +71,7 @@ async function invite(a: Page): Promise<{ offer: string; words: string[] }> {
   await expect(a.getByRole('heading', { name: TITLE })).toBeVisible();
 
   await openSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   // One step at a time, with what to do on the other device (D253).
   await expect(a.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Prepare');
   await expect(a.getByTestId('wizard-other')).toContainText('Pair with an existing device');
@@ -160,7 +160,7 @@ test('pairs two devices: the same number on both, then B holds the vault (§8.4,
   const devicesA = a.getByTestId('device');
   await expect(devicesA).toHaveCount(2);
   await expect(a.getByTestId('device-label').filter({ hasText: 'Phone B' })).toHaveCount(1);
-  await expect(a.getByTestId('device-last-sync')).toContainText('Last synced: ');
+  await expect(a.getByTestId('device-last-sync')).toContainText('Last synced: today, ');
   await expect(a.getByTestId('device-last-sync')).not.toHaveText('Never synced');
   await expect(a.getByTestId('device-pending')).toHaveCount(0);
   await openSettingsPage(b, 'devices');
@@ -400,7 +400,7 @@ test('a hidden-app lock at 0 says it locks at once, in Settings, the export and 
   await expect(a.getByText(exportHidden)).toBeVisible();
 
   await switchSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
   await button(a, 'Continue').click();
@@ -420,7 +420,7 @@ test('a hidden-app lock at 0 says it locks at once, in Settings, the export and 
   await switchSettingsPage(a, 'backup');
   await expect(a.getByText(exportHidden)).toHaveCount(0);
   await switchSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
   await button(a, 'Continue').click();

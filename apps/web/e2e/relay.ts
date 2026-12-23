@@ -54,7 +54,7 @@ function button(page: Page, name: string): Locator {
 /** A, in Settings › Devices, pairs `other` by copy/paste, which ends unlocked; `password` is other's. */
 export async function pair(a: Page, other: Page, password: string): Promise<void> {
   await openSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), password);
   await button(a, 'Continue').click();

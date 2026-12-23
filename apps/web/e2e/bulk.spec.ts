@@ -66,34 +66,34 @@ for (const [layout, width] of WIDTHS) {
     await mark(page, 'Alpha').click();
     await mark(page, 'Bravo').click();
     await expect(mark(page, 'Alpha')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('bulk-count')).toHaveText('Items marked: 2');
+    await expect(page.getByTestId('bulk-count')).toHaveText('2 items marked');
     await button(page, 'Move to folder').click();
     await audit(page, `selection mode on ${layout}`);
     await page.getByTestId('bulk-move-target').selectOption({ label: 'Work' });
     await button(page, 'Move').click();
-    await expect(page.getByTestId('toast')).toHaveText('Items moved: 2.');
+    await expect(page.getByTestId('toast')).toHaveText('2 items moved.');
     await expect(page.getByTestId('bulk-bar')).toBeHidden();
     await expect(page.getByTestId('select-mode')).toHaveAccessibleName('Select');
 
     await page.getByTestId('select-mode').click();
     await button(page, 'Select all').click();
-    await expect(page.getByTestId('bulk-count')).toHaveText('Items marked: 3');
+    await expect(page.getByTestId('bulk-count')).toHaveText('3 items marked');
     await button(page, 'Add tag').click();
     await page.getByTestId('bulk-tag').fill('family');
     await button(page, 'Apply').click();
-    await expect(page.getByTestId('toast')).toHaveText('Tag added to items: 3.');
+    await expect(page.getByTestId('toast')).toHaveText('Tag added to 3 items.');
 
     await page.getByTestId('select-mode').click();
     await mark(page, 'Charlie').click();
     await button(page, 'Remove tag').click();
     await expect(page.getByTestId('bulk-remove-tag')).toHaveValue('family');
     await button(page, 'Apply').click();
-    await expect(page.getByTestId('toast')).toHaveText('Tag removed from items: 1.');
+    await expect(page.getByTestId('toast')).toHaveText('Tag removed from 1 item.');
 
     await page.getByTestId('select-mode').click();
     await button(page, 'Select all').click();
     await button(page, 'Move to trash').click();
-    await expect(page.getByTestId('toast')).toHaveText('Items moved to the trash: 3.');
+    await expect(page.getByTestId('toast')).toHaveText('3 items moved to the trash.');
     await expect(row(page, 'Alpha')).toBeHidden();
 
     if (layout === 'mobile') {
@@ -108,7 +108,7 @@ for (const [layout, width] of WIDTHS) {
     await expect(button(page, 'Move to folder')).toBeHidden();
     await button(page, 'Select all').click();
     await button(page, 'Restore from the trash').click();
-    await expect(page.getByTestId('toast')).toHaveText('Items restored from the trash: 3.');
+    await expect(page.getByTestId('toast')).toHaveText('3 items restored from the trash.');
     await expect(row(page, 'Alpha')).toBeHidden();
   });
 }
@@ -119,26 +119,26 @@ test('marks with the keyboard and the pointer, and clears the marks on search an
   await setUp(page, 1280);
 
   await row(page, 'Alpha').click({ modifiers: ['ControlOrMeta'] });
-  await expect(page.getByTestId('bulk-count')).toHaveText('Items marked: 1');
+  await expect(page.getByTestId('bulk-count')).toHaveText('1 item marked');
   await mark(page, 'Charlie').click({ modifiers: ['Shift'] });
-  await expect(page.getByTestId('bulk-count')).toHaveText('Items marked: 3');
+  await expect(page.getByTestId('bulk-count')).toHaveText('3 items marked');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('bulk-bar')).toBeHidden();
 
   await button(page, 'Bravo').focus();
   await page.keyboard.press('Space');
-  await expect(page.getByTestId('bulk-count')).toHaveText('Items marked: 1');
+  await expect(page.getByTestId('bulk-count')).toHaveText('1 item marked');
   await expect(mark(page, 'Bravo')).toHaveAttribute('aria-checked', 'true');
   // Bravo stayed on screen: Space marked it instead of opening it.
   await expect(page.getByRole('heading', { name: 'Bravo' })).toBeHidden();
   await mark(page, 'Bravo').press('ControlOrMeta+a');
-  await expect(page.getByTestId('bulk-count')).toHaveText('Items marked: 3');
+  await expect(page.getByTestId('bulk-count')).toHaveText('3 items marked');
   await mark(page, 'Bravo').press('Space');
-  await expect(page.getByTestId('bulk-count')).toHaveText('Items marked: 2');
+  await expect(page.getByTestId('bulk-count')).toHaveText('2 items marked');
 
   // A search is another list: it starts with no marks.
   await page.getByTestId('search').fill('a');
-  await expect(page.getByTestId('bulk-count')).toHaveText('Items marked: 0');
+  await expect(page.getByTestId('bulk-count')).toHaveText('0 items marked');
   await page.getByTestId('search').fill('');
 
   await lock(page);
