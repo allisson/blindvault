@@ -5,11 +5,25 @@
 import { type Item, type ItemView, type VaultSession } from '@blindvault/vault';
 
 import workerUrl from './strength.worker?worker&url';
-import { type Strength } from './strength';
+import { type Strength, WEAK_REASONS, type WeakReason } from './strength';
 import { rowPassword } from './row';
 import { trustedWorkerUrl } from './kdf';
 
-export type Score = Strength['score'];
+/** The worker's whole answer: `reason` is `null` unless the password is weak (D369). */
+export interface Rating {
+  readonly score: Strength['score'];
+  readonly reason: WeakReason | null;
+}
+
+/** An answer as a rating; `undefined` for anything else, so nothing but the two passes (CRYPTO-INV-035). */
+function rating(data: unknown): Rating | undefined {
+  if (typeof data !== 'object' || data === null || Object.keys(data).length !== 2) return undefined;
+  const { score, reason } = data as { readonly score?: unknown; readonly reason?: unknown };
+  if (score === 3 || score === 4) return reason === null ? { score, reason } : undefined;
+  if (score !== 0 && score !== 1 && score !== 2) return undefined;
+  const code = WEAK_REASONS.find((r) => r === reason);
+  return code && { score, reason: code };
+}
 
 export interface Login {
   readonly id: Uint8Array;
@@ -106,7 +120,7 @@ export class PasswordRater {
    */
   async check(
     passwords: readonly string[],
-    onScore: (index: number, score: Score) => void,
+    onRating: (index: number, rating: Rating) => void,
     signal: AbortSignal,
   ): Promise<void> {
     const aborted = new Promise<undefined>((resolve) => {
@@ -122,14 +136,14 @@ export class PasswordRater {
       // An earlier check, left or locked, may still have its last password in the worker.
       while (this.#pending && !signal.aborted) await Promise.race([this.#pending.promise, aborted]);
       if (signal.aborted) return;
-      const score = await Promise.race([this.#ask(password), aborted]);
+      const answer = await Promise.race([this.#ask(password), aborted]);
       // Read again: the signal can abort during the await.
-      if (score === undefined || (signal as { readonly aborted: boolean }).aborted) return;
-      onScore(index, score);
+      if (answer === undefined || (signal as { readonly aborted: boolean }).aborted) return;
+      onRating(index, answer);
     }
   }
 
-  async #ask(password: string): Promise<Score> {
+  async #ask(password: string): Promise<Rating> {
     if (this.#failed) throw new CheckFailedError();
     let settle: (data: unknown) => void = () => undefined;
     const promise = new Promise<unknown>((resolve) => {
@@ -137,9 +151,9 @@ export class PasswordRater {
     });
     this.#pending = { promise, settle };
     this.#worker.postMessage(password);
-    const score = await promise;
-    if (score === 0 || score === 1 || score === 2 || score === 3 || score === 4) return score;
-    throw new CheckFailedError();
+    const answer = rating(await promise);
+    if (!answer) throw new CheckFailedError();
+    return answer;
   }
 
   #settle(data: unknown): void {

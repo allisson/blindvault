@@ -263,6 +263,12 @@ export interface Matched extends Found {
   readonly url: string;
 }
 
+/** The answer to `matches`: the tab's page, by its host alone, and the items that match it (D369). */
+export interface PageMatches {
+  readonly site: string;
+  readonly items: readonly Matched[];
+}
+
 export type Refusal =
   | 'invalid'
   | 'locked'
@@ -303,6 +309,7 @@ export type Answer =
       readonly readOnly: boolean;
     }
   | { readonly v: 1; readonly id: number; readonly ok: true; readonly items: readonly Found[] }
+  | ({ readonly v: 1; readonly id: number; readonly ok: true } & PageMatches)
   | {
       readonly v: 1;
       readonly id: number;

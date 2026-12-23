@@ -24,18 +24,25 @@ export type Template = keyof Messages['templates'];
 
 export const known = (id: string): id is Template => Object.hasOwn(TEMPLATE_ICON, id);
 
+const AVATAR = {
+  /** The popup's rows. */
+  small: 'size-[2.125rem] rounded-[0.625rem] border border-line bg-subtle text-copy text-action',
+  list: 'size-10 rounded-control border border-line bg-subtle text-touch text-action',
+  large: 'size-14 rounded-card bg-accent-soft text-[1.375rem] text-accent-text',
+} as const;
+
 /** A title's initial, on a neutral ground in a list and on the accent's over an item (D369). Decorative. */
 export function Avatar({
   title,
-  large = false,
+  size = 'list',
 }: {
   readonly title: string;
-  readonly large?: boolean;
+  readonly size?: keyof typeof AVATAR;
 }) {
   return (
     <span
       aria-hidden="true"
-      className={`grid shrink-0 place-items-center font-bold ${large ? 'size-14 rounded-card bg-accent-soft text-[1.375rem] text-accent-text' : 'size-10 rounded-control border border-line bg-subtle text-touch text-action'}`}
+      className={`grid shrink-0 place-items-center font-bold ${AVATAR[size]}`}
     >
       {initial(title)}
     </span>

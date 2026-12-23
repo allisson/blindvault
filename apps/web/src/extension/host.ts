@@ -254,7 +254,13 @@ export async function answer(request: Request, deps: HostDeps): Promise<Answer> 
       if (!s) return refusal(id, 'locked');
       const page = await pageOf(deps.tabs, request.tabId);
       if (!page) return refusal(id, 'page');
-      return { v: 1, id, ok: true, items: matchingLogins(s.items(), page.href) };
+      return {
+        v: 1,
+        id,
+        ok: true,
+        site: page.host,
+        items: matchingLogins(s.items(), page.href),
+      };
     }
     case 'fill': {
       if (!s) return refusal(id, 'locked');

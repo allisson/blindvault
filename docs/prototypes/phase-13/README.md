@@ -19,11 +19,9 @@ review; the app does not draw it.
 ## Where the app differs
 
 The canvas prevails except for security, precision, accessibility or a function it did not draw (D369).
-The rows that rule does not cover go with the changes that ship it in v1.5.0.
 
 | Artboard | Drawn | In the app | Reason |
 | --- | --- | --- | --- |
-| `Saude`, `Saude-celular` | A reason beside a weak password | No reason | The worker answers with the score alone (D362) |
 | `Recuperacao-so-este` | "Não há backup nem outro aparelho pareado." | "Nenhum backup foi feito neste aparelho, e não há outro aparelho pareado." | Recovery states only what the app can verify (D361) |
 | `Ordenar` | "Os favoritos ficam sempre no topo." | "… no topo de Todos os itens." | Folders and search keep their order (D361) |
 | `Aparelhos-um` | A short notice | The full storage warning | No warning is shortened (D361) |
@@ -33,10 +31,9 @@ The rows that rule does not cover go with the changes that ship it in v1.5.0.
 | `Criar-pronto` (Phase 11) | "Abrir o cofre" at the foot, with no bottom bar | The bottom bar, and the button after the steps | Only a wizard and the item editor take the bar away (D365) |
 | All | Light borders on fields and on buttons with an icon alone | Darker borders | A control its text does not name needs an edge of 3:1 (section 13.7, D369) |
 | All on a touch screen | Fields of 15 px | 16 px | iOS zooms the page into a smaller field (D369) |
-| `Popup` | 380 px wide, the site beside "Nesta página" | 320 px, no site | The popup's width is settled (D313, D315), and has no room for it |
 | `Lista`, `Item-repetida` | New item alone in the list's head | Select beside it | Selection is reached from there (D347) |
 | `Item-repetida` | "Repetida" beside the masked password | Beside the field's label | A revealed password can take the whole line |
-| `Popup` | The copy icon and a key | A person and a key; New login in the header | Two copies need two icons; a login is created from the popup (D368) |
+| `Popup` | Lock and Open in the header; no shortcut | New login too, and the fill shortcut at the foot | The canvas drew neither function (D283, D345, D369) |
 | `Lista`, `Item-repetida` | Four types | Developer credential too, by its whole name | The canvas has no item of it (D368) |
 
 ## Artboards by task

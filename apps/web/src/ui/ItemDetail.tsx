@@ -517,7 +517,7 @@ export function ItemDetail({
       aria-label={item?.title}
     >
       <header className="flex flex-wrap items-center gap-3">
-        {item ? <Avatar title={item.title} large /> : null}
+        {item ? <Avatar title={item.title} size="large" /> : null}
         <div className="flex min-w-0 flex-1 basis-48 flex-col gap-2">
           <h1 className={`${ITEM_TITLE} break-words`}>{item?.title ?? m.items.newerTitle}</h1>
           {item ? (

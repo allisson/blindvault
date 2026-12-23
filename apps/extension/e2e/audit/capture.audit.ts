@@ -1,5 +1,5 @@
 // The extension's screen audit (D319), as the web's (D318): every screen of the extension's own,
-// the popup at its 320 px, the passkey window at its 420 × 640 and the session host's screens that
+// the popup at its 380 px, the passkey window at its 420 × 640 and the session host's screens that
 // only the extension has, in English and Portuguese, in the light and dark themes, in Chrome
 // (Playwright) and in Firefox (Marionette, see firefox.ts). The web's screens the session host also
 // shows are D318's. Each state is captured with axe and the DOM checks of the web's audit into

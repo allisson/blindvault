@@ -8,6 +8,21 @@ import type { Generated } from '@blindvault/crypto';
 
 import type { Language } from '../i18n/messages';
 
+/**
+ * Why a password is weak (D369): a closed list, so that no part of the password can be in it
+ * (CRYPTO-INV-035).
+ */
+export const WEAK_REASONS = [
+  'short',
+  'common',
+  'word',
+  'word-number',
+  'repeat',
+  'sequence',
+  'date',
+] as const;
+export type WeakReason = (typeof WEAK_REASONS)[number];
+
 export interface Strength {
   readonly score: 0 | 1 | 2 | 3 | 4;
   /** Whether it is acceptable as a local password. */
@@ -15,6 +30,8 @@ export interface Strength {
   readonly warning: string;
   /** zxcvbn's estimate of the guesses needed. */
   readonly guesses: number;
+  /** Only for a weak password, a score of 0 to 2. */
+  readonly reason: WeakReason | undefined;
 }
 
 /** The export password threshold (D134): a backup can be attacked offline wherever it is copied. */
@@ -25,6 +42,50 @@ export const REQUIRED_SCORE = 4;
 
 /** A control character, which `normalizePassword` refuses: no strength makes it a password (R-10). */
 const CONTROL = /\p{Cc}/u;
+
+/** The part of a zxcvbn match that `weakReason` reads. */
+interface Match {
+  readonly pattern: string;
+  readonly token: string;
+  readonly dictionaryName?: string;
+  readonly l33t?: boolean;
+  readonly reversed?: boolean;
+}
+
+/** Characters of no pattern, or a separator between two. */
+const unnamed = ({ pattern }: Match) => pattern === 'bruteforce' || pattern === 'separator';
+
+/** What the longest part zxcvbn found in a weak password is; the first pattern found, on a tie. */
+function weakReason(password: string, sequence: readonly Match[]): WeakReason {
+  let main: Match | undefined;
+  for (const match of sequence) {
+    if (unnamed(match)) continue;
+    if (!main || match.token.length > main.token.length) main = match;
+  }
+  const random = Math.max(0, ...sequence.filter(unnamed).map((s) => s.token.length));
+  // Mostly of no pattern, a password is weak only for its length.
+  if (!main || random > main.token.length) return 'short';
+  switch (main.pattern) {
+    case 'repeat':
+      return 'repeat';
+    // The only expression zxcvbn has is a recent year.
+    case 'regex':
+    case 'date':
+      return 'date';
+    case 'dictionary': {
+      const listed =
+        main.dictionaryName === 'passwords' &&
+        main.token === password &&
+        !main.l33t &&
+        !main.reversed;
+      if (listed || !/\p{L}/u.test(main.token)) return 'common';
+      return /\d/.test(password) ? 'word-number' : 'word';
+    }
+    default:
+      // Keys side by side, letters or digits in order.
+      return 'sequence';
+  }
+}
 
 type Estimator = (password: string) => Strength;
 
@@ -69,6 +130,7 @@ async function load(language: Language): Promise<Estimator> {
       acceptable: score >= REQUIRED_SCORE && !CONTROL.test(password),
       warning: result.feedback.warning ?? '',
       guesses: result.guesses,
+      reason: score < 3 ? weakReason(password, result.sequence) : undefined,
     };
   };
 }

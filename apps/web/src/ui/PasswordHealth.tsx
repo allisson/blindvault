@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useId, useState } from 'react';
 
 import { type VaultController } from '../app/controller';
 import { type Navigation } from '../app/nav';
-import { type Login, loginsOf, repeated } from '../app/password-health';
+import { type Login, type Rating, loginsOf, repeated } from '../app/password-health';
 import { subtitle } from '../app/row';
 import { useLanguage } from '../i18n/context';
 import { format } from '../i18n/messages';
@@ -51,16 +51,22 @@ export function RepeatedNote({
   );
 }
 
-function Rows({ logins, nav }: { readonly logins: readonly Login[]; readonly nav: Navigation }) {
+/** A login of a list, and why its password is weak in the list of the weak ones (D369). */
+type Row = Login & Partial<Pick<Rating, 'reason'>>;
+
+function Rows({ logins, nav }: { readonly logins: readonly Row[]; readonly nav: Navigation }) {
   const m = useLanguage().messages;
   return (
-    <ul className="mx-4 divide-y divide-line">
-      {logins.map(({ id, item }) => (
-        <li key={id.join()} className="flex items-center gap-3 py-3">
+    <ul className="mx-5 divide-y divide-line">
+      {logins.map(({ id, item, reason }) => (
+        <li key={id.join()} className="flex items-center gap-3 py-rail">
           <Avatar title={item.title} />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="font-medium break-words">{item.title}</span>
+          <span className="flex min-w-0 flex-1 flex-col gap-[0.125rem]">
+            <span className="text-base font-semibold break-words">{item.title}</span>
             <span className="text-sm break-words text-muted">{subtitle(item)}</span>
+            {reason ? (
+              <span className="text-sm text-warning-text">{m.health.reasons[reason]}</span>
+            ) : null}
           </span>
           <Button
             small
@@ -97,7 +103,7 @@ function Group({
       <h2 id={id} className="text-heading">
         {title}
       </h2>
-      <p className="text-sm text-muted">{intro}</p>
+      <p className="text-sm text-action">{intro}</p>
       {children}
     </section>
   );
@@ -144,7 +150,7 @@ export function PasswordHealth({
   const [groups] = useState(() => repeated(logins));
   const [check, setCheck] = useState<{
     readonly done: number;
-    readonly weak: readonly Login[];
+    readonly weak: readonly Row[];
     readonly failed: boolean;
   }>({ done: 0, weak: [], failed: false });
 
@@ -162,10 +168,11 @@ export function PasswordHealth({
     controller.rater
       ?.check(
         logins.map((l) => l.password),
-        (index, score) => {
+        (index, { score, reason }) => {
           setCheck((c) => {
             const login = logins[index];
-            const weak = login && level(score) === 'weak' ? [...c.weak, login] : c.weak;
+            const weak =
+              login && level(score) === 'weak' ? [...c.weak, { ...login, reason }] : c.weak;
             return { ...c, done: index + 1, weak };
           });
         },
@@ -186,8 +193,8 @@ export function PasswordHealth({
   const clean = !running && !failed && groups.length === 0 && weak.length === 0;
 
   return (
-    <div className="flex flex-col gap-6" data-testid="health" data-running={running}>
-      <p className="flex gap-3 rounded-card bg-accent-soft px-4 py-3 text-copy">
+    <div className="flex flex-col gap-[1.375rem]" data-testid="health" data-running={running}>
+      <p className="flex gap-chip rounded-[0.75rem] bg-accent-soft px-rail py-3 text-sm">
         <span className="flex h-5 items-center">
           <Icon name="lock" className="size-4" />
         </span>
@@ -197,7 +204,7 @@ export function PasswordHealth({
         <Group title={h.repeated} intro={h.repeatedIntro} testId="health-repeated">
           {groups.map((group) => (
             <div key={group[0]?.id.join()} className={CARD}>
-              <h3 className="flex items-center gap-2 px-4 pt-3 text-sm font-semibold text-warning-text">
+              <h3 className="flex items-center gap-2 px-5 pt-rail pb-1 text-sm font-[650] text-warning-text">
                 <Icon name="copy" className="size-4" />
                 {format(h.group, { count: String(group.length) })}
               </h3>
@@ -231,11 +238,11 @@ export function PasswordHealth({
       <div role="status">
         {running || failed ? null : total === 0 ? (
           <Empty icon="key-round" title={h.noLogins}>
-            <p className="text-muted">{h.noLoginsHint}</p>
+            <p className="text-action">{h.noLoginsHint}</p>
           </Empty>
         ) : clean ? (
           <Empty icon="check" title={h.none}>
-            <p className="text-muted">{checked}</p>
+            <p className="text-action">{checked}</p>
             <p className="max-w-md text-sm text-muted">{h.noBreaches}</p>
           </Empty>
         ) : (

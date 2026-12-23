@@ -30,6 +30,8 @@ const vault = (...views: ItemView[]) => ({ items: () => views });
 const titles = (list: readonly { readonly item: { readonly title: string } }[]) =>
   list.map((l) => l.item.title);
 
+const rating = (score: number) => ({ score, reason: score < 3 ? 'short' : null });
+
 /** A worker answered by hand. */
 class FakeWorker implements RaterWorker {
   onmessage: RaterWorker['onmessage'] = null;
@@ -39,7 +41,9 @@ class FakeWorker implements RaterWorker {
     expect(args).toHaveLength(1);
     this.sent.push(args[0]);
   }
+  /** Answers with a score, weak ones for being short, or with `data` as it is. */
   answer(data: unknown): Promise<void> {
+    if (typeof data === 'number') return this.answer(rating(data));
     this.onmessage?.({ data });
     return flush();
   }
@@ -90,45 +94,45 @@ describe('the rater (D362, CRYPTO-INV-035)', () => {
     rater = new PasswordRater(worker),
   ) => {
     const abort = new AbortController();
-    const onScore = vi.fn();
-    const done = rater.check(passwords, onScore, abort.signal);
-    return { worker, rater, abort, onScore, done };
+    const onRating = vi.fn();
+    const done = rater.check(passwords, onRating, abort.signal);
+    return { worker, rater, abort, onRating, done };
   };
 
   it('sends one password alone, and the next only after the answer', async () => {
-    const { worker, onScore, done } = start(['one', 'two']);
+    const { worker, onRating, done } = start(['one', 'two']);
     await flush();
     expect(worker.sent).toEqual(['one']);
     await worker.answer(1);
     expect(worker.sent).toEqual(['one', 'two']);
     await worker.answer(4);
     await done;
-    expect(onScore.mock.calls).toEqual([
-      [0, 1],
-      [1, 4],
+    expect(onRating.mock.calls).toEqual([
+      [0, rating(1)],
+      [1, rating(4)],
     ]);
   });
 
   it('sends nothing more once aborted, and drops the late answer', async () => {
-    const { worker, abort, onScore, done } = start(['one', 'two']);
+    const { worker, abort, onRating, done } = start(['one', 'two']);
     await flush();
     abort.abort();
     // Ends without waiting for the worker.
     await done;
     await worker.answer(0);
     expect(worker.sent).toEqual(['one']);
-    expect(onScore).not.toHaveBeenCalled();
+    expect(onRating).not.toHaveBeenCalled();
   });
 
   it('drops an answer that comes in the same turn as the lock', async () => {
-    const { worker, abort, onScore, done } = start(['one', 'two']);
+    const { worker, abort, onRating, done } = start(['one', 'two']);
     await flush();
     void worker.answer(0);
     abort.abort();
     await done;
     await flush();
     expect(worker.sent).toEqual(['one']);
-    expect(onScore).not.toHaveBeenCalled();
+    expect(onRating).not.toHaveBeenCalled();
   });
 
   it('sends nothing when aborted before it starts', async () => {
@@ -148,21 +152,38 @@ describe('the rater (D362, CRYPTO-INV-035)', () => {
     expect(first.worker.sent).toEqual(['old']);
     await first.worker.answer(0);
     expect(first.worker.sent).toEqual(['old', 'new']);
-    expect(second.onScore).not.toHaveBeenCalled();
+    expect(second.onRating).not.toHaveBeenCalled();
     await first.worker.answer(3);
     await second.done;
-    expect(second.onScore.mock.calls).toEqual([[0, 3]]);
-    expect(first.onScore).not.toHaveBeenCalled();
+    expect(second.onRating.mock.calls).toEqual([[0, rating(3)]]);
+    expect(first.onRating).not.toHaveBeenCalled();
   });
 
-  it.each([null, undefined, 5, -1, '3', { score: 3 }])('refuses the answer %j', async (answer) => {
-    const { worker, onScore, done } = start(['one', 'two']);
+  it.each([
+    null,
+    undefined,
+    '3',
+    [3, null],
+    { score: 3 },
+    { score: 5, reason: null },
+    { score: -1, reason: 'short' },
+    { score: '3', reason: null },
+    // A weak password always has a reason, and another never has one.
+    { score: 0, reason: null },
+    { score: 3, reason: 'short' },
+    // Only a code of the list, never a part of the password.
+    { score: 0, reason: 'one' },
+    { score: 0, reason: 'toString' },
+    { score: 0, reason: ['short'] },
+    { score: 0, reason: 'short', word: 'one' },
+  ])('refuses the answer %j', async (answer) => {
+    const { worker, onRating, done } = start(['one', 'two']);
     const failed = expect(done).rejects.toThrow(CheckFailedError);
     await flush();
     await worker.answer(answer);
     await failed;
     expect(worker.sent).toEqual(['one']);
-    expect(onScore).not.toHaveBeenCalled();
+    expect(onRating).not.toHaveBeenCalled();
   });
 
   it('fails every check once the worker stopped, and still lets the app start', async () => {

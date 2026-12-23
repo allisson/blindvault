@@ -277,6 +277,13 @@ describe('answer, filling (extension.md §6, D287)', () => {
     ).resolves.toMatchObject({ ok: true, items: [{ title: 'Mail' }] });
   });
 
+  it('names the page by its host alone, with no path, query or fragment (D369)', async () => {
+    const tabs = tabsAt('https://user:pw@mail.example.com:8443/in?token=abc#top').port;
+    await expect(
+      answer(req({ type: 'matches', tabId: 3 } as never), deps(app(), tabs)),
+    ).resolves.toEqual({ v: 1, id: 7, ok: true, site: 'mail.example.com:8443', items: [] });
+  });
+
   it.each([
     ['a page on http', 'http://mail.example.com/'],
     ['an extension page', 'chrome-extension://abc/index.html'],

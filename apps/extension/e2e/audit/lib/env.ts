@@ -47,8 +47,8 @@ export interface Size {
   readonly height: number;
 }
 
-/** The popup's `w-80` column, at the browsers' tallest popup. */
-export const POPUP: Size = { width: 320, height: 600 };
+/** The popup's `w-95` column, at the browsers' tallest popup. */
+export const POPUP: Size = { width: 380, height: 600 };
 /** The confirmation window as `passkey-browser.ts` opens it. */
 export const CONFIRM: Size = { width: 420, height: 640 };
 /** The extension's tab: the session host. */
