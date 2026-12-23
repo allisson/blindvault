@@ -116,7 +116,7 @@ test('takes the store listings’ images', async ({ context, extensionId }) => {
     context,
     await popup.getByTestId('popup').screenshot(),
     'Fill from the toolbar',
-    'Pick a login for the page, or copy a user name, a password or a 2-step code. The clipboard clears itself.',
+    'Pick a login for the page, or copy a user name, a password or a 2-step code. BlindVault then tries to clear the clipboard.',
     'screenshot-popup.png',
   );
   await popup.close();

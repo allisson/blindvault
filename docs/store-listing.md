@@ -29,7 +29,7 @@ BlindVault keeps your passwords, passkeys, 2-step codes, notes and files in a va
 The extension is a device of your vault in the browser:
 
 - Fill a login into the current page from the toolbar or with Ctrl+Shift+L (Command+Shift+L on macOS). It never submits the form for you, and never fills a frame of another site.
-- Copy a user name, a password or a 2-step code; the clipboard is cleared after the time you set.
+- Copy a user name, a password or a 2-step code; BlindVault tries to clear the clipboard after the time you set.
 - Sign in with passkeys stored in your vault, each request confirmed in its own window. Off until you turn it on in Settings › Passkeys.
 - Pair with the BlindVault web app or the Android app by six digits, and sync on demand.
 - Locks on its own: after inactivity, when the browser loses focus and, in Chrome, when your computer locks.
