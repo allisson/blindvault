@@ -247,3 +247,19 @@ export async function checkSameNetwork(scope: Page | Locator): Promise<void> {
   await openAdvanced(scope);
   await scope.getByTestId('pairing-same-network').check();
 }
+
+/** Two logins with the same weak password, Forum a favorite: what the Phase 13 screens show (D361). */
+export async function everydayLogins(page: Page): Promise<void> {
+  for (const title of ['Atlas', 'Forum']) {
+    await toList(page);
+    await page.getByRole('button', { name: 'New item', exact: true }).click();
+    await page.getByRole('button', { name: 'Login', exact: true }).click();
+    await page.getByTestId('item-title').fill(title);
+    await page.getByTestId('input-Password').fill('password1');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+  }
+  const star = page.getByRole('button', { name: 'Favorite', exact: true });
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
+}

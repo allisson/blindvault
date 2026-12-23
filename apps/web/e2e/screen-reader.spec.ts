@@ -10,7 +10,9 @@ import { THEMES, WIDTHS, audit } from './axe';
 import {
   answerConfirmation,
   createVault,
+  everydayLogins,
   openDevices,
+  openSettingsPage,
   openVault,
   readPhrase,
   startScreen,
@@ -450,6 +452,90 @@ for (const [layout, width] of WIDTHS) {
         button(page.getByRole('navigation', { name: 'Navigation' }), 'Devices'),
       ).toHaveAttribute('aria-current', 'page');
     }
+  });
+}
+
+for (const [layout, width] of WIDTHS) {
+  test(`favorites, the order, Password health and Recovery read as they should to a screen reader, ${layout} (D361)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await createVault(page, PASSWORD);
+    await everydayLogins(page);
+    const main = page.getByRole('main');
+
+    // The star is a toggle; a weak and repeated password says so in words, and stays hidden.
+    await expect(main).toMatchAriaSnapshot(`
+      - article "Forum":
+        - heading "Forum" [level=1]
+        - button "Favorite" [pressed]
+        - region "Login":
+          - term: Password Weak Repeated
+          - definition:
+            - text: Hidden
+            - button "Show"
+            - 'button "Copy: Password"'
+            - text: Also used in Atlas.
+            - button "See password health"
+    `);
+
+    // The favorite comes first in the list and is described as one.
+    await toList(page);
+    await expect(button(page, 'Forum')).toHaveAccessibleDescription(/^Favorite/);
+    await page.getByTestId('sort-pill').click();
+    await expect(main).toMatchAriaSnapshot(`
+      - 'button "Sort items: Name" [expanded]'
+      - radiogroup "Sort items":
+        - radio "Name" [checked]
+        - radio "Last change"
+    `);
+    await page.keyboard.press('Escape');
+
+    // The end of the check is a status; each list is a named region, each reason is text.
+    await openSettingsPage(page, 'health');
+    await expect(page.getByTestId('health')).toHaveAttribute('data-running', 'false', {
+      timeout: 30_000,
+    });
+    await expect(main).toMatchAriaSnapshot(`
+      - region "Repeated":
+        - heading "Repeated" [level=2]
+        - heading "Same password in 2 logins" [level=3]
+        - list:
+          - listitem:
+            - text: Atlas
+            - 'button "Open: Atlas"'
+          - listitem:
+            - text: Forum
+            - 'button "Open: Forum"'
+      - region "Weak":
+        - heading "Weak" [level=2]
+        - list:
+          - listitem:
+            - text: /Atlas.*A very common password/
+            - 'button "Open: Atlas"'
+      - status:
+        - paragraph: /2 logins with a password checked/
+    `);
+
+    // Recovery: the headline, a region for each copy, and what the app cannot know.
+    await openSettingsPage(page, 'copies');
+    await expect(main).toMatchAriaSnapshot(`
+      - heading "Only this device has the recent data" [level=2]
+      - paragraph: No backup was made on this device, and no other device is paired.
+      - region "Backup":
+        - button "Make a backup"
+      - region "Other devices":
+        - button "Pair a device"
+      - region "Recovery Phrase":
+        - button "Check the phrase"
+      - region "What BlindVault cannot know":
+        - list:
+          - listitem: Where the backup file is, and whether it still exists.
+          - listitem: Whether you still have the 24 words.
+          - listitem: Whether the other devices are still with you.
+    `);
   });
 }
 

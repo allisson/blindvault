@@ -5,7 +5,7 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 
 import { WIDTHS } from './axe';
-import { createVault, toList, unlockedSign } from './create';
+import { createVault, everydayLogins, openSettings, toList, unlockedSign } from './create';
 import { expirePairing } from './expired';
 import { lock } from './lock';
 import { PAIRING_URL } from '../playwright.config';
@@ -332,6 +332,60 @@ for (const [layout, width] of WIDTHS) {
 
     await open('Settings');
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  });
+}
+
+for (const [layout, width] of WIDTHS) {
+  test(`the star, the order, Password health and Recovery work from the keyboard, ${layout} (D361)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    await createVault(page, PASSWORD);
+    await everydayLogins(page);
+
+    // The star, off and on again, and the note under the repeated password.
+    const star = button(page, 'Favorite');
+    await press(page, star);
+    await expect(star).toHaveAttribute('aria-pressed', 'false');
+    await press(page, star, 'Space');
+    await expect(star).toHaveAttribute('aria-pressed', 'true');
+    await press(page, button(page, 'See password health'));
+
+    // Password health: Open leads to the item.
+    await expect(page.getByRole('heading', { name: 'Password health', level: 1 })).toBeFocused();
+    await expect(page.getByTestId('health')).toHaveAttribute('data-running', 'false', {
+      timeout: 30_000,
+    });
+    await press(page, page.getByTestId('health-weak').getByRole('button', { name: 'Open: Atlas' }));
+    await expect(page.getByRole('heading', { name: 'Atlas', level: 1 })).toBeVisible();
+
+    // The favorites' filter and the order.
+    await toList(page);
+    const favorites =
+      layout === 'desktop' ? button(page, 'Favorites 1') : page.getByTestId('favorites-pill');
+    await press(page, favorites);
+    await expect(favorites).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Atlas')).toHaveCount(0);
+    // A desktop's filters are one choice: All undoes it. Elsewhere the pill is a toggle.
+    await press(page, layout === 'desktop' ? button(page, 'All 2') : favorites);
+    await expect(button(page, 'Atlas')).toBeVisible();
+    const sort = page.getByTestId('sort-pill');
+    await press(page, sort);
+    await tabTo(page, page.getByRole('radio', { name: 'Name', exact: true }));
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('radio', { name: 'Last change', exact: true })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(sort).toBeFocused();
+
+    // Recovery, from Settings: its three ways on.
+    await openSettings(page);
+    await press(page, page.getByTestId('settings-copies'));
+    await expect(page.getByRole('heading', { name: 'Recovery', level: 1 })).toBeFocused();
+    await tabTo(page, button(page, 'Make a backup'));
+    await tabTo(page, button(page, 'Pair a device'));
+    await press(page, button(page, 'Check the phrase'));
+    await expect(page.getByTestId('check-phrase')).toBeFocused();
   });
 }
 

@@ -11,6 +11,7 @@ import {
   openDevices,
   openSettings,
   openSettingsPage,
+  everydayLogins,
   openVault,
   readPhrase,
   startScreen,
@@ -139,6 +140,25 @@ for (const [layout, width] of WIDTHS) {
         await audit(page, 'the folder sheet');
         await page.keyboard.press('Escape');
       }
+
+      // The everyday screens of Phase 13 (D361): a favorite with a repeated password, the list with
+      // it and its order, Password health with both lists, Recovery.
+      await everydayLogins(page);
+      await expect(page.getByTestId('repeated-badge')).toBeVisible();
+      await audit(page, 'a favorite with a repeated password');
+      await toList(page);
+      await audit(page, 'the list with a favorite');
+      await page.getByTestId('sort-pill').click();
+      await expect(page.getByRole('radio', { name: 'Last change', exact: true })).toBeVisible();
+      await audit(page, 'the order of the list');
+      await page.keyboard.press('Escape');
+      await openSettingsPage(page, 'health');
+      await expect(page.getByTestId('health-weak')).toContainText('Forum', { timeout: 30_000 });
+      await expect(page.getByTestId('health')).toHaveAttribute('data-running', 'false');
+      await audit(page, 'Password health');
+      await openSettingsPage(page, 'copies');
+      await expect(page.getByTestId('copies-headline')).toBeVisible();
+      await audit(page, 'Recovery');
 
       // Settings, with About in it (D192).
       await openSettings(page);
