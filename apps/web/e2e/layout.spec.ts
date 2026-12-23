@@ -8,6 +8,7 @@ import {
   backButton,
   confirmPhrase,
   createVault,
+  everydayLogins,
   openAdvanced,
   openDevices,
   openNotices,
@@ -799,6 +800,8 @@ test.describe('on a coarse pointer', () => {
     expect(await smallTargets(page), 'the first screen').toEqual([]);
     await createVault(page, PASSWORD);
     await newLogin(page);
+    // The star, the repeated password's note, the order and the filters of Phase 13 (D361).
+    await everydayLogins(page);
 
     for (const [layout, width] of WIDTHS) {
       await resize(page, width);
@@ -821,8 +824,11 @@ test.describe('on a coarse pointer', () => {
       await page.getByRole('button', { name: 'Cancel', exact: true }).click();
       await openSettings(page);
       expect(await smallTargets(page), `${layout}: Settings`).toEqual([]);
-      for (const row of ['copies', 'backup', 'storage'] as const) {
+      for (const row of ['copies', 'health', 'backup', 'storage'] as const) {
         await page.getByTestId(`settings-${row}`).click();
+        if (row === 'health') {
+          await expect(page.getByRole('button', { name: 'Open: Forum' }).first()).toBeVisible();
+        }
         expect(await smallTargets(page), `${layout}: Settings, ${row}`).toEqual([]);
         await backButton(page).click();
       }
