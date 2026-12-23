@@ -459,7 +459,7 @@ export function ItemDetail({
             className={`py-3 ${row ? FIELD_ROW : 'flex flex-col gap-1'}`}
           >
             <dt
-              className={`flex items-center gap-2 ${titled ? 'font-semibold' : 'text-sm text-muted'}`}
+              className={`flex items-center gap-2 max-sm:has-[>span]:col-span-2 ${titled ? 'font-semibold' : 'text-sm text-muted'}`}
             >
               {titled ? (
                 <Icon

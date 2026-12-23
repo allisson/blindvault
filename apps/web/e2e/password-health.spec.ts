@@ -164,6 +164,16 @@ test('lists the weak and the repeated passwords, and leaves nothing behind (CRYP
   await expect(page.getByRole('heading', { name: 'Atlas', level: 1 })).toBeVisible();
   await expect(page.getByTestId('repeated-badge')).toHaveText('Repeated');
   await expect(page.getByTestId('repeated-note')).toContainText('Also used in Lantern Mail.');
+  // On a phone the badge stays clear of Show, which stands under it.
+  const computer = page.viewportSize();
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    const badge = await page.getByTestId('repeated-badge').boundingBox();
+    const show = await button(page, 'Show').boundingBox();
+    if (!badge || !show) throw new Error('the badge or Show has no box');
+    expect(badge.y + badge.height, `at ${String(width)} px`).toBeLessThanOrEqual(show.y);
+  }
+  if (computer) await page.setViewportSize(computer);
   await audit(page, 'A repeated password on the detail');
   await button(page, 'See password health').click();
   await expect(page.getByRole('heading', { name: 'Password health', level: 1 })).toBeFocused();

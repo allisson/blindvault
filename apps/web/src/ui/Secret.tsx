@@ -104,10 +104,13 @@ function Words({ value }: { readonly value: string }) {
 
 /**
  * In the detail's row, a grid of two columns, a field's label and value stand at the start and its
- * buttons at the end, centered over both lines (D368).
+ * buttons at the end, centered over both lines (D368). On a phone, a label with a badge takes its
+ * whole line, or the badge would go under the buttons: they stand beside the value alone.
  */
-export const FIELD_ROW = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1';
-export const FIELD_ACTIONS = 'col-start-2 row-span-2 row-start-1 flex items-center';
+export const FIELD_ROW =
+  'group/field grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1';
+export const FIELD_ACTIONS =
+  'col-start-2 row-span-2 row-start-1 flex items-center max-sm:group-has-[>dt>span]/field:row-span-1 max-sm:group-has-[>dt>span]/field:row-start-2';
 
 /**
  * A stored secret, masked until shown; copied without being shown when `clearSeconds` is set. A
