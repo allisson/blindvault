@@ -34,6 +34,14 @@ async function canvas(browser: Browser): Promise<(classes: string) => Locator> {
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
+/** An icon alone sits at the middle of its button, whatever its size. */
+async function centered(at: Locator): Promise<void> {
+  const [outer, icon] = [await at.boundingBox(), await at.locator('svg').boundingBox()];
+  if (!outer || !icon) throw new Error('the button or its icon has no box');
+  expect(Math.abs(icon.x + icon.width / 2 - outer.x - outer.width / 2)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(icon.y + icon.height / 2 - outer.y - outer.height / 2)).toBeLessThanOrEqual(0.5);
+}
+
 test('the shared components have the measures of the canvas on a computer', async ({
   browser,
   page,
@@ -106,6 +114,7 @@ test('a phone keeps the 44 px buttons and the 18 px margins of the canvas', asyn
   expect((await page.getByRole('heading', { name: 'Items', exact: true }).boundingBox())?.x).toBe(
     18,
   );
+  await centered(button(page, 'New item'));
 });
 
 test("a tablet's header is as tall as the canvas's", async ({ page }) => {
@@ -115,4 +124,5 @@ test("a tablet's header is as tall as the canvas's", async ({ page }) => {
   await toList(page);
   // 14 px over and under a 44 px button, and the line.
   expect((await page.getByRole('banner').boundingBox())?.height).toBe(73);
+  await centered(page.getByRole('banner').getByRole('button', { name: 'Menu', exact: true }));
 });

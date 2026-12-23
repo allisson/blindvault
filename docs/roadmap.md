@@ -681,7 +681,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] The canvas's list, item detail and avatars (D369)
 - [x] The canvas's texts, Settings and Devices (D369)
 - [x] The canvas's popup, and a weak password's reason, with CRYPTO-INV-035 and its negative tests (D369)
-- [ ] Audit in both themes, the extension in Chrome and Firefox, and the A54; the prototype's `README.md` left with the exceptions alone; README screenshots retaken, then release v1.5.0
+- [x] Audit in both themes, the extension in Chrome and Firefox, and the A54; the prototype's `README.md` left with the exceptions alone; README screenshots retaken, then release v1.5.0
 
 ### Everyday Use Gate
 

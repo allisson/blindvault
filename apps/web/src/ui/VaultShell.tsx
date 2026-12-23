@@ -196,7 +196,12 @@ function Header({
       className={`flex items-center gap-2 ${mobile ? 'flex-wrap px-gutter pt-3 pb-2' : 'border-b border-line bg-raised px-5 py-rail'}`}
     >
       {mobile ? null : (
-        <Button variant="quiet" className="w-11 shrink-0 px-0!" aria-label={m.shell.menu} {...menu}>
+        <Button
+          variant="quiet"
+          className="flex w-11 shrink-0 items-center justify-center px-0!"
+          aria-label={m.shell.menu}
+          {...menu}
+        >
           <Icon name="menu" className="size-5!" />
         </Button>
       )}
@@ -236,7 +241,7 @@ function Header({
       {lockButton}
       {mobile && adds ? (
         <Button
-          className="w-11 shrink-0 px-0!"
+          className="flex w-11 shrink-0 items-center justify-center px-0!"
           aria-label={m.items.new}
           title={`${m.items.new} (N)`}
           aria-keyshortcuts="N"
