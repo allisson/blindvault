@@ -79,14 +79,25 @@ describe('UI copy (D165)', () => {
     );
   });
 
-  it('never makes a {count} agree with a plural that a count of 1 contradicts', () => {
+  it('makes a {count} agree with its noun, singular and plural (D369)', () => {
     for (const language of LANGUAGES) {
       for (const [path, value] of leaves(MESSAGES[language])) {
+        // The noun beside a count is written in both forms, never in one alone.
         expect(String(value), path).not.toMatch(/\{count\} \p{L}/u);
+        for (const [choice] of String(value).matchAll(/\{[^}]*\|[^}]*\}/g)) {
+          expect(choice, path).toMatch(/^\{(count|n)\|[^|]+\|[^|]+\}$/);
+        }
       }
     }
-    expect(format(MESSAGES.en.bulk.count, { count: '1' })).toBe('Items marked: 1');
-    expect(format(MESSAGES['pt-BR'].bulk.count, { count: '1' })).toBe('Itens marcados: 1');
+    const { en, 'pt-BR': pt } = MESSAGES;
+    const counted = (text: string) => ['0', '1', '2'].map((count) => format(text, { count }));
+    expect(counted(en.vault.itemCount)).toEqual(['0 items', '1 item', '2 items']);
+    expect(counted(pt.vault.itemCount)).toEqual(['0 itens', '1 item', '2 itens']);
+    expect(counted(pt.bulk.count).slice(1)).toEqual(['1 item marcado', '2 itens marcados']);
+    expect(counted(pt.health.group)[2]).toBe('Mesma senha em 2 logins');
+    expect(format(pt.settings.devicesRetiredCount, { n: '1' })).toBe(
+      '1 aparelho aposentado não aparece aqui',
+    );
     expect(format(MESSAGES['pt-BR'].readmission.rejected, { n: '1', records: 'Item ab' })).toBe(
       'Registros do outro aparelho rejeitados e não mesclados (1): Item ab. O resto foi mesclado.',
     );
@@ -94,5 +105,6 @@ describe('UI copy (D165)', () => {
 
   it('fills placeholders, leaving unknown ones as they are', () => {
     expect(format('{bits} bits, {x}', { bits: '66' })).toBe('66 bits, {x}');
+    expect(format('{x|a|b}', {})).toBe('{x|a|b}');
   });
 });

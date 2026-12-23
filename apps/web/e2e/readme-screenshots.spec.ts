@@ -146,7 +146,7 @@ async function item(page: Page, i: Item) {
  */
 async function pair(browser: Browser, a: Page) {
   await openSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
   await button(a, 'Continue').click();
@@ -273,6 +273,6 @@ test('README screenshots', async ({ browser }) => {
   await a.getByRole('radio', { name: 'Bitwarden' }).check();
   await a.getByTestId('import-file').setInputFiles(EXPORT);
   await a.getByTestId('file-continue').click();
-  await expect(a.getByTestId('import-preview')).toContainText('Items to import into a new folder');
+  await expect(a.getByTestId('import-preview')).toContainText('items to import into a new folder');
   await shoot(a, 'import');
 });

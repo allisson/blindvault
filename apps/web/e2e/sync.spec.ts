@@ -78,7 +78,7 @@ async function paired(browser: Browser, before?: (a: Page) => Promise<void>) {
   const words = await createVault(a, PASSWORD_A);
   if (before) await before(a);
   await openSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
   await button(a, 'Continue').click();
@@ -261,7 +261,7 @@ test('A retires B, then tells it: B merges its retired record and shows the D41 
   await expect(b.getByTestId('invite')).toContainText(
     'This device was retired: it cannot pair another device.',
   );
-  await expect(button(b, 'Pair a device…')).toHaveCount(0);
+  await expect(button(b, 'Pair a device')).toHaveCount(0);
   await expect(b.getByTestId('readmit-device')).toContainText(
     'This device was retired: it cannot be re-admitted. Replace it by pairing to sync.',
   );
@@ -718,7 +718,7 @@ test('a phrase regenerated on A reaches B in one sync, which tells its user and 
   await expect(a.getByTestId('merge-result')).not.toContainText('Recovery Phrase');
   await switchSettingsPage(b, 'recovery');
   expect(await currentId(b)).toBe(id);
-  // B's backup was made for the previous phrase.
+  // B's backup was made for the old phrase.
   await expect(b.getByTestId('recovery-no-backup')).toBeVisible();
 });
 
@@ -783,10 +783,11 @@ test('a live sync outlives Settings: an item made in the vault reaches the peer 
   await expect(button(b, 'Made while live')).toBeVisible({ timeout: 30_000 });
   await expect(b.getByTestId('live-sync')).toBeVisible();
 
-  // Show opens the sync, with every merge added up.
+  // The line opens the sync (D369), with every merge added up.
   await b.getByTestId('live-sync-show').click();
   await expect(b.getByTestId('merge-result')).toContainText('Merged. Added: 1.');
-  await a.getByTestId('live-sync-end').click();
+  await a.getByTestId('live-sync-show').click();
+  await a.getByTestId('device-end').click();
   await expect(a.getByTestId('live-sync')).toHaveCount(0);
   await expect(b.getByTestId('sync-failed')).toHaveAttribute('data-reason', 'ended', {
     timeout: 30_000,

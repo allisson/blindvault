@@ -324,7 +324,7 @@ for (const [layout, width] of WIDTHS) {
     await expect(page.getByTestId('devices')).toBeVisible();
 
     // Devices: a pairing opens on its first step, and Cancel leaves it.
-    await press(page, button(page, 'Pair a device…'));
+    await press(page, button(page, 'Pair a device'));
     await expect(page.getByTestId('wizard-step')).toHaveText('Step 1 of 4: Prepare');
     await press(page, button(page, 'Cancel'));
     await expect(page.getByTestId('wizard')).toHaveCount(0);

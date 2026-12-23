@@ -22,12 +22,10 @@ const en = {
     menu: 'Menu',
     notices: 'Notices',
     noticesIntro: 'What needs attention on this device. A notice goes once its reason ends.',
-    noticesOne: '1 notice',
-    noticesMany: '{n} notices',
+    noticesCount: '{n} {n|notice|notices}',
     lastBackup: 'Last backup: {date}',
     noBackup: 'No backup yet',
     live: 'Live with {name}',
-    automatic: 'Automatic sync with {names}',
     summary: {
       safariTab: 'Open in a plain Safari tab.',
       notKept: 'Only this device holds the vault.',
@@ -310,7 +308,7 @@ const en = {
     title: 'Pair a device',
     intro:
       'The other device gets this whole vault. On it, open BlindVault and choose “Pair with an existing device”.',
-    start: 'Pair a device…',
+    start: 'Pair a device',
     prepareTitle: 'Pair a new device',
     auth: 'The new device gets a full copy of this vault, with the Master Key, for good. So confirm it is you.',
     password: 'Local password',
@@ -424,7 +422,7 @@ const en = {
     pasteOutdated:
       'The other device runs a BlindVault that cannot hold this vault: update the app there, then pair again.',
     pastePeerHoldsVault:
-      'That device already holds a vault: to re-admit it, cancel here and choose “Re-admit a device…” on both devices.',
+      'That device already holds a vault: to re-admit it, cancel here and choose “Re-admit a device” on both devices.',
     pastePeerNoVault:
       'This text comes from a device with no vault: start the pairing on the device that holds the vault.',
     failed: {
@@ -536,8 +534,8 @@ const en = {
     title: 'Re-admit a device',
     intro:
       'Two devices of this vault get to know each other and merge everything they hold, both ways: a device restored from a backup becomes registered, and two devices that never synced meet. No key leaves either device.',
-    start: 'Re-admit a device…',
-    how: 'On the other device, open Devices → “Re-admit a device…” too. One device shows its text first; the other pastes it.',
+    start: 'Re-admit a device',
+    how: 'On the other device, open Devices → “Re-admit a device” too. One device shows its text first; the other pastes it.',
     steps: {
       role: 'Choose a role',
       codes: 'Exchange the codes',
@@ -576,7 +574,7 @@ const en = {
       'unsupported-format': 'from a newer version of BlindVault: update this device',
     },
     pastePeerNoVault:
-      'This text comes from a device with no vault: pair it instead, with “Pair a device…”.',
+      'This text comes from a device with no vault: pair it instead, with “Pair a device”.',
     failed: {
       cancelled: 'The re-admission was cancelled on this device.',
       cancelledRemote: 'The re-admission was cancelled on the other device.',
@@ -652,9 +650,7 @@ const en = {
     liveBadge: 'Live',
     liveVerified: 'Connected, identity verified.',
     live: 'Live sync with {name}: changes made here reach it at once.',
-    liveNotices: 'The sync brought notices: show it to read them.',
-    liveShow: 'Show',
-    liveEnd: 'End',
+    liveNotices: 'The sync brought notices: open Devices to read them.',
     close: 'Close',
     keepLive: 'Close and keep it live',
     endLive: 'End the sync',
@@ -887,29 +883,32 @@ const en = {
       'An export file holds every secret in plaintext: anyone who reads it reads them all. Delete it once the import is done.',
     file: 'Export file',
     folder: 'Imported from {source} {date}',
-    found: 'Items to import into a new folder, {folder}: {count}.',
-    skipped: 'Entries skipped, unreadable or above the size limit of an item: {count}.',
-    attachments: 'Attachments dropped: {count}. Each item names its own in its notes.',
-    attachmentsImported: 'Attachments imported: {count}.',
+    found: '{count} {count|item|items} to import into a new folder, {folder}.',
+    skipped:
+      '{count} {count|entry|entries} skipped, unreadable or above the size limit of an item.',
+    attachments:
+      '{count} {count|attachment|attachments} dropped. Each item names its own in its notes.',
+    attachmentsImported: '{count} {count|attachment|attachments} imported.',
     attachmentsSize:
-      'Attachments not imported, empty or larger than 10 MiB: {count}. Each item names its own in its notes.',
+      '{count} {count|attachment|attachments} not imported, empty or larger than 10 MiB. Each item names its own in its notes.',
     attachmentsUnlinked:
-      'Attachments not imported, since the file does not show which item holds them: {count}. {files}',
-    notes: 'Items of a category with no template, imported as Secure notes: {count}.',
-    passkeys: 'Passkeys imported: {count}.',
+      '{count} {count|attachment|attachments} not imported, since the file does not show which item holds {count|it|them}. {files}',
+    notes:
+      '{count} {count|item|items} of a category with no template, imported as {count|a Secure note|Secure notes}.',
+    passkeys: '{count} {count|passkey|passkeys} imported.',
     noPasskeys:
       'A {source} export carries no passkey. Create each one again on its site, then remove the old one there.',
     passkeysCounter:
-      'Passkeys not imported, since their counter is in use and a site may take a copy for a clone: {count}. Each item names its own in its notes.',
+      '{count} {count|passkey|passkeys} not imported, since {count|its|their} counter is in use and a site may take a copy for a clone. Each item names its own in its notes.',
     passkeysUserHandle:
-      'Passkeys not imported, since they have no user handle: {count}. Each item names its own in its notes.',
+      '{count} {count|passkey|passkeys} not imported, since {count|it has|they have} no user handle. Each item names its own in its notes.',
     passkeysFormat:
-      'Passkeys not imported, in a format BlindVault does not read: {count}. Each item names its own in its notes.',
+      '{count} {count|passkey|passkeys} not imported, in a format BlindVault does not read. Each item names its own in its notes.',
     nothing: 'This file holds no item to import.',
     newFolder: 'New folder',
     submit: 'Import',
     importing: 'Importing…',
-    done: 'Items imported into {folder}: {count}.',
+    done: '{count} {count|item|items} imported into {folder}.',
     deleteFile:
       'Delete {file} now, and empty the trash it goes to: an export holds every secret in plaintext.',
     readOnly: 'Import is not available while the vault is read-only.',
@@ -1011,7 +1010,7 @@ const en = {
     chipAll: 'All',
     chipCard: 'Card',
     types: 'Types',
-    itemCount: 'Items: {count}',
+    itemCount: '{count} {count|item|items}',
     sort: 'Sort items',
     sortNow: 'Sort items: {order}',
     sortOrders: { name: 'Name', changed: 'Last change' },
@@ -1177,7 +1176,7 @@ const en = {
     select: 'Select',
     done: 'Done',
     selectAll: 'Select all',
-    count: 'Items marked: {count}',
+    count: '{count} {count|item|items} marked',
     mark: 'Mark {name}',
     moveToFolder: 'Move to folder',
     addTag: 'Add tag',
@@ -1185,13 +1184,14 @@ const en = {
     tag: 'Tag',
     apply: 'Apply',
     noTags: 'The marked items have no tags.',
-    trashed: 'Items moved to the trash: {count}.',
-    restored: 'Items restored from the trash: {count}.',
-    moved: 'Items moved: {count}.',
-    tagged: 'Tag added to items: {count}.',
-    untagged: 'Tag removed from items: {count}.',
-    blocked: 'Nothing was changed. Marked items that cannot be changed now: {count}.',
-    tagLimit: 'Nothing was changed. Marked items that already have 32 tags: {count}.',
+    trashed: '{count} {count|item|items} moved to the trash.',
+    restored: '{count} {count|item|items} restored from the trash.',
+    moved: '{count} {count|item|items} moved.',
+    tagged: 'Tag added to {count} {count|item|items}.',
+    untagged: 'Tag removed from {count} {count|item|items}.',
+    blocked: 'Nothing was changed. {count} {count|marked item|marked items} cannot be changed now.',
+    tagLimit:
+      'Nothing was changed. {count} {count|marked item already has|marked items already have} 32 tags.',
   },
   errors: {
     titleRequired: 'Enter a title.',
@@ -1242,12 +1242,12 @@ const en = {
     repeated: 'Repeated',
     repeatedIntro:
       'The same password in more than one login: if one site leaks it, the others are exposed.',
-    group: 'Logins with the same password: {count}',
+    group: 'Same password in {count} {count|login|logins}',
     weak: 'Weak',
     weakIntro: 'Easy to guess. Change it on the site, then save the new one here.',
     open: 'Open',
     progress: 'Passwords checked: {done} of {total}',
-    checked: 'Logins with a password checked: {count}. The trash is left out.',
+    checked: '{count} {count|login|logins} with a password checked. The trash is left out.',
     none: 'No weak or repeated password',
     noBreaches:
       'BlindVault does not look passwords up in breach lists: that would send vault data over the network.',
@@ -1257,7 +1257,7 @@ const en = {
       'The passwords could not be checked for weakness, so some may be weak. Reload the app to try again.',
     badge: 'Repeated',
     alsoIn: 'Also used in {titles}.',
-    alsoInMany: 'Other logins that use it: {count}.',
+    alsoInMany: 'Also used in {count} {count|other login|other logins}.',
     show: 'See password health',
   },
   recovery: {
@@ -1282,11 +1282,11 @@ const en = {
     madeNever: 'No backup made on this device.',
     madeCurrent: 'Made on this device on {date}. It opens with the current phrase.',
     madeEarlier:
-      'Made on this device on {date}, before the current phrase. Keep the previous phrase while you keep that file.',
+      'Made on this device on {date}, before the current phrase. Keep the old phrase while you keep that file.',
     madeUnsure:
       'Made on this device on {date}. The phrase was regenerated on another device, and this backup may still ask for the previous one. Make a new backup.',
-    changed: 'Items changed since then: {count}',
-    earlierBadge: 'Previous phrase',
+    changed: '{count} {count|item|items} changed since then.',
+    earlierBadge: 'Old phrase',
     makeBackup: 'Make a backup',
     others: 'Other devices',
     noOthers: 'No device paired.',
@@ -1447,9 +1447,9 @@ const en = {
     regenPasskeyFailed: 'The unlock passkey did not open the vault. Use the password.',
     regenDone: 'The Recovery Phrase was regenerated: {id}, created on {date}.',
     regenOtherDevices:
-      'The new phrase is not on your other devices yet: they receive it when they sync with this one, and until then their backups open only with the previous phrase.',
+      'The new phrase is not on your other devices yet: they receive it when they sync with this one, and until then their backups open only with the old phrase.',
     regenOldBackups:
-      'Backups made before now open only with the previous phrase. Make a new backup now.',
+      'Backups made before now open only with the old phrase. Make a new backup now.',
     regenBackupNow: 'Make a backup now',
     regenNewer:
       'The Recovery Envelope was written by a newer version of BlindVault. Update the app to regenerate the Recovery Phrase.',
@@ -1538,7 +1538,7 @@ const en = {
     devicesLiveHint: 'Changes arrive at once while the vault is open on both.',
     devicesAutoTitle: 'Automatic sync',
     devicesAutoOn:
-      'This device syncs on its own with the others that have the vault open. Relays set up: {n}.',
+      'This device syncs on its own with the others that have the vault open. {n} {n|relay|relays} set up.',
     devicesAutoOff:
       'Today you sync from the list above, with a code. With a relay you choose, devices with the vault open sync on their own.',
     devicesAutoOpen: 'Relays',
@@ -1556,8 +1556,7 @@ const en = {
       'Pairing not completed: this device never got the confirmation that the other one kept the vault.',
     devicesPendingRetire:
       'Before retiring {name}, look at it: if it shows the vault, the pairing succeeded, and only its confirmation was lost.',
-    devicesRetiredOne: '1 retired device is not shown here',
-    devicesRetiredMany: '{n} retired devices are not shown here',
+    devicesRetiredCount: '{n} retired {n|device is|devices are} not shown here',
     devicesReadmit:
       'This device is not registered: it was restored from a backup, and the other devices do not know it. Until one of the devices below re-admits it, it exchanges data with them only through backups.',
     devicesOnlyTitle: 'Only this device has the vault',
@@ -1719,17 +1718,15 @@ const ptBR: Messages = {
     notices: 'Avisos',
     noticesIntro:
       'O que precisa de atenção neste aparelho. Um aviso some quando o motivo dele acaba.',
-    noticesOne: '1 aviso',
-    noticesMany: '{n} avisos',
+    noticesCount: '{n} {n|aviso|avisos}',
     lastBackup: 'Último backup: {date}',
     noBackup: 'Nenhum backup ainda',
     live: 'Ao vivo com {name}',
-    automatic: 'Sincronização automática com {names}',
     summary: {
       safariTab: 'Aberto numa aba comum do Safari.',
       notKept: 'Só este aparelho tem o cofre.',
       nearlyFull: 'Armazenamento quase cheio.',
-      backup: 'Hora de fazer um backup.',
+      backup: 'Hora de fazer backup.',
       clock: 'Só leitura: o relógio voltou.',
       retired: 'Este aparelho foi aposentado.',
       checkPhrase: 'Confira a Frase de Recuperação.',
@@ -2007,10 +2004,10 @@ const ptBR: Messages = {
     yourAnswer: 'Sua resposta',
   },
   pairing: {
-    title: 'Parear um aparelho',
+    title: 'Parear aparelho',
     intro:
       'O outro aparelho recebe este cofre inteiro. Nele, abra o BlindVault e escolha “Parear com um aparelho existente”.',
-    start: 'Parear um aparelho…',
+    start: 'Parear aparelho',
     prepareTitle: 'Parear um aparelho novo',
     auth: 'O aparelho novo vai receber uma cópia completa deste cofre, com a Chave Mestra, para sempre. Por isso, confirme que é você.',
     password: 'Senha local',
@@ -2123,7 +2120,7 @@ const ptBR: Messages = {
     pasteOutdated:
       'O outro aparelho roda um BlindVault que não comporta este cofre: atualize o app nele e pareie de novo.',
     pastePeerHoldsVault:
-      'Esse aparelho já tem um cofre: para reconectá-lo, cancele aqui e escolha “Reconectar um aparelho…” nos dois aparelhos.',
+      'Esse aparelho já tem um cofre: para reconectá-lo, cancele aqui e escolha “Reconectar um aparelho” nos dois aparelhos.',
     pastePeerNoVault:
       'Este texto vem de um aparelho sem cofre: comece o pareamento no aparelho que tem o cofre.',
     failed: {
@@ -2230,7 +2227,7 @@ const ptBR: Messages = {
       done: 'Pronto',
     },
     other: {
-      prepare: 'No aparelho que tem o cofre: Aparelhos, depois Parear um aparelho.',
+      prepare: 'No aparelho que tem o cofre: Aparelhos, depois Parear aparelho.',
       codes: 'Ele mostra o código de convite: leia aqui, depois ele lê a sua resposta.',
     },
   },
@@ -2238,8 +2235,8 @@ const ptBR: Messages = {
     title: 'Reconectar um aparelho',
     intro:
       'Dois aparelhos deste cofre passam a se conhecer e mesclam tudo o que têm, nos dois sentidos: um aparelho restaurado de um backup fica registrado, e dois aparelhos que nunca sincronizaram se encontram. Nenhuma chave sai de nenhum dos dois.',
-    start: 'Reconectar um aparelho…',
-    how: 'No outro aparelho, abra também Aparelhos → “Reconectar um aparelho…”. Um aparelho mostra o texto dele primeiro; o outro o cola.',
+    start: 'Reconectar um aparelho',
+    how: 'No outro aparelho, abra também Aparelhos → “Reconectar um aparelho”. Um aparelho mostra o texto dele primeiro; o outro o cola.',
     steps: {
       role: 'Escolher papel',
       codes: 'Trocar os códigos',
@@ -2280,7 +2277,7 @@ const ptBR: Messages = {
       'unsupported-format': 'de uma versão mais nova do BlindVault: atualize este aparelho',
     },
     pastePeerNoVault:
-      'Este texto vem de um aparelho sem cofre: pareie-o em vez disso, com “Parear um aparelho…”.',
+      'Este texto vem de um aparelho sem cofre: pareie-o em vez disso, com “Parear aparelho”.',
     failed: {
       cancelled: 'A reconexão foi cancelada neste aparelho.',
       cancelledRemote: 'A reconexão foi cancelada no outro aparelho.',
@@ -2359,9 +2356,7 @@ const ptBR: Messages = {
     liveBadge: 'Ao vivo',
     liveVerified: 'Conectado, identidade verificada.',
     live: 'Sincronização ao vivo com {name}: as alterações feitas aqui chegam a ele na hora.',
-    liveNotices: 'A sincronização trouxe avisos: mostre-a para lê-los.',
-    liveShow: 'Mostrar',
-    liveEnd: 'Encerrar',
+    liveNotices: 'A sincronização trouxe avisos: abra Aparelhos para lê-los.',
     close: 'Fechar',
     keepLive: 'Fechar e manter ao vivo',
     endLive: 'Encerrar a sincronização',
@@ -2417,10 +2412,10 @@ const ptBR: Messages = {
     checkPhraseAction: 'Conferir a Frase de Recuperação',
     readmitAction: 'Ver os aparelhos',
     pair: 'Pareie outro aparelho, para que o cofre tenha uma segunda cópia com a qual você possa sincronizar.',
-    pairAction: 'Parear um aparelho',
+    pairAction: 'Parear aparelho',
     backup:
       'Faça um backup e guarde-o fora deste aparelho: com a Frase de Recuperação, ele traz o cofre de volta se este aparelho for perdido.',
-    backupAction: 'Fazer um backup',
+    backupAction: 'Fazer backup',
     done: 'Feito',
     open: 'Abrir o cofre',
     receivedTitle: 'Cofre recebido',
@@ -2535,7 +2530,7 @@ const ptBR: Messages = {
     submit: 'Apagar',
     cancel: 'Cancelar',
     erasing: 'Apagando o cofre…',
-    backupNow: 'Fazer um backup agora',
+    backupNow: 'Fazer backup agora',
     busy: 'O BlindVault está ocupado em outra janela. Nada foi apagado.',
     failed: 'Não foi possível apagar o cofre. Ele continua neste aparelho, bloqueado.',
     done: 'O cofre foi apagado deste aparelho.',
@@ -2573,7 +2568,7 @@ const ptBR: Messages = {
       'A Frase de Recuperação foi regenerada em outro aparelho: a nova, {id}, foi criada em {date}. Os novos backups só abrem com ela: confira a sua em Configurações → Frase de Recuperação.',
     phraseSuperseded:
       'A Frase de Recuperação que você anotou para este aparelho, {id}, criada em {date}, foi substituída por uma regenerada em outro aparelho. Os backups feitos com ela só abrem com ela, então guarde-a até ter um novo backup. Os novos backups só abrem com a frase nova.',
-    backupNow: 'Fazer um backup agora',
+    backupNow: 'Fazer backup agora',
     newDevices:
       'Aparelhos que este aparelho nunca tinha visto: {names}. Um aparelho que você não pareou significa que alguém com a Chave Mestra o adicionou.',
     alreadyRetired: '{name} (já aposentado)',
@@ -2598,29 +2593,32 @@ const ptBR: Messages = {
       'Um arquivo de exportação guarda todos os segredos em texto puro: quem o lê, lê todos. Apague-o assim que a importação terminar.',
     file: 'Arquivo de exportação',
     folder: 'Importado de {source} {date}',
-    found: 'Itens a importar para uma pasta nova, {folder}: {count}.',
-    skipped: 'Entradas ignoradas, ilegíveis ou acima do limite de tamanho de um item: {count}.',
-    attachments: 'Anexos descartados: {count}. Cada item cita os seus nas notas.',
-    attachmentsImported: 'Anexos importados: {count}.',
+    found: '{count} {count|item|itens} a importar para uma pasta nova, {folder}.',
+    skipped:
+      '{count} {count|entrada ignorada, ilegível|entradas ignoradas, ilegíveis} ou acima do limite de tamanho de um item.',
+    attachments:
+      '{count} {count|anexo descartado|anexos descartados}. Cada item cita os seus nas notas.',
+    attachmentsImported: '{count} {count|anexo importado|anexos importados}.',
     attachmentsSize:
-      'Anexos não importados, vazios ou maiores que 10 MiB: {count}. Cada item cita os seus nas notas.',
+      '{count} {count|anexo não importado, vazio ou maior|anexos não importados, vazios ou maiores} que 10 MiB. Cada item cita os seus nas notas.',
     attachmentsUnlinked:
-      'Anexos não importados, porque o arquivo não mostra a que item pertencem: {count}. {files}',
-    notes: 'Itens de uma categoria sem modelo, importados como Notas seguras: {count}.',
-    passkeys: 'Passkeys importadas: {count}.',
+      '{count} {count|anexo não importado|anexos não importados}, porque o arquivo não mostra a que item {count|pertence|pertencem}. {files}',
+    notes:
+      '{count} {count|item de uma categoria sem modelo, importado como Nota segura|itens de uma categoria sem modelo, importados como Notas seguras}.',
+    passkeys: '{count} {count|passkey importada|passkeys importadas}.',
     noPasskeys:
       'Uma exportação do {source} não traz passkeys. Crie cada uma de novo no site dela e remova a antiga lá.',
     passkeysCounter:
-      'Passkeys não importadas, porque o contador delas está em uso e um site pode tomar a cópia por um clone: {count}. Cada item cita as suas nas notas.',
+      '{count} {count|passkey não importada, porque o contador dela|passkeys não importadas, porque o contador delas} está em uso e um site pode tomar a cópia por um clone. Cada item cita as suas nas notas.',
     passkeysUserHandle:
-      'Passkeys não importadas, porque não têm identificador de usuário: {count}. Cada item cita as suas nas notas.',
+      '{count} {count|passkey não importada, porque não tem|passkeys não importadas, porque não têm} identificador de usuário. Cada item cita as suas nas notas.',
     passkeysFormat:
-      'Passkeys não importadas, num formato que o BlindVault não lê: {count}. Cada item cita as suas nas notas.',
+      '{count} {count|passkey não importada|passkeys não importadas}, num formato que o BlindVault não lê. Cada item cita as suas nas notas.',
     nothing: 'Este arquivo não tem nenhum item a importar.',
     newFolder: 'Pasta nova',
     submit: 'Importar',
     importing: 'Importando…',
-    done: 'Itens importados para {folder}: {count}.',
+    done: '{count} {count|item importado|itens importados} para {folder}.',
     deleteFile:
       'Apague {file} agora, e esvazie a lixeira para onde ele for: uma exportação guarda todos os segredos em texto puro.',
     readOnly: 'A importação não está disponível enquanto o cofre é somente leitura.',
@@ -2720,7 +2718,7 @@ const ptBR: Messages = {
     chipAll: 'Todos',
     chipCard: 'Cartão',
     types: 'Tipos',
-    itemCount: 'Itens: {count}',
+    itemCount: '{count} {count|item|itens}',
     sort: 'Ordenar itens',
     sortNow: 'Ordenar itens: {order}',
     sortOrders: { name: 'Nome', changed: 'Modificação recente' },
@@ -2745,7 +2743,7 @@ const ptBR: Messages = {
       'O último backup feito neste aparelho é de {date}, há mais de 30 dias: faça um novo.',
     reminderOldPhrase:
       'Nenhum backup feito neste aparelho abre com a Frase de Recuperação atual: faça um novo.',
-    reminderBackup: 'Fazer um backup',
+    reminderBackup: 'Fazer backup',
     sitePasskeysOff:
       'Seu cofre tem passkeys, mas os sites não as recebem: “Usar o BlindVault para passkeys” está desativado em Configurações → Passkeys. Até ativar, o navegador atende sozinho o pedido de passkey de um site.',
     sitePasskeysOpen: 'Abrir Configurações → Passkeys',
@@ -2890,7 +2888,7 @@ const ptBR: Messages = {
     select: 'Selecionar',
     done: 'Concluir',
     selectAll: 'Selecionar todos',
-    count: 'Itens marcados: {count}',
+    count: '{count} {count|item marcado|itens marcados}',
     mark: 'Marcar {name}',
     moveToFolder: 'Mover para pasta',
     addTag: 'Adicionar tag',
@@ -2898,13 +2896,15 @@ const ptBR: Messages = {
     tag: 'Tag',
     apply: 'Aplicar',
     noTags: 'Os itens marcados não têm tags.',
-    trashed: 'Itens movidos para a lixeira: {count}.',
-    restored: 'Itens restaurados da lixeira: {count}.',
-    moved: 'Itens movidos: {count}.',
-    tagged: 'Tag adicionada aos itens: {count}.',
-    untagged: 'Tag removida dos itens: {count}.',
-    blocked: 'Nada foi alterado. Itens marcados que não podem ser alterados agora: {count}.',
-    tagLimit: 'Nada foi alterado. Itens marcados que já têm 32 tags: {count}.',
+    trashed: '{count} {count|item movido|itens movidos} para a lixeira.',
+    restored: '{count} {count|item restaurado|itens restaurados} da lixeira.',
+    moved: '{count} {count|item movido|itens movidos}.',
+    tagged: 'Tag adicionada a {count} {count|item|itens}.',
+    untagged: 'Tag removida de {count} {count|item|itens}.',
+    blocked:
+      'Nada foi alterado. {count} {count|item marcado não pode ser alterado|itens marcados não podem ser alterados} agora.',
+    tagLimit:
+      'Nada foi alterado. {count} {count|item marcado já tem|itens marcados já têm} 32 tags.',
   },
   errors: {
     titleRequired: 'Digite um título.',
@@ -2954,12 +2954,13 @@ const ptBR: Messages = {
     note: 'Calculado agora, neste aparelho. O resultado não é gravado nem enviado, e some quando o cofre bloqueia.',
     repeated: 'Repetidas',
     repeatedIntro: 'A mesma senha em mais de um login: se um site vazar, os outros ficam expostos.',
-    group: 'Logins com a mesma senha: {count}',
+    group: 'Mesma senha em {count} {count|login|logins}',
     weak: 'Fracas',
     weakIntro: 'Fáceis de adivinhar. Troque no site e depois salve a nova aqui.',
     open: 'Abrir',
     progress: 'Senhas verificadas: {done} de {total}',
-    checked: 'Logins com senha verificados: {count}. A lixeira fica fora.',
+    checked:
+      '{count} {count|login com senha verificado|logins com senha verificados}. A lixeira fica fora.',
     none: 'Nenhuma senha fraca ou repetida',
     noBreaches:
       'O BlindVault não consulta listas de vazamentos: isso exigiria enviar dados do cofre pela rede.',
@@ -2969,7 +2970,7 @@ const ptBR: Messages = {
       'Não foi possível verificar se há senhas fracas, então pode haver alguma. Recarregue o app para tentar de novo.',
     badge: 'Repetida',
     alsoIn: 'Também usada em {titles}.',
-    alsoInMany: 'Outros logins que a usam: {count}.',
+    alsoInMany: 'Também usada em {count} {count|outro login|outros logins}.',
     show: 'Ver saúde das senhas',
   },
   recovery: {
@@ -2994,12 +2995,12 @@ const ptBR: Messages = {
     madeNever: 'Nenhum backup feito neste aparelho.',
     madeCurrent: 'Feito neste aparelho em {date}. Abre com a frase atual.',
     madeEarlier:
-      'Feito neste aparelho em {date}, antes da frase atual. Guarde a frase anterior enquanto guardar esse arquivo.',
+      'Feito neste aparelho em {date}, antes da frase atual. Guarde a frase antiga enquanto guardar esse arquivo.',
     madeUnsure:
       'Feito neste aparelho em {date}. A frase foi regenerada em outro aparelho, e este backup ainda pode pedir a anterior. Faça um novo backup.',
-    changed: 'Itens alterados desde então: {count}',
-    earlierBadge: 'Frase anterior',
-    makeBackup: 'Fazer um backup',
+    changed: '{count} {count|item mudou|itens mudaram} desde então.',
+    earlierBadge: 'Frase antiga',
+    makeBackup: 'Fazer backup',
     others: 'Outros aparelhos',
     noOthers: 'Nenhum aparelho pareado.',
     liveNow: 'Ao vivo agora',
@@ -3007,7 +3008,7 @@ const ptBR: Messages = {
     neverSynced: 'Nunca sincronizado',
     overdue: 'Mais de 30 dias',
     showDevices: 'Ver aparelhos',
-    pair: 'Parear um aparelho',
+    pair: 'Parear aparelho',
     created: 'Criada em {date}.',
     createdOpens: 'Criada em {date}. As 24 palavras abrem o backup em um aparelho novo.',
     createdAlone: 'Criada em {date}. Sem um backup, ela não recupera nada sozinha.',
@@ -3160,10 +3161,10 @@ const ptBR: Messages = {
     regenPasskeyFailed: 'A passkey de desbloqueio não abriu o cofre. Use a senha.',
     regenDone: 'A Frase de Recuperação foi regenerada: {id}, criada em {date}.',
     regenOtherDevices:
-      'A nova frase ainda não está nos seus outros aparelhos: eles a recebem quando sincronizarem com este, e até lá os backups deles só abrem com a frase anterior.',
+      'A nova frase ainda não está nos seus outros aparelhos: eles a recebem quando sincronizarem com este, e até lá os backups deles só abrem com a frase antiga.',
     regenOldBackups:
-      'Os backups feitos antes de agora só abrem com a frase anterior. Faça um novo backup agora.',
-    regenBackupNow: 'Fazer um backup agora',
+      'Os backups feitos antes de agora só abrem com a frase antiga. Faça um novo backup agora.',
+    regenBackupNow: 'Fazer backup agora',
     regenNewer:
       'O Envelope de Recuperação foi gravado por uma versão mais nova do BlindVault. Atualize o app para regenerar a Frase de Recuperação.',
     regenFutureClock:
@@ -3253,7 +3254,7 @@ const ptBR: Messages = {
     devicesLiveHint: 'As alterações chegam na hora enquanto o cofre estiver aberto nos dois.',
     devicesAutoTitle: 'Sincronização automática',
     devicesAutoOn:
-      'Este aparelho sincroniza sozinho com os outros que estiverem com o cofre aberto. Relays configurados: {n}.',
+      'Este aparelho sincroniza sozinho com os outros que estiverem com o cofre aberto. {n} {n|relay configurado|relays configurados}.',
     devicesAutoOff:
       'Hoje você sincroniza pela lista acima, com um código. Com um relay que você escolher, os aparelhos com o cofre aberto sincronizam sozinhos.',
     devicesAutoOpen: 'Relays',
@@ -3271,8 +3272,8 @@ const ptBR: Messages = {
       'Pareamento não concluído: este aparelho nunca recebeu a confirmação de que o outro guardou o cofre.',
     devicesPendingRetire:
       'Antes de aposentar {name}, olhe para ele: se ele mostra o cofre, o pareamento deu certo e só a confirmação se perdeu.',
-    devicesRetiredOne: '1 aparelho aposentado não aparece aqui',
-    devicesRetiredMany: '{n} aparelhos aposentados não aparecem aqui',
+    devicesRetiredCount:
+      '{n} {n|aparelho aposentado não aparece|aparelhos aposentados não aparecem} aqui',
     devicesReadmit:
       'Este aparelho não está registrado: ele foi restaurado de um backup, e os outros aparelhos não o conhecem. Até que um dos aparelhos abaixo o reconecte, ele troca dados com eles só por backups.',
     devicesOnlyTitle: 'Só este aparelho tem o cofre',
@@ -3431,7 +3432,14 @@ export function pickLanguage(preferred: readonly string[]): Language {
 
 /** `text` with each `{name}` replaced by `values[name]`. */
 export function format(text: string, values: Readonly<Record<string, string>>): string {
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole);
+  return text.replace(
+    /\{(\w+)(?:\|([^|}]*)\|([^|}]*))?\}/g,
+    (whole, name: string, one?: string, other?: string) => {
+      const value = values[name];
+      if (value === undefined) return whole;
+      return (value === '1' ? one : other) ?? value;
+    },
+  );
 }
 
 /** The localized name of a template role, or `undefined` for one this app does not know. */

@@ -51,13 +51,13 @@ test('Devices shows the list first, one primary action, the automatic sync card 
   // The only device: nothing to sync with, so no automatic sync card.
   await expect(a.getByTestId('devices-only')).toBeVisible();
   await expect(a.getByTestId('relay-open')).toHaveCount(0);
-  await expect(primaries(a)).toHaveText(['Pair a device…']);
+  await expect(primaries(a)).toHaveText(['Pair a device']);
 
   await pair(a, b, PASSWORD);
   await expect(a.getByTestId('device')).toHaveCount(2);
   for (const width of [375, 800, 1280]) {
     await a.setViewportSize({ width, height: 900 });
-    await expect(primaries(a)).toHaveText(['Pair a device…']);
+    await expect(primaries(a)).toHaveText(['Pair a device']);
     await expect
       .poll(async () => {
         const order = [
@@ -79,7 +79,7 @@ test('Devices shows the list first, one primary action, the automatic sync card 
   await turnOn(a);
   await expect(a.getByTestId('relay-state')).toHaveText('On');
   await expect(a.getByTestId('relay-open')).toHaveText('Relays');
-  await expect(a.getByTestId('devices')).toContainText('Relays set up: 1.');
+  await expect(a.getByTestId('devices')).toContainText('1 relay set up.');
 
   // Any wizard on the page leaves only the heading beside it (D254).
   await a.getByTestId('device-sync').click();

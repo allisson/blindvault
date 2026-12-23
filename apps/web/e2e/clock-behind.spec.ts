@@ -80,7 +80,7 @@ test('a clock gone back makes the vault read-only, each screen says why, and wri
   await expect(page.getByTestId('invite')).toContainText(
     'The device clock went back, so the vault is read-only: pairing comes back once writing does.',
   );
-  await expect(button(page, 'Pair a device…')).toHaveCount(0);
+  await expect(button(page, 'Pair a device')).toHaveCount(0);
   await expect(page.getByTestId('readmit-device')).toContainText(
     'The device clock went back, so the vault is read-only: re-admission comes back once writing does.',
   );

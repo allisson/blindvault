@@ -63,7 +63,7 @@ async function invite(a: Page): Promise<void> {
   await button(a, 'Save').click();
   await expect(a.getByRole('heading', { name: TITLE })).toBeVisible();
   await openSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
   await button(a, 'Continue').click();

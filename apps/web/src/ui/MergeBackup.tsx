@@ -108,7 +108,7 @@ export function MergeBackup({
                   });
                 }}
               >
-                {merging ? null : <Icon name="git-merge" className="me-2" />}
+                {merging ? null : <Icon name="refresh-cw" className="me-2" />}
                 {merging ? m.merge.merging : m.merge.submit}
               </Button>
             </WizardActions>

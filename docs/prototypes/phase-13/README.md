@@ -24,13 +24,8 @@ The rows that rule does not cover go with the changes that ship it in v1.5.0.
 | Artboard | Drawn | In the app | Reason |
 | --- | --- | --- | --- |
 | `Saude`, `Saude-celular` | A reason beside a weak password | No reason | The worker answers with the score alone (D362) |
-| `Lista`, `Item-repetida`, `Saude`, `Saude-celular`, `Saude-vazia`, `Aparelhos` | "8 itens", "Mesma senha em 2 logins", "2 relays configurados" | "Itens: 8", "Logins com a mesma senha: 2", "Relays configurados: 2" | The UI copy test refuses a plural that a count of 1 contradicts |
-| `Recuperacao-frase-antiga` | "Frase antiga" | "Frase anterior" | The term used in the rest of the app |
-| The Recovery screens, `Aparelhos-um` | "Fazer backup", "Parear aparelho" | "Fazer um backup", "Parear um aparelho" | The labels used in the rest of the app (#427) |
 | `Recuperacao-so-este` | "Não há backup nem outro aparelho pareado." | "Nenhum backup foi feito neste aparelho, e não há outro aparelho pareado." | Recovery states only what the app can verify (D361) |
 | `Ordenar` | "Os favoritos ficam sempre no topo." | "… no topo de Todos os itens." | Folders and search keep their order (D361) |
-| `Aparelhos`, `Aparelhos-celular`, `Aparelhos-um` | "Parear aparelho", "Reconectar um aparelho" | "Parear um aparelho…", "Reconectar um aparelho…" | The other device's instructions quote the buttons |
-| `Aparelhos-celular` | "hoje, 14:10" | The date | Recorded with the Devices screen (#426) |
 | `Aparelhos-um` | A short notice | The full storage warning | No warning is shortened (D361) |
 | `Recuperacao-tablet` | No Back | Back, and the notices | Leaving the page would take the drawer (D365) |
 | `Item-favorito` | No Lock, the actions beside Back | Lock beside Back, the actions under the title | Lock is a phone's sign that the vault is open (D365) |
@@ -41,13 +36,8 @@ The rows that rule does not cover go with the changes that ship it in v1.5.0.
 | `Popup` | 380 px wide, the site beside "Nesta página" | 320 px, no site | The popup's width is settled (D313, D315), and has no room for it |
 | `Lista`, `Item-repetida` | New item alone in the list's head | Select beside it | Selection is reached from there (D347) |
 | `Item-repetida` | "Repetida" beside the masked password | Beside the field's label | A revealed password can take the whole line |
-| `Configuracoes` | An eye, a globe, a clock, two arrows and two devices for Appearance, Language, Locking, Merge and This device | A palette, the languages icon, a timer, a merge and a drive | Each icon says what its row does (D368) |
-| `Configuracoes` | "Sobre o BlindVault" alone | The version beside it | Seen without opening the page (D368) |
-| `Aparelhos` | The retired devices as an underlined link | The text with a chevron | It opens a screen, as every row with a chevron (D368) |
 | `Popup` | The copy icon and a key | A person and a key; New login in the header | Two copies need two icons; a login is created from the popup (D368) |
 | `Lista`, `Item-repetida` | Four types | Developer credential too, by its whole name | The canvas has no item of it (D368) |
-| `Main`, `Lista` and the other desktop artboards | A live sync's line alone | Show and End under it | A sync is ended from any screen (D368) |
-| `Recuperacao-tablet` | The app's name alone | The logo beside it | The same header on every tablet screen (D368) |
 
 ## Artboards by task
 

@@ -25,7 +25,7 @@ import {
 import { download, phraseLabel, recordIdPrefix } from '../app/backup-file';
 import { devicesOf, eraseAdvice, peerSyncState, rejectedPeersOf } from '../app/devices';
 import { folderNameOf } from '../app/folders';
-import { shortDate } from '../app/short-date';
+import { datedYear, dayTime, shortDate } from '../app/short-date';
 import {
   type DevicesFocus,
   type Navigation,
@@ -100,20 +100,20 @@ const GROUPS: readonly (readonly [
 ];
 
 const PAGE_ICON: Readonly<Record<SettingsPage, IconName>> = {
-  appearance: 'palette',
-  language: 'languages',
-  locking: 'timer',
+  appearance: 'eye',
+  language: 'globe',
+  locking: 'clock',
   password: 'key-round',
   passkey: 'fingerprint',
-  sitePasskeys: 'globe',
+  sitePasskeys: 'app-window',
   recovery: 'shield-check',
   regenerate: 'refresh-cw',
   copies: 'history',
   health: 'check',
   backup: 'upload',
-  merge: 'git-merge',
+  merge: 'refresh-cw',
   import: 'download',
-  storage: 'hard-drive',
+  storage: 'devices',
   risk: 'triangle-alert',
   refound: 'history',
   erase: 'trash-2',
@@ -243,7 +243,6 @@ function SettingsIndex({
     copies: m.recovery.headline[recovery.headline],
     backup: last === undefined ? s.hintNever : shortDate(language, last),
     storage: usage === null ? undefined : bytes(language, usage),
-    about: __APP_VERSION__,
   };
   return (
     <div className={`@container flex w-full max-w-5xl flex-col gap-6 ${PAGE}`}>
@@ -262,7 +261,7 @@ function SettingsIndex({
               >
                 <button
                   type="button"
-                  className={`${TARGET} flex w-full items-center gap-3 px-4 py-3 text-start hover:bg-subtle ${group === 'danger' ? 'text-danger' : ''}`}
+                  className={`${TARGET} flex w-full items-center gap-3 px-4 py-[0.6875rem] text-start hover:bg-subtle ${group === 'danger' ? 'text-danger' : ''}`}
                   onClick={() => {
                     // Both rows of the Risk zone open its page, at the row's card (D317).
                     nav.open(
@@ -285,7 +284,7 @@ function SettingsIndex({
                       </span>
                     ) : null}
                   </span>
-                  <Icon name="chevron-right" className={group === 'danger' ? '' : 'text-muted'} />
+                  <Icon name="chevron-right" />
                 </button>
               </li>
             ))}
@@ -1435,8 +1434,6 @@ function DeviceSettings({
   const isPeer = (d: { deviceId: Uint8Array }) => hex(d.deviceId) === syncWith;
   // A sync's peer retired during it stays found, so the sync shows why it ended (D220).
   const peer = devices.listed.find((d) => !d.own && isPeer(d)) ?? devices.retired.find(isPeer);
-  // Two syncs on one day are told apart by the time, as the last backup is (D226).
-  const time = new Intl.DateTimeFormat(language, { timeStyle: 'short' });
   const state = peerSyncState(stage);
   // Each automatic session on its peer's row, as `hex:state` pairs: a snapshot that compares by value.
   const meshStates = useSyncExternalStore(controller.subscribe, () =>
@@ -1526,7 +1523,7 @@ function DeviceSettings({
           </div>
         </div>
       ) : null}
-      <ul className="divide-y divide-line rounded-card border border-line bg-raised px-5">
+      <ul className="divide-y divide-line rounded-card border border-line bg-raised px-4 sm:px-5">
         {devices.listed.map((d) => {
           const id = hex(d.deviceId);
           const name = d.device.displayName;
@@ -1544,14 +1541,14 @@ function DeviceSettings({
           return (
             <li
               key={id}
-              className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4"
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 py-4 max-sm:items-start"
               data-testid="device"
             >
               <Tile icon="devices" tone={d.own ? 'accent' : 'neutral'} />
               {/* On a phone the text takes the row's width and the actions go on a line under it (D318). */}
               <span className="flex min-w-0 flex-1 basis-32 flex-col gap-1 max-sm:basis-[calc(100%-3.5rem)]">
                 <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold break-words" data-testid="device-label">
+                  <span className="text-heading break-words" data-testid="device-label">
                     {name}
                   </span>
                   {d.own ? (
@@ -1578,7 +1575,7 @@ function DeviceSettings({
                 {d.own ? (
                   <span className="text-sm text-muted">
                     {format(m.settings.devicesRegistered, {
-                      date: shortDate(language, Number(d.device.registeredAt)),
+                      date: datedYear(language, Number(d.device.registeredAt)),
                     })}
                   </span>
                 ) : rowState === 'live' ? (
@@ -1592,7 +1589,7 @@ function DeviceSettings({
                     {d.lastSyncAt === undefined
                       ? m.settings.devicesNeverSynced
                       : format(m.settings.devicesLastSync, {
-                          date: `${shortDate(language, d.lastSyncAt)}, ${time.format(d.lastSyncAt)}`,
+                          date: dayTime(language, d.lastSyncAt),
                         })}
                   </span>
                 )}
@@ -1702,9 +1699,9 @@ function DeviceSettings({
         })}
       </ul>
       {syncs && !only ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-line bg-raised p-5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-line bg-raised px-4 py-gutter sm:p-5">
           <span className="max-sm:hidden">
-            <Tile icon="refresh-cw" tone="neutral" />
+            <Tile icon="refresh-cw" tone="card" />
           </span>
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -1713,7 +1710,7 @@ function DeviceSettings({
                 {relays > 0 ? m.settings.devicesAutoStateOn : m.settings.devicesAutoStateOff}
               </Badge>
             </div>
-            <p className="text-sm text-muted">
+            <p className="text-copy text-action">
               {relays > 0
                 ? format(m.settings.devicesAutoOn, { n: String(relays) })
                 : m.settings.devicesAutoOff}
@@ -1741,14 +1738,14 @@ function DeviceSettings({
         idle={(start) => (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 sm:px-5">
             <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-              <h2 className="text-heading">{m.settings.devicesMissing}</h2>
-              <p className="text-sm text-muted">{m.settings.devicesMissingWhen}</p>
+              <h2 className="text-base font-[650]">{m.settings.devicesMissing}</h2>
+              <p className="text-copy text-action">{m.settings.devicesMissingWhen}</p>
             </div>
             {/* What an unregistered device needs first, so it does not stay quiet there (D22). */}
             <Button
               small
               variant={devices.advice === 'readmit' ? 'secondary' : 'quiet'}
-              className="inline-flex items-center gap-2"
+              className="inline-flex items-center gap-2 max-sm:-ms-3"
               onClick={start}
               data-testid="readmission-start"
             >
@@ -1761,16 +1758,13 @@ function DeviceSettings({
       {devices.retiredCount > 0 ? (
         <button
           type="button"
-          className={`${TARGET} flex items-center gap-2 self-start rounded-control px-1 text-sm font-semibold text-action hover:bg-subtle hover:text-fg sm:px-5`}
+          className={`${TARGET} self-start rounded-control px-1 text-start text-sm font-semibold text-action underline hover:text-fg sm:px-5`}
           onClick={() => {
             nav.open({ name: 'devices', page: 'retired' });
           }}
           data-testid="devices-retired-count"
         >
-          {devices.retiredCount === 1
-            ? m.settings.devicesRetiredOne
-            : format(m.settings.devicesRetiredMany, { n: String(devices.retiredCount) })}
-          <Icon name="chevron-right" />
+          {format(m.settings.devicesRetiredCount, { n: String(devices.retiredCount) })}
         </button>
       ) : null}
       {retire.kind === 'confirm' || retire.kind === 'working' ? (
@@ -2074,7 +2068,7 @@ function BackupSettings({
   const merge = (
     // On a phone the text takes the card's width and the button goes under it (D318).
     <div className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-raised p-4">
-      <Tile icon="git-merge" tone="neutral" />
+      <Tile icon="refresh-cw" tone="card" />
       <span className="flex min-w-0 flex-1 flex-col max-sm:basis-[calc(100%-3.25rem)]">
         <span className="font-semibold">{m.merge.title}</span>
         <span className="text-sm text-muted">{m.merge.card}</span>

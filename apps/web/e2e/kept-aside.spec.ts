@@ -42,7 +42,7 @@ test('records kept aside at unlock block pairing and re-admission, a damaged Rec
   await expect(page.getByTestId('invite')).toContainText(
     'This device holds a record it cannot read: pairing would hand it on. Re-found the vault or restore a backup.',
   );
-  await expect(button(page, 'Pair a device…')).toHaveCount(0);
+  await expect(button(page, 'Pair a device')).toHaveCount(0);
   await expect(page.getByTestId('readmit-device')).toContainText(
     'This device holds a record it cannot read: re-admission would hand it on. Re-found the vault or restore a backup.',
   );

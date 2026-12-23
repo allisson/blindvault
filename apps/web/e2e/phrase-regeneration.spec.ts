@@ -110,13 +110,13 @@ test('regenerates the Recovery Phrase, keeping the vault, and asks for a new bac
   expect(newId).not.toBe(oldId);
   await expect(
     done.getByText(
-      'The new phrase is not on your other devices yet: they receive it when they sync with this one, and until then their backups open only with the previous phrase.',
+      'The new phrase is not on your other devices yet: they receive it when they sync with this one, and until then their backups open only with the old phrase.',
       { exact: true },
     ),
   ).toBeVisible();
   await expect(
     done.getByText(
-      'Backups made before now open only with the previous phrase. Make a new backup now.',
+      'Backups made before now open only with the old phrase. Make a new backup now.',
       { exact: true },
     ),
   ).toBeVisible();
@@ -141,7 +141,7 @@ test('regenerates the Recovery Phrase, keeping the vault, and asks for a new bac
   await expect(headline).toContainText('No recent copy opens with the current phrase');
   await expect(headline).toContainText(/The backup from .+ asks for the previous 24 words\./);
   await expect(page.getByTestId('copies-backup')).toContainText(
-    'before the current phrase. Keep the previous phrase while you keep that file.',
+    'before the current phrase. Keep the old phrase while you keep that file.',
   );
   // The export names the new phrase.
   await backButton(page).click();

@@ -12,7 +12,7 @@ import { type Navigation } from '../app/nav';
 import { shortDate } from '../app/short-date';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
-import { Button, LockState, PAGE, SCREEN_TITLE, UpdateEntry } from './components';
+import { Badge, Button, LockState, PAGE, SCREEN_TITLE, UpdateEntry } from './components';
 import { useLayout, useSitePasskeysOff } from './hooks';
 import { Icon } from './icons';
 import { useWarnings, warningText } from './StorageState';
@@ -280,7 +280,7 @@ function useNotices(
                   nav.openMain({ name: 'settings', page: 'sitePasskeys' });
                 }}
               >
-                <Icon name="globe" className="me-2" />
+                <Icon name="app-window" className="me-2" />
                 {m.vault.sitePasskeysOpen}
               </Button>
               <Button
@@ -305,7 +305,7 @@ function useNotices(
 }
 
 function countText(m: Messages, n: number): string {
-  return n === 1 ? m.shell.noticesOne : format(m.shell.noticesMany, { n: String(n) });
+  return format(m.shell.noticesCount, { n: String(n) });
 }
 
 /** The Notices screen: every notice in a card (D316). */
@@ -351,16 +351,13 @@ function useLive(controller: VaultController) {
   );
   const total = useSyncExternalStore(controller.subscribe, () => controller.meshTotal);
   if (stage?.kind === 'synced' && stage.live && peer)
-    return { automatic: false, names: peer.name, unseen: stage.unseen };
-  if (automatic !== '')
-    return { automatic: true, names: automatic, unseen: total?.unseen ?? false };
+    return { names: peer.name, unseen: stage.unseen };
+  if (automatic !== '') return { names: automatic, unseen: total?.unseen ?? false };
   return undefined;
 }
 
 function liveText(m: Messages, live: NonNullable<ReturnType<typeof useLive>>): string {
-  return live.automatic
-    ? format(m.shell.automatic, { names: live.names })
-    : format(m.shell.live, { name: live.names });
+  return format(m.shell.live, { name: live.names });
 }
 
 function useLastBackup(session: VaultSession): string {
@@ -373,51 +370,31 @@ function useLastBackup(session: VaultSession): string {
       });
 }
 
-/** The live sync's line with its two actions: Show opens Devices, End ends it, or every automatic one. */
+/** The live sync's line, which opens Devices, where End is (D369). */
 function LiveLine({
-  controller,
   nav,
   live,
 }: {
-  readonly controller: VaultController;
   readonly nav: Navigation;
   readonly live: NonNullable<ReturnType<typeof useLive>>;
 }) {
   const m = useLanguage().messages;
   return (
-    <div className="flex flex-col gap-1" data-testid="live-sync">
-      <p role="status" className="flex items-start gap-2 text-fg">
-        <span className="flex h-5 shrink-0 items-center text-success">
-          <Icon name="refresh-cw" className="size-4" />
+    <div role="status" data-testid="live-sync">
+      <button
+        type="button"
+        className="-mx-1 flex min-h-7 pointer-coarse:min-h-11 w-[calc(100%+0.5rem)] items-center gap-2 rounded-control px-1 text-start text-fg hover:underline"
+        onClick={() => {
+          nav.openSettings('devices');
+        }}
+        data-testid="live-sync-show"
+      >
+        <Icon name="refresh-cw" className="size-4 shrink-0 text-success" />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span>{liveText(m, live)}</span>
+          {live.unseen ? <span className="text-xs">{m.sync.liveNotices}</span> : null}
         </span>
-        <span className="min-w-0">{liveText(m, live)}</span>
-      </p>
-      {live.unseen ? <p className="ps-6 text-xs">{m.sync.liveNotices}</p> : null}
-      <div className="flex gap-1 ps-4">
-        <Button
-          small
-          variant="quiet"
-          className="px-2!"
-          onClick={() => {
-            nav.openSettings('devices');
-          }}
-          data-testid="live-sync-show"
-        >
-          {m.sync.liveShow}
-        </Button>
-        <Button
-          small
-          variant="quiet"
-          className="px-2!"
-          onClick={() => {
-            if (live.automatic) controller.endMesh();
-            else controller.cancelSync();
-          }}
-          data-testid="live-sync-end"
-        >
-          {m.sync.liveEnd}
-        </Button>
-      </div>
+      </button>
     </div>
   );
 }
@@ -455,7 +432,7 @@ export function StatusCard({
       {warn ? (
         <button
           type="button"
-          className="-mx-1 flex min-h-10 pointer-coarse:min-h-11 items-center gap-2 rounded-control px-1 text-start font-semibold hover:underline"
+          className="-mx-1 flex min-h-7 pointer-coarse:min-h-11 items-center gap-2 rounded-control px-1 text-start font-semibold hover:underline"
           onClick={() => {
             nav.openMain({ name: 'notices' });
           }}
@@ -467,11 +444,11 @@ export function StatusCard({
         </button>
       ) : null}
       {notices[0] ? <p>{notices[0].summary}</p> : null}
-      {live ? <LiveLine controller={controller} nav={nav} live={live} /> : null}
+      {live ? <LiveLine nav={nav} live={live} /> : null}
       <UpdateEntry className="-mx-1 px-1" />
       <button
         type="button"
-        className="-mx-1 flex min-h-10 pointer-coarse:min-h-11 items-center gap-2 rounded-control px-1 text-start hover:underline"
+        className="-mx-1 flex min-h-7 pointer-coarse:min-h-11 items-center gap-2 rounded-control px-1 text-start hover:underline"
         onClick={() => {
           nav.openSettings('copies');
         }}
@@ -524,7 +501,7 @@ export function StatusLine({
         ) : null}
         {live ? (
           <div className="rounded-card bg-subtle px-3 py-2 text-copy">
-            <LiveLine controller={controller} nav={nav} live={live} />
+            <LiveLine nav={nav} live={live} />
           </div>
         ) : null}
       </>
@@ -578,7 +555,7 @@ export function StatusPill({
     return (
       <button
         type="button"
-        className="flex min-h-10 pointer-coarse:min-h-11 min-w-0 items-center gap-2 rounded-full bg-subtle px-3 text-sm font-semibold text-success"
+        className="flex min-h-10 pointer-coarse:min-h-11 min-w-0 items-center"
         onClick={() => {
           nav.openSettings('devices');
         }}
@@ -587,8 +564,10 @@ export function StatusPill({
         title={liveText(m, live)}
         data-testid="status-pill"
       >
-        <Icon name="refresh-cw" className="size-4 shrink-0" />
-        <span className="truncate">{liveText(m, live)}</span>
+        <Badge tone="success" className="flex min-w-0 items-center gap-2">
+          <Icon name="refresh-cw" className="size-4 shrink-0" />
+          <span className="truncate">{liveText(m, live)}</span>
+        </Badge>
       </button>
     );
   }

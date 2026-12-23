@@ -105,7 +105,7 @@ test('lists the weak and the repeated passwords, and leaves nothing behind (CRYP
   await openSettingsPage(page, 'health');
   await finished(page);
   await expect(health(page)).toContainText('No weak or repeated password');
-  await expect(health(page)).toContainText('Logins with a password checked: 1.');
+  await expect(health(page)).toContainText('1 login with a password checked.');
   await audit(page, 'Password health, nothing to fix');
 
   await newLogin(page, 'Forum', WEAK);
@@ -124,7 +124,7 @@ test('lists the weak and the repeated passwords, and leaves nothing behind (CRYP
   await openSettingsPage(page, 'health');
   await finished(page);
   const repeated = page.getByTestId('health-repeated');
-  await expect(repeated).toContainText('Logins with the same password: 2');
+  await expect(repeated).toContainText('Same password in 2 logins');
   await expect(repeated.getByRole('listitem')).toHaveCount(2);
   await expect(repeated).toContainText('Atlas');
   await expect(repeated).toContainText('Lantern Mail');
@@ -132,7 +132,7 @@ test('lists the weak and the repeated passwords, and leaves nothing behind (CRYP
   await expect(weak.getByRole('listitem')).toHaveCount(1);
   await expect(weak).toContainText('Forum');
   await expect(page.getByTestId('health-checked')).toHaveText(
-    'Logins with a password checked: 4. The trash is left out.',
+    '4 logins with a password checked. The trash is left out.',
   );
   await audit(page, 'Password health, both lists');
 

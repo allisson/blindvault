@@ -73,7 +73,7 @@ for (const [layout, width] of WIDTHS) {
       // Pairing: A's text, B's answer, the SAS on both, then each side's result.
       await createVault(a, PASSWORD_A);
       await devices(a);
-      await button(a, 'Pair a device…').click();
+      await button(a, 'Pair a device').click();
       await audit(a, 'the pairing password');
       await checkSameNetwork(a);
       await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
@@ -159,7 +159,8 @@ for (const [layout, width] of WIDTHS) {
       await expect(a.getByTestId('live-sync')).toBeVisible();
       await audit(a, 'the live sync in the vault');
 
-      await a.getByTestId('live-sync-end').click();
+      await a.getByTestId('live-sync-show').click();
+      await a.getByTestId('device-end').click();
       await expect(b.getByTestId('sync-failed')).toHaveAttribute('data-reason', 'ended', {
         timeout: 30_000,
       });

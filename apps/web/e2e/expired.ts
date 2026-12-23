@@ -20,7 +20,7 @@ export async function expirePairing(page: Page, password: string): Promise<void>
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
   await toList(page);
   await openDevices(page);
-  await page.getByRole('button', { name: 'Pair a device…', exact: true }).click();
+  await page.getByRole('button', { name: 'Pair a device', exact: true }).click();
   await checkSameNetwork(page);
   await fillPassword(page.getByTestId('invite-password'), password);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();

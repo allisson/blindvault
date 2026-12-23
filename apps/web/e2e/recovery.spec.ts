@@ -97,7 +97,7 @@ test('says what is left if this device is lost, from the last backup line and Se
   await expect(backup).toContainText(
     'Made on this device on Mar 4, 2026. It opens with the current phrase.',
   );
-  await expect(backup).not.toContainText('Items changed');
+  await expect(backup).not.toContainText('changed since then');
   await audit(page, 'Recovery, a recent backup');
   await backButton(page).click();
   await expect(page.getByTestId('settings-copies')).toContainText('There is another recent copy');
@@ -115,7 +115,7 @@ test('says what is left if this device is lost, from the last backup line and Se
   await later(page, T0 + DAY);
   await newItem(page, 'Harbor');
   await page.getByTestId('status-backup').click();
-  await expect(backup).toContainText('Items changed since then: 1');
+  await expect(backup).toContainText('1 item changed since then.');
   await later(page, T0 + 31 * DAY);
   await openSettingsPage(page, 'copies');
   await expect(headline).toContainText('Only this device has the recent data');

@@ -89,7 +89,7 @@ function FactCard({
       className="flex min-w-0 flex-col gap-4 rounded-card border border-line bg-raised p-5"
     >
       <div className="flex items-center gap-3">
-        <Tile icon={icon} tone="neutral" />
+        <Tile icon={icon} tone="card" />
         <h2 id={id} className="text-heading">
           {title}
         </h2>

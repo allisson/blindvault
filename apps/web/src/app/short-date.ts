@@ -14,6 +14,18 @@ export function shortDate(
     : datedYear(language, date);
 }
 
+/**
+ * That date and its time, which tells two syncs of one day apart (D226), today by its name:
+ * "today, 2:10 PM" and "hoje, 14:10" (D369).
+ */
+export function dayTime(language: string, at: number, now: number = Date.now()): string {
+  const today = new Date(at).toDateString() === new Date(now).toDateString();
+  const day = today
+    ? new Intl.RelativeTimeFormat(language, { numeric: 'auto' }).format(0, 'day')
+    : shortDate(language, at, now);
+  return `${day}, ${new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(at)}`;
+}
+
 /** The same with its year always: "Nov 27, 2026" and "27 nov. 2026" (D368). */
 export function datedYear(language: string, at: number | Date): string {
   return write(language, new Date(at), { day: 'numeric', month: 'short', year: 'numeric' });

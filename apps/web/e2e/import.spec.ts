@@ -55,12 +55,12 @@ async function preview(page: Page) {
   await page.getByTestId('file-continue').click();
   const shown = page.getByTestId('import-preview');
   await expect(shown).toContainText(
-    /Items to import into a new folder, Imported from Bitwarden .+: 2\./,
+    /2 items to import into a new folder, Imported from Bitwarden .+\./,
   );
   await expect(shown).toContainText(
-    'Entries skipped, unreadable or above the size limit of an item: 0.',
+    '0 entries skipped, unreadable or above the size limit of an item.',
   );
-  await expect(shown).toContainText('Attachments dropped: 0.');
+  await expect(shown).toContainText('0 attachments dropped.');
   // No file password: the wizard counts three steps (D253).
   await expect(page.getByTestId('wizard-step')).toHaveText('Step 2 of 3: Check what comes in');
 }
@@ -83,7 +83,7 @@ test('imports a Bitwarden export into a landing folder in one commit, after a pr
   await preview(page);
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
-    /Items imported into Imported from Bitwarden .+: 2\./,
+    /2 items imported into Imported from Bitwarden .+\./,
   );
   await expect(page.getByTestId('import-result')).toContainText('Delete bitwarden_export.json now');
 
@@ -130,13 +130,13 @@ test('imports the real Bitwarden export with its passkey, and stores none of its
   await page.getByTestId('file-continue').click();
   const shown = page.getByTestId('import-preview');
   await expect(shown).toContainText(
-    /Items to import into a new folder, Imported from Bitwarden .+: 4\./,
+    /4 items to import into a new folder, Imported from Bitwarden .+\./,
   );
-  await expect(shown).toContainText('Passkeys imported: 1.');
+  await expect(shown).toContainText('1 passkey imported.');
   await expect(page.getByTestId('import-passkeys-counter')).toHaveCount(0);
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
-    /Items imported into Imported from Bitwarden .+: 4\./,
+    /4 items imported into Imported from Bitwarden .+\./,
   );
 
   await toList(page);
@@ -183,13 +183,13 @@ test('imports the real Proton Pass export with its two passkeys, and stores none
   await page.getByTestId('file-continue').click();
   const shown = page.getByTestId('import-preview');
   await expect(shown).toContainText(
-    /Items to import into a new folder, Imported from Proton Pass .+: 2\./,
+    /2 items to import into a new folder, Imported from Proton Pass .+\./,
   );
-  await expect(shown).toContainText('Passkeys imported: 2.');
+  await expect(shown).toContainText('2 passkeys imported.');
   await expect(page.getByTestId('import-passkeys-format')).toHaveCount(0);
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
-    /Items imported into Imported from Proton Pass .+: 2\./,
+    /2 items imported into Imported from Proton Pass .+\./,
   );
 
   await toList(page);
@@ -237,12 +237,12 @@ test('imports a Proton Pass attachment as its export code writes one, and stores
   await page.getByTestId('import-file').setInputFiles(file);
   await page.getByTestId('file-continue').click();
   const shown = page.getByTestId('import-preview');
-  await expect(shown).toContainText('Attachments imported: 1.');
-  await expect(shown).toContainText('Attachments dropped: 1.');
+  await expect(shown).toContainText('1 attachment imported.');
+  await expect(shown).toContainText('1 attachment dropped.');
   await expect(page.getByTestId('import-attachments-unlinked')).toHaveCount(0);
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
-    /Items imported into Imported from Proton Pass .+: 2\./,
+    /2 items imported into Imported from Proton Pass .+\./,
   );
 
   await toList(page);
@@ -295,17 +295,17 @@ test('imports the real Bitwarden zip with its attachments, and stores none of th
   await page.getByTestId('file-continue').click();
   const shown = page.getByTestId('import-preview');
   await expect(shown).toContainText(
-    /Items to import into a new folder, Imported from Bitwarden .+: 4\./,
+    /4 items to import into a new folder, Imported from Bitwarden .+\./,
   );
-  await expect(shown).toContainText('Attachments imported: 3.');
-  await expect(shown).toContainText('Passkeys imported: 1.');
+  await expect(shown).toContainText('3 attachments imported.');
+  await expect(shown).toContainText('1 passkey imported.');
   await expect(page.getByTestId('import-attachments-unlinked')).toContainText(
-    'Attachments not imported, since the file does not show which item holds them: 2. attachments/Twin/twin.txt, attachments/Twin_1/twin.txt',
+    '2 attachments not imported, since the file does not show which item holds them. attachments/Twin/twin.txt, attachments/Twin_1/twin.txt',
   );
   await expect(page.getByTestId('import-attachments-size')).toHaveCount(0);
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
-    /Items imported into Imported from Bitwarden .+: 4\./,
+    /4 items imported into Imported from Bitwarden .+\./,
   );
 
   await toList(page);
@@ -366,14 +366,14 @@ test('imports the real 1Password export with its Document and attachments, and s
   await page.getByTestId('file-continue').click();
   const shown = page.getByTestId('import-preview');
   await expect(shown).toContainText(
-    /Items to import into a new folder, Imported from 1Password .+: 3\./,
+    /3 items to import into a new folder, Imported from 1Password .+\./,
   );
-  await expect(shown).toContainText('Attachments imported: 3.');
+  await expect(shown).toContainText('3 attachments imported.');
   await expect(page.getByTestId('import-attachments-unlinked')).toHaveCount(0);
   await expect(page.getByTestId('import-attachments-size')).toHaveCount(0);
   await page.getByTestId('import-confirm').click();
   await expect(page.getByTestId('import-result').getByRole('status')).toContainText(
-    /Items imported into Imported from 1Password .+: 3\./,
+    /3 items imported into Imported from 1Password .+\./,
   );
 
   await toList(page);

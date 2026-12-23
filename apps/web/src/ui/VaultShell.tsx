@@ -220,7 +220,7 @@ function Header({
           )}
         </Button>
       ) : null}
-      {mobile ? null : <Brand />}
+      {mobile ? null : <Brand mark={false} />}
       {mobile ? null : <span className="flex-1" />}
       {mobile ? null : <StatusPill controller={controller} session={session} nav={nav} />}
       {mobile ? (

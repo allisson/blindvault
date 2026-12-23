@@ -67,7 +67,7 @@ async function addItem(page: Page, title: string): Promise<void> {
 /** Settings › Devices › Re-admission, same network only; `first` shows its text first. */
 async function startReadmission(page: Page, first: boolean): Promise<void> {
   await openSettingsPage(page, 'devices');
-  await button(page, 'Re-admit a device…').click();
+  await button(page, 'Re-admit a device').click();
   await checkSameNetwork(page.getByTestId('readmit-device'));
   await page.getByTestId(first ? 'readmission-first' : 'readmission-paste').click();
   await page.getByTestId('readmission-continue').click();
@@ -171,7 +171,7 @@ test('a pairing answered by a device of the vault is refused, and a restored dev
 
   // A invites; B answers from its re-admission, as a device that already holds the vault.
   await openSettingsPage(a, 'devices');
-  await button(a, 'Pair a device…').click();
+  await button(a, 'Pair a device').click();
   await checkSameNetwork(a);
   await fillPassword(a.getByTestId('invite-password'), PASSWORD_A);
   await button(a, 'Continue').click();
@@ -195,7 +195,7 @@ test('a pairing answered by a device of the vault is refused, and a restored dev
   await button(b, 'Cancel').click();
 
   // B, restored and unregistered, pairs a new device C: the others know neither yet.
-  await button(b, 'Pair a device…').click();
+  await button(b, 'Pair a device').click();
   await checkSameNetwork(b.getByTestId('invite'));
   await fillPassword(b.getByTestId('invite-password'), PASSWORD_B);
   await button(b, 'Continue').click();
