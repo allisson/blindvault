@@ -302,6 +302,7 @@ async function capture(c: Capture, site: Site): Promise<void> {
   await c.part(['confirm-locked'], async () => {
     // The popup's Lock locks the session host and closes the popup.
     const popup = c.track(await d.open(popupUrl));
+    await waitFor(d, popup, button('Lock'));
     await d.click(popup, button('Lock'));
     await waitFor(d, host, tid('unlock-password'));
     await d.close(popup);
