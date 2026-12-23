@@ -138,8 +138,8 @@ for (const [layout, width] of WIDTHS) {
       - region "Items":
         - searchbox "Search"${steps(3, '        ')}`
         : `
-      - region "Items":
-        - heading "Items" [level=2]
+      - region "All items":
+        - heading "All items" [level=2]
         - searchbox "Search"
         - paragraph: No items yet.
       - region "Details":${steps(2, '        ')}`,
@@ -290,7 +290,7 @@ for (const [layout, width] of WIDTHS) {
     await button(page, 'Copy password: Harbor').click();
     await expect(body).toMatchAriaSnapshot(`
       - main:
-        - region "Items":
+        - region "${layout === 'mobile' ? 'Items' : 'All items'}":
           - list:
             - listitem:
               - button "Harbor"
@@ -309,7 +309,7 @@ for (const [layout, width] of WIDTHS) {
     await toList(page);
     if (layout !== 'desktop') await page.getByTestId('type-pill').click();
     await expect(main).toMatchAriaSnapshot(`
-      - region "Items":${layout === 'desktop' ? '' : '\n        - button "Types" [expanded]'}
+      - region "${layout === 'mobile' ? 'Items' : 'All items'}":${layout === 'desktop' ? '' : '\n        - button "Types" [expanded]'}
         - group "Filter by type":
           - button ${layout === 'desktop' ? '"All 2"' : '"All types"'} [pressed]
           - button ${layout === 'desktop' ? '"Login 1"' : '"Login"'}

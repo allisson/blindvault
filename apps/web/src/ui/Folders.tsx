@@ -446,11 +446,11 @@ export function TrashedFolder({
   const folder = session.folder(id);
   const restorable = session.writable && folder?.readOnly === undefined;
   return (
-    <div className="flex flex-col gap-1 px-2 py-1">
+    <div className="flex flex-col gap-1 py-2 sm:px-3">
       <div className="flex flex-wrap items-center gap-3">
         <span
           aria-hidden="true"
-          className="flex size-9 shrink-0 items-center justify-center rounded-card border border-line bg-subtle text-muted"
+          className="flex size-10 shrink-0 items-center justify-center rounded-control border border-line bg-subtle text-muted"
         >
           <Icon name="folder" />
         </span>

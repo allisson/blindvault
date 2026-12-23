@@ -32,7 +32,6 @@ The rows that rule does not cover go with the changes that ship it in v1.5.0.
 | `Aparelhos`, `Aparelhos-celular`, `Aparelhos-um` | "Parear aparelho", "Reconectar um aparelho" | "Parear um aparelho…", "Reconectar um aparelho…" | The other device's instructions quote the buttons |
 | `Aparelhos-celular` | "hoje, 14:10" | The date | Recorded with the Devices screen (#426) |
 | `Aparelhos-um` | A short notice | The full storage warning | No warning is shortened (D361) |
-| All with a list | Neutral avatars | Colored avatars with the template's icon | D246 |
 | `Recuperacao-tablet` | No Back | Back, and the notices | Leaving the page would take the drawer (D365) |
 | `Item-favorito` | No Lock, the actions beside Back | Lock beside Back, the actions under the title | Lock is a phone's sign that the vault is open (D365) |
 | `Lista-celular`, `Favoritos-vazio` | Nothing beside the search | Select, and a folder's menu | The canvas has no place for them, and the title's line has no room beside Lock and New item (D347, D365) |
@@ -40,13 +39,12 @@ The rows that rule does not cover go with the changes that ship it in v1.5.0.
 | All | Light borders on fields and on buttons with an icon alone | Darker borders | A control its text does not name needs an edge of 3:1 (section 13.7, D369) |
 | All on a touch screen | Fields of 15 px | 16 px | iOS zooms the page into a smaller field (D369) |
 | `Popup` | 380 px wide, the site beside "Nesta página" | 320 px, no site | The popup's width is settled (D313, D315), and has no room for it |
-| `Lista`, `Item-repetida` | "Todos os itens" over the list, "Ctrl K" | "Itens", with Select beside New item, "Ctrl/⌘ K" | Selection is reached from the list's head (D347); the shortcut is not the same on a Mac |
+| `Lista`, `Item-repetida` | New item alone in the list's head | Select beside it | Selection is reached from there (D347) |
 | `Item-repetida` | "Repetida" beside the masked password | Beside the field's label | A revealed password can take the whole line |
 | `Configuracoes` | An eye, a globe, a clock, two arrows and two devices for Appearance, Language, Locking, Merge and This device | A palette, the languages icon, a timer, a merge and a drive | Each icon says what its row does (D368) |
 | `Configuracoes` | "Sobre o BlindVault" alone | The version beside it | Seen without opening the page (D368) |
 | `Aparelhos` | The retired devices as an underlined link | The text with a chevron | It opens a screen, as every row with a chevron (D368) |
 | `Popup` | The copy icon and a key | A person and a key; New login in the header | Two copies need two icons; a login is created from the popup (D368) |
-| `Lista`, `Item-repetida` | Copy on the open item's row alone | On every login | A password is copied without opening its item (D368) |
 | `Lista`, `Item-repetida` | Four types | Developer credential too, by its whole name | The canvas has no item of it (D368) |
 | `Main`, `Lista` and the other desktop artboards | A live sync's line alone | Show and End under it | A sync is ended from any screen (D368) |
 | `Recuperacao-tablet` | The app's name alone | The logo beside it | The same header on every tablet screen (D368) |

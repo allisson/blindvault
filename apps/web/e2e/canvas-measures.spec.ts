@@ -55,6 +55,36 @@ test('the shared components have the measures of the canvas on a computer', asyn
   await same(page.getByTestId('lock-state'), 'chip', [...TEXT, 'height', 'padding-left']);
   expect((await page.getByRole('complementary').boundingBox())?.width).toBe(248);
 
+  // The list and the item (D369). An avatar is a tile, an item's name the row's 15 px of 600.
+  for (const title of ['Harbor', 'Lantern Mail']) {
+    await button(page, 'New item').click();
+    await button(page, 'Login').click();
+    await page.getByTestId('item-title').fill(title);
+    await page.getByTestId('input-Password').fill('Tulip-Orbit-5528-Granite');
+    await button(page, 'Save').click();
+    await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+  }
+  const list = page.getByRole('region', { name: 'All items' });
+  // The column's 372 px, less its line.
+  expect((await list.boundingBox())?.width).toBe(371);
+  const rows = list.getByRole('listitem');
+  expect((await rows.first().boundingBox())?.height).toBe(58);
+  const TILE = [...TEXT, 'width', 'height', 'border-top-left-radius'];
+  await same(rows.first().locator('[aria-hidden="true"]').first(), 'tile', TILE);
+  // Copy on the open item's row; on another, under the pointer or the focus.
+  const copy = (name: string) => button(page, `Copy password: ${name}`);
+  await page.mouse.move(1000, 700);
+  await expect(copy('Lantern Mail')).toHaveCSS('opacity', '1');
+  await expect(copy('Harbor')).toHaveCSS('opacity', '0');
+  // Unseen, it takes no room from the title.
+  await expect(copy('Harbor')).toHaveCSS('position', 'absolute');
+  await button(page, 'Harbor').hover();
+  await expect(copy('Harbor')).toHaveCSS('opacity', '1');
+  await page.mouse.move(1000, 700);
+  await expect(copy('Harbor')).toHaveCSS('opacity', '0');
+  await button(page, 'Harbor').focus();
+  await expect(copy('Harbor')).toHaveCSS('opacity', '1');
+
   await openSettings(page);
   await same(page.getByRole('heading', { name: 'Settings', exact: true }), 'h1', TEXT);
 

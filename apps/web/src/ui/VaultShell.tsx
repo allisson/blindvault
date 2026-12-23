@@ -13,7 +13,7 @@ import {
 import { type VaultController } from '../app/controller';
 import { type Navigation, type Screen, isDetail, isList, isMain } from '../app/nav';
 import { SearchIndex } from '../app/search';
-import { newItemShortcut } from '../app/shortcuts';
+import { commandKey, newItemShortcut } from '../app/shortcuts';
 import { platform } from '../platform';
 import { useMessages } from '../i18n/context';
 import { format } from '../i18n/messages';
@@ -343,7 +343,7 @@ export function VaultShell({
     onClick: () => {
       controller.lock();
     },
-    title: 'Ctrl/⌘ + Shift + L',
+    title: `${commandKey(navigator.userAgent)} + Shift + L`,
     'aria-keyshortcuts': 'Control+Shift+L Meta+Shift+L',
   };
 
@@ -403,7 +403,7 @@ export function VaultShell({
   // a time, scrolled with the status line between the header and the bottom bar.
   const fill = !mobile && (main || !ready);
   const panes = {
-    desktop: 'grid min-h-0 grid-cols-[22rem_1fr] grid-rows-[minmax(0,1fr)]',
+    desktop: 'grid min-h-0 grid-cols-[23.25rem_1fr] grid-rows-[minmax(0,1fr)]',
     tablet: 'grid min-h-0 grid-cols-[18rem_1fr] grid-rows-[minmax(0,1fr)]',
     mobile: 'flex flex-col',
   }[layout];

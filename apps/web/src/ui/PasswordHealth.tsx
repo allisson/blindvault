@@ -57,7 +57,7 @@ function Rows({ logins, nav }: { readonly logins: readonly Login[]; readonly nav
     <ul className="mx-4 divide-y divide-line">
       {logins.map(({ id, item }) => (
         <li key={id.join()} className="flex items-center gap-3 py-3">
-          <Avatar title={item.title} templateId={item.templateId} />
+          <Avatar title={item.title} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="font-medium break-words">{item.title}</span>
             <span className="text-sm break-words text-muted">{subtitle(item)}</span>

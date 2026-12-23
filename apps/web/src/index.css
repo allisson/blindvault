@@ -45,18 +45,6 @@
   --color-info-text: var(--bv-info-text);
   --color-success: var(--bv-success);
   --color-success-soft: var(--bv-success-soft);
-  --color-avatar-1: var(--bv-avatar-1);
-  --color-avatar-1-ink: var(--bv-avatar-1-ink);
-  --color-avatar-2: var(--bv-avatar-2);
-  --color-avatar-2-ink: var(--bv-avatar-2-ink);
-  --color-avatar-3: var(--bv-avatar-3);
-  --color-avatar-3-ink: var(--bv-avatar-3-ink);
-  --color-avatar-4: var(--bv-avatar-4);
-  --color-avatar-4-ink: var(--bv-avatar-4-ink);
-  --color-avatar-5: var(--bv-avatar-5);
-  --color-avatar-5-ink: var(--bv-avatar-5-ink);
-  --color-avatar-6: var(--bv-avatar-6);
-  --color-avatar-6-ink: var(--bv-avatar-6-ink);
 
   /* Instrument Sans for text, IBM Plex Mono for secrets, codes, hashes and the phrase (D316). */
   --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
@@ -177,20 +165,6 @@
   --bv-success: #156339;
   --bv-success-soft: #e4f4ec;
 
-  /* The six avatar pairs of the list row and the item header (D246). */
-  --bv-avatar-1: #dbeafe;
-  --bv-avatar-1-ink: #1e3a8a;
-  --bv-avatar-2: #dcfce7;
-  --bv-avatar-2-ink: #14532d;
-  --bv-avatar-3: #fef3c7;
-  --bv-avatar-3-ink: #78350f;
-  --bv-avatar-4: #fce7f3;
-  --bv-avatar-4-ink: #831843;
-  --bv-avatar-5: #ede9fe;
-  --bv-avatar-5-ink: #4c1d95;
-  --bv-avatar-6: #ccfbf1;
-  --bv-avatar-6-ink: #134e4a;
-
   --bv-accent: #2563eb;
   --bv-accent-hover: #2157cf;
   --bv-accent-ink: #ffffff;
@@ -226,20 +200,6 @@
   --bv-info-text: #f0f9ff;
   --bv-success: #6bd9a3;
   --bv-success-soft: #0f2a1d;
-
-  /* The six avatar pairs of the list row and the item header (D246). */
-  --bv-avatar-1: #1e3a8a;
-  --bv-avatar-1-ink: #dbeafe;
-  --bv-avatar-2: #14532d;
-  --bv-avatar-2-ink: #dcfce7;
-  --bv-avatar-3: #78350f;
-  --bv-avatar-3-ink: #fef3c7;
-  --bv-avatar-4: #831843;
-  --bv-avatar-4-ink: #fce7f3;
-  --bv-avatar-5: #4c1d95;
-  --bv-avatar-5-ink: #ede9fe;
-  --bv-avatar-6: #134e4a;
-  --bv-avatar-6-ink: #ccfbf1;
 }
 
 /*

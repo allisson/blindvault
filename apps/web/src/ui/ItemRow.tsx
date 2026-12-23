@@ -1,24 +1,14 @@
 import { type Item, isFavorite } from '@blindvault/vault';
 import { type MouseEvent, useId } from 'react';
 
-import { avatar, rowPassword, subtitle } from '../app/row';
+import { initial, rowPassword, subtitle } from '../app/row';
 import { useMessages } from '../i18n/context';
 import { type Messages } from '../i18n/messages';
 import { Button, TARGET } from './components';
 import { Icon, type IconName } from './icons';
 
-// The list row (D246): an avatar, the title, a subtitle of non-secret fields and Copy for a
+// The list row (D246, D369): an avatar, the title, a subtitle of non-secret fields and Copy for a
 // password. Nothing secret is rendered (CRYPTO-INV-024): Copy holds the password in its handler.
-
-/** The six avatar pairs, as literal classes so Tailwind generates them. */
-const AVATAR = [
-  'bg-avatar-1 text-avatar-1-ink',
-  'bg-avatar-2 text-avatar-2-ink',
-  'bg-avatar-3 text-avatar-3-ink',
-  'bg-avatar-4 text-avatar-4-ink',
-  'bg-avatar-5 text-avatar-5-ink',
-  'bg-avatar-6 text-avatar-6-ink',
-] as const;
 
 export const TEMPLATE_ICON: Record<keyof Messages['templates'], IconName> = {
   login: 'key-round',
@@ -34,28 +24,20 @@ export type Template = keyof Messages['templates'];
 
 export const known = (id: string): id is Template => Object.hasOwn(TEMPLATE_ICON, id);
 
-/** A title's initial on its color pair, with the template's icon in a corner. Decorative. */
+/** A title's initial, on a neutral ground in a list and on the accent's over an item (D369). Decorative. */
 export function Avatar({
   title,
-  templateId,
   large = false,
 }: {
   readonly title: string;
-  readonly templateId?: string | undefined;
   readonly large?: boolean;
 }) {
-  const { initial, color } = avatar(title);
   return (
     <span
       aria-hidden="true"
-      className={`relative grid shrink-0 place-items-center rounded-card font-semibold ${large ? 'size-14 text-2xl' : 'size-9'} ${AVATAR[color] ?? AVATAR[0]}`}
+      className={`grid shrink-0 place-items-center font-bold ${large ? 'size-14 rounded-card bg-accent-soft text-[1.375rem] text-accent-text' : 'size-10 rounded-control border border-line bg-subtle text-touch text-action'}`}
     >
-      {initial}
-      {templateId !== undefined && known(templateId) ? (
-        <span className="absolute -end-1 -bottom-1 grid size-4.5 place-items-center rounded-control bg-raised text-muted ring-1 ring-line">
-          <Icon name={TEMPLATE_ICON[templateId]} className="size-3!" />
-        </span>
-      ) : null}
+      {initial(title)}
     </span>
   );
 }
@@ -89,7 +71,7 @@ export function ItemRow({
   const favorite = item !== undefined && isFavorite(item);
   const described = [favorite ? `${id}f` : '', sub ? id : ''].filter((x) => x !== '').join(' ');
   return (
-    <div className="flex items-center gap-1 rounded-control pe-1 hover:bg-subtle has-aria-[current]:bg-accent-soft has-aria-checked:bg-accent-soft">
+    <div className="group/row relative flex min-h-[3.625rem] items-center gap-1 rounded-[0.75rem] hover:bg-subtle has-aria-[current]:bg-accent-soft has-aria-checked:bg-accent-soft sm:pe-3">
       <button
         type="button"
         aria-current={selected && !mark ? 'true' : undefined}
@@ -97,18 +79,18 @@ export function ItemRow({
         aria-checked={mark ? mark.checked : undefined}
         data-row
         aria-describedby={described === '' ? undefined : described}
-        className={`${TARGET} flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 text-left text-copy`}
+        className={`${TARGET} flex min-w-0 flex-1 items-center gap-3 rounded-[0.75rem] py-2 text-left text-copy sm:ps-3`}
         onClick={onSelect}
       >
         {mark ? (
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center">
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center">
             <Icon
               name={mark.checked ? 'square-check' : 'square'}
               className={mark.checked ? 'text-accent-text' : 'text-muted'}
             />
           </span>
         ) : (
-          <Avatar title={name} templateId={item?.templateId} />
+          <Avatar title={name} />
         )}
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-2">
@@ -137,6 +119,9 @@ export function ItemRow({
         <Button
           small
           variant="quiet"
+          // With a mouse, seen on the open item's row and on the one under the pointer or the
+          // focus (D369); unseen, it takes no room from the title.
+          className="shrink-0 max-sm:px-2! pointer-fine:absolute pointer-fine:end-3 pointer-fine:opacity-0 pointer-fine:group-focus-within/row:static pointer-fine:group-focus-within/row:opacity-100 pointer-fine:group-hover/row:static pointer-fine:group-hover/row:opacity-100 pointer-fine:group-has-[[aria-current]]/row:static pointer-fine:group-has-[[aria-current]]/row:opacity-100"
           aria-label={`${m.vault.copyPassword}: ${name}`}
           title={m.vault.copyPassword}
           onClick={() => {

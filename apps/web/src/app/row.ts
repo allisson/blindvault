@@ -50,15 +50,13 @@ function first(text: string): string | undefined {
   return undefined;
 }
 
-/** The avatar: the title's first character and one of six color pairs, derived from the title. */
-export function avatar(title: string): { readonly initial: string; readonly color: number } {
-  let hash = 0;
-  for (const c of title) hash = (hash * 31 + (c.codePointAt(0) ?? 0)) >>> 0;
-  return { initial: (first(title) ?? '?').toUpperCase(), color: hash % 6 };
+/** The avatar's text: the title's first character. */
+export function initial(title: string): string {
+  return (first(title) ?? '?').toUpperCase();
 }
 
 /** The phone list's group of a title: its first letter without marks, or "#". */
 export function letter(title: string): string {
-  const initial = first(normalizeForSearch(title))?.toUpperCase() ?? '';
-  return /^\p{L}$/u.test(initial) ? initial : '#';
+  const head = first(normalizeForSearch(title))?.toUpperCase() ?? '';
+  return /^\p{L}$/u.test(head) ? head : '#';
 }
