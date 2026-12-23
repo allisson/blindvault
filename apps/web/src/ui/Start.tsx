@@ -121,7 +121,7 @@ function Locked({
   if (choice === 'erase') {
     return (
       <Card title={m.erase.title}>
-        <p className="text-sm">{m.erase.intro}</p>
+        <p className="text-copy">{m.erase.intro}</p>
         <EraseVault controller={controller} advice={{ kind: 'locked' }} onCancel={back} />
       </Card>
     );
@@ -133,7 +133,7 @@ function Locked({
           <Notice tone="warning" icon="triangle-alert">
             {m.replace.pairWarning}
           </Notice>
-          <p className="text-sm">{m.replace.retire}</p>
+          <p className="text-copy">{m.replace.retire}</p>
         </div>
         <JoinVault controller={controller} working={status === 'joining'} replace onCancel={back} />
       </Card>
@@ -239,7 +239,7 @@ export function Unlock({
     <Card title={m.unlock.title}>
       {eraseFailure ? (
         <div className="flex flex-wrap items-center gap-2" data-testid="erase-failure">
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-copy text-danger">
             {eraseFailureText(m, eraseFailure)}
           </p>
           <Button
@@ -278,7 +278,7 @@ export function Unlock({
             {m.keystore.unlock}
           </Button>
           {keystoreText ? (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-copy text-danger">
               {keystoreText}
             </p>
           ) : null}
@@ -339,7 +339,7 @@ export function Unlock({
               {m.unlock.passkey}
             </Button>
             {passkeyError ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-copy text-danger">
                 {passkeyError}
               </p>
             ) : null}
@@ -501,7 +501,7 @@ function NoVault({
     return (
       <Card title={m.start.installTitle}>
         <p className="text-muted">{m.start.installWhy}</p>
-        <p className="flex items-center gap-4 rounded-card border border-line bg-raised p-4 text-sm">
+        <p className="flex items-center gap-4 rounded-card border border-line bg-raised p-4 text-copy">
           <span
             aria-hidden="true"
             className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-text"
@@ -531,7 +531,7 @@ function NoVault({
   ) : (
     <div className="flex w-full max-w-[35rem] flex-col gap-6 px-6 pt-6 sm:px-0 sm:pt-0">
       <Brand />
-      <h1 className="text-[2rem] leading-[1.08] font-semibold tracking-[-0.03em] sm:text-[2.875rem]">
+      <h1 className="text-[2rem] leading-[1.08] text-heading tracking-[-0.03em] sm:text-[2.875rem]">
         {m.start.headline}
       </h1>
       <div className="flex flex-col gap-6" data-testid="no-server">
@@ -599,7 +599,7 @@ function NoVault({
         <div className="flex flex-col gap-2" data-testid="erased">
           <Notice>{m.erase.done}</Notice>
           {erased.kind === 'named' || erased.kind === 'locked' ? (
-            <p className="text-sm">{erasedAdvice}</p>
+            <p className="text-copy">{erasedAdvice}</p>
           ) : null}
           <Button
             variant="quiet"
@@ -729,7 +729,7 @@ function ExtensionHero() {
           {m.start.extension}
         </Badge>
       </div>
-      <h1 className="text-[2rem] leading-[1.08] font-semibold tracking-[-0.03em] sm:text-[2.875rem]">
+      <h1 className="text-[2rem] leading-[1.08] text-heading tracking-[-0.03em] sm:text-[2.875rem]">
         {m.start.extensionHeadline}
       </h1>
       <div className="flex flex-col gap-6" data-testid="no-server">

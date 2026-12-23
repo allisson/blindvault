@@ -132,7 +132,7 @@ for (const language of ['en', 'pt-BR'] as const) {
       expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth), id).toBe(true);
     }
     const sort = await page.getByTestId('sort-pill').boundingBox();
-    expect((sort?.x ?? 360) + (sort?.width ?? 360)).toBeLessThanOrEqual(360 - 16);
+    expect((sort?.x ?? 360) + (sort?.width ?? 360)).toBeLessThanOrEqual(360 - 18);
   });
 }
 

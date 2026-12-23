@@ -203,6 +203,7 @@ export function Popup({
           <div className="ms-auto flex shrink-0 items-center">
             {readOnly ? null : (
               <Button
+                small="always"
                 variant="quiet"
                 className="px-2!"
                 aria-label={m.items.new}
@@ -213,6 +214,7 @@ export function Popup({
               </Button>
             )}
             <Button
+              small="always"
               variant="quiet"
               className="px-2!"
               aria-label={m.popup.open}
@@ -222,6 +224,7 @@ export function Popup({
               <Icon name="external-link" />
             </Button>
             <Button
+              small="always"
               variant="quiet"
               className="inline-flex items-center gap-2 px-2!"
               onClick={() => {
@@ -239,7 +242,7 @@ export function Popup({
           <span className="grid size-12 place-items-center rounded-card bg-subtle text-muted">
             <Icon name="lock" className="size-6!" />
           </span>
-          <h1 className="text-lg font-semibold">{m.popup.locked}</h1>
+          <h1 className="text-title">{m.popup.locked}</h1>
           <p className="text-sm text-muted">{m.popup.lockedIntro}</p>
           <Button className="inline-flex w-full items-center justify-center gap-2" onClick={open}>
             <Icon name="external-link" />
@@ -281,6 +284,7 @@ export function Popup({
                     <CopyButtons item={item} columns={columns(matched)} copyField={copyField} />
                     {item.fields.some((f) => f !== 'totp') ? (
                       <Button
+                        small="always"
                         className="ms-1 shrink-0 px-3!"
                         onClick={() => {
                           fillItem(item.itemId);
@@ -352,7 +356,7 @@ export function Popup({
           <p
             key={copied.n}
             data-testid="toast"
-            className="flex w-full items-start gap-2 rounded-card bg-fg px-4 py-3 text-sm text-surface shadow-raised motion-safe:animate-enter"
+            className="flex w-full items-start gap-2 rounded-card bg-fg px-4 py-3 text-copy text-surface shadow-raised motion-safe:animate-enter"
           >
             <Icon name="check" className="mt-1 shrink-0" />
             {copied.text}
@@ -373,7 +377,7 @@ function Row({ item, children }: { readonly item: Found; readonly children: Reac
     <li className="flex items-center gap-3 py-2">
       <Avatar title={item.title} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm font-semibold break-words">
+        <span className="text-nav font-semibold break-words">
           {item.title}
           {item.favorite ? (
             <Icon
@@ -384,7 +388,7 @@ function Row({ item, children }: { readonly item: Found; readonly children: Reac
           ) : null}
         </span>
         {item.username === undefined ? null : (
-          <span className="truncate text-xs text-muted" title={item.username}>
+          <span className="truncate text-sm text-muted" title={item.username}>
             {item.username}
           </span>
         )}
@@ -422,6 +426,7 @@ function CopyButtons({
     const label = COPY[field].label(m);
     return (
       <Button
+        small="always"
         key={field}
         variant="quiet"
         className="inline-flex w-10 shrink-0 items-center justify-center p-0! text-muted enabled:hover:text-fg"

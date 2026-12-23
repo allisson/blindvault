@@ -138,14 +138,14 @@ export function ImportItems({
                 className="flex flex-col gap-2"
                 data-testid="import-source"
               >
-                <span id={sourceLabel} className="text-sm font-medium">
+                <span id={sourceLabel} className="text-label text-action">
                   {m.import.source}
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {SOURCES.map((s) => (
                     <label
                       key={s}
-                      className={`${TARGET} flex cursor-pointer items-center rounded-full border px-3 py-2 text-sm font-medium has-checked:border-accent has-checked:bg-accent-soft has-checked:text-accent-text has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus ${busy ? 'opacity-60' : ''} border-line bg-raised`}
+                      className={`${TARGET} flex cursor-pointer items-center rounded-full border px-3 py-2 text-copy font-medium has-checked:border-accent has-checked:bg-accent-soft has-checked:text-accent-text has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus ${busy ? 'opacity-60' : ''} border-line bg-raised`}
                     >
                       <input
                         type="radio"
@@ -277,7 +277,7 @@ export function ImportItems({
                 {m.import.plaintext}
               </Notice>
               {error ? (
-                <p role="alert" className="text-sm text-danger">
+                <p role="alert" className="text-copy text-danger">
                   {error}
                 </p>
               ) : null}
@@ -334,13 +334,13 @@ export function ImportItems({
                   </Button>
                 </WizardActions>
               ) : (
-                <p className="text-sm">{m.import.nothing}</p>
+                <p className="text-copy">{m.import.nothing}</p>
               )}
             </div>
           ) : null}
           {step.kind === 'done' ? (
             <div className="flex flex-col gap-2" data-testid="import-result">
-              <p role="status" className="flex gap-2 rounded-control bg-subtle px-3 py-2 text-sm">
+              <p role="status" className="flex gap-2 rounded-control bg-subtle px-3 py-2 text-copy">
                 <span className="flex h-5 items-center">
                   <Icon name="check" />
                 </span>

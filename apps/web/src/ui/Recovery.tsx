@@ -90,11 +90,11 @@ function FactCard({
     >
       <div className="flex items-center gap-3">
         <Tile icon={icon} tone="neutral" />
-        <h2 id={id} className="font-semibold">
+        <h2 id={id} className="text-heading">
           {title}
         </h2>
       </div>
-      <div className="flex flex-1 flex-col items-start gap-2 text-sm text-muted">{children}</div>
+      <div className="flex flex-1 flex-col items-start gap-2 text-copy text-action">{children}</div>
       <div>{action}</div>
     </section>
   );
@@ -140,6 +140,7 @@ export function Recovery({
           testId="copies-backup"
           action={
             <Button
+              small
               variant={good ? 'secondary' : 'primary'}
               className="inline-flex items-center gap-2"
               onClick={() => {
@@ -178,6 +179,7 @@ export function Recovery({
           action={
             devices.length > 0 ? (
               <Button
+                small
                 variant="secondary"
                 onClick={() => {
                   nav.openSettings('devices');
@@ -187,6 +189,7 @@ export function Recovery({
               </Button>
             ) : (
               <Button
+                small
                 variant="secondary"
                 className="inline-flex items-center gap-2"
                 onClick={() => {
@@ -231,6 +234,7 @@ export function Recovery({
           testId="copies-phrase"
           action={
             <Button
+              small
               variant="secondary"
               onClick={() => {
                 nav.open({ name: 'settings', page: 'recovery', focus: 'recovery' });
@@ -258,11 +262,11 @@ export function Recovery({
         </FactCard>
       </div>
       <section aria-labelledby={unknown} className="flex flex-col gap-2 p-1">
-        <h2 id={unknown} className="flex items-center gap-2 font-semibold">
+        <h2 id={unknown} className="flex items-center gap-2 text-heading">
           <Icon name="info" className="size-4" />
           {r.unknownTitle}
         </h2>
-        <ul className="flex list-disc flex-col gap-1 ps-10 text-sm text-muted">
+        <ul className="flex list-disc flex-col gap-1 ps-10 text-copy text-action">
           {r.unknown.map((line) => (
             <li key={line}>{line}</li>
           ))}

@@ -169,6 +169,7 @@ export function DeviceStorage({
         ) : null}
         {persisted === false && texts.canAsk ? (
           <Button
+            small
             variant="secondary"
             className="self-start"
             disabled={asking}

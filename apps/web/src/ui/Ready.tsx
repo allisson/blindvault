@@ -115,7 +115,7 @@ export function Ready({
       <h1 id="ready-title" className={SCREEN_TITLE}>
         {m.ready.title}
       </h1>
-      <p className="text-sm">{m.ready.intro}</p>
+      <p className="text-copy">{m.ready.intro}</p>
       {ready.start === 'restored' && ready.blobs ? (
         <BlobNotices session={session} blobs={ready.blobs} />
       ) : null}
@@ -139,7 +139,7 @@ export function Ready({
                   <Icon name={isDone ? 'check' : icon[a]} />
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
-                  <p className="text-sm">
+                  <p className="text-copy">
                     {text[a]}
                     {isDone && a !== 'phrase' ? (
                       <Badge className="ms-2">{m.ready.done}</Badge>
@@ -147,6 +147,7 @@ export function Ready({
                   </p>
                   {act ? (
                     <Button
+                      small
                       variant="secondary"
                       onClick={() => {
                         nav.openSettings(act.focus);
@@ -168,7 +169,7 @@ export function Ready({
             <button
               key={l}
               type="button"
-              className={`${TARGET} flex items-center gap-3 rounded-control px-1 py-2 text-start text-sm font-medium text-fg hover:bg-subtle`}
+              className={`${TARGET} flex items-center gap-3 rounded-control px-1 py-2 text-start text-base font-semibold text-fg hover:bg-subtle`}
               data-testid={`ready-${l}`}
               data-done={linkDone[l] === true ? 'true' : undefined}
               onClick={() => {
@@ -253,7 +254,7 @@ function Received({
         {backup ? (
           <button
             type="button"
-            className={`${TARGET} flex items-center gap-3 rounded-control px-1 py-2 text-start text-sm font-medium text-fg hover:bg-subtle`}
+            className={`${TARGET} flex items-center gap-3 rounded-control px-1 py-2 text-start text-base font-semibold text-fg hover:bg-subtle`}
             data-testid="ready-backup"
             data-done={backup.done ? 'true' : undefined}
             onClick={() => {

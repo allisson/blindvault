@@ -175,7 +175,7 @@ export function SameNetwork({
   const urls = settings.kind === 'custom' ? settings.urls : DEFAULT_STUN_URLS;
   return (
     <div className="flex flex-col gap-1">
-      <label className={`${TARGET} flex items-center gap-2 text-sm`}>
+      <label className={`${TARGET} flex items-center gap-2 text-copy`}>
         <input
           type="checkbox"
           aria-label={m.pairing.sameNetwork}
@@ -189,7 +189,7 @@ export function SameNetwork({
         {m.pairing.sameNetwork}
       </label>
       {forced ? (
-        <p role="alert" className="text-sm text-danger" data-testid="stun-unreadable">
+        <p role="alert" className="text-copy text-danger" data-testid="stun-unreadable">
           {m.stun.unreadable}
         </p>
       ) : (
@@ -199,6 +199,7 @@ export function SameNetwork({
       )}
       {(checked && !forced) || !openStun ? null : (
         <Button
+          small
           variant="quiet"
           className="inline-flex items-center gap-2 self-start"
           onClick={openStun}
@@ -377,6 +378,7 @@ export function PayloadText({
       <CodeHead badge={badge} hint={hint} />
       <QrCode text={text} label={m.pairing.qrLabel} />
       <Button
+        small
         variant="secondary"
         className="inline-flex items-center gap-2 self-center"
         onClick={() => {
@@ -395,7 +397,7 @@ export function PayloadText({
         {checked ? <CopyCheck shown /> : <Icon name="copy" />}
         {copied ? m.pairing.copied : m.pairing.copy}
       </Button>
-      <details className="text-sm">
+      <details className="text-copy">
         <summary className="cursor-pointer">{m.pairing.showText}</summary>
         <div className="mt-2">
           <TextArea label={label} value={text} readOnly data-testid="pairing-text" />
@@ -461,6 +463,7 @@ export function PasteText<C extends string>({
       >
         {readText ? (
           <Button
+            small
             variant="quiet"
             disabled={working}
             onClick={() => {
@@ -612,7 +615,7 @@ export function Waiting({ children, ...props }: ComponentProps<'p'>) {
 /** The other device's code was read: its answer comes next (D316). */
 export function CodeRead({ children }: { readonly children: ReactNode }) {
   return (
-    <p className="flex items-center gap-2 rounded-control bg-accent-soft px-3 py-2 text-sm font-medium text-accent-text">
+    <p className="flex items-center gap-2 rounded-control bg-accent-soft px-3 py-2 text-copy font-medium text-accent-text">
       <Icon name="check" />
       {children}
     </p>
@@ -706,7 +709,7 @@ export function RoleChoice({
 /** What to do on the other device first, at the top of a first step (D316). */
 export function OtherFirst({ children }: { readonly children: ReactNode }) {
   return (
-    <p className="flex items-start gap-2 rounded-control bg-subtle px-3 py-2 text-sm">
+    <p className="flex items-start gap-2 rounded-control bg-subtle px-3 py-2 text-copy">
       <span className="flex h-5 items-center">
         <Icon name="devices" className="text-muted" />
       </span>
@@ -774,7 +777,7 @@ function Failure({
 function WhatToDo({ children }: { readonly children: ReactNode }) {
   const m = useMessages();
   return (
-    <div className="flex flex-col gap-1 rounded-card border border-line bg-raised p-4 text-sm">
+    <div className="flex flex-col gap-1 rounded-card border border-line bg-raised p-4 text-copy">
       <p className="font-semibold">{m.wizard.whatToDo}</p>
       <p>{children}</p>
     </div>
@@ -916,6 +919,7 @@ function PairedDevices({
             <Badge tone="accent">{m.settings.devicesThis}</Badge>
           ) : renaming ? null : (
             <Button
+              small
               variant="quiet"
               onClick={() => {
                 setRenaming(true);
@@ -1346,11 +1350,11 @@ export function InviteDevice({
       data-testid="invite"
     >
       <div className={idle ? 'flex min-w-0 flex-1 basis-56 flex-col gap-1' : 'contents'}>
-        <h3 className="flex items-center gap-2 font-semibold">
+        <h3 className="flex items-center gap-2 text-heading">
           <Icon name="plus" />
           {p.title}
         </h3>
-        {idle ? <p className="text-sm">{p.intro}</p> : null}
+        {idle ? <p className="text-copy">{p.intro}</p> : null}
       </div>
       {stage ? (
         <Stage
@@ -1552,7 +1556,7 @@ export function JoinVault({
           <NetworkOptions key={stunRead} checked={sameNetwork} onChange={setSameNetwork} />
         </OpenStun.Provider>
         {replace ? (
-          <label className={`${TARGET} flex items-center gap-2 text-sm`}>
+          <label className={`${TARGET} flex items-center gap-2 text-copy`}>
             <input
               type="checkbox"
               aria-label={m.replace.understand}
@@ -1669,7 +1673,7 @@ export function ReadmitDevice({
   }
   return (
     <div className={CARD} data-testid="readmit-device">
-      <h3 className="flex items-center gap-2 font-semibold">
+      <h3 className="flex items-center gap-2 text-heading">
         <Icon name="devices" />
         {r.title}
       </h3>
@@ -1690,7 +1694,7 @@ export function ReadmitDevice({
         <Notice>{reason}</Notice>
       ) : !open ? (
         <>
-          <p className="text-sm">{r.intro}</p>
+          <p className="text-copy">{r.intro}</p>
           <Button
             variant="secondary"
             className="self-start"
@@ -1724,7 +1728,7 @@ export function ReadmitDevice({
           />
           <NetworkOptions checked={sameNetwork} onChange={setSameNetwork} />
           {error ? (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-copy text-danger">
               {error}
             </p>
           ) : null}

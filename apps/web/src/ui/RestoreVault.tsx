@@ -58,7 +58,7 @@ export function RestoreVault({
           <Notice tone="warning" icon="triangle-alert">
             {m.replace.warning}
           </Notice>
-          <p className="text-sm">{m.replace.retire}</p>
+          <p className="text-copy">{m.replace.retire}</p>
         </div>
       ) : null}
       <Wizard
@@ -120,7 +120,7 @@ export function ChooseFile({
   const [failed, setFailed] = useState(false);
   return (
     <>
-      <p className="text-sm">{m.restore.intro}</p>
+      <p className="text-copy">{m.restore.intro}</p>
       <FileDrop
         label={m.restore.file}
         accept=".bvault"
@@ -219,8 +219,8 @@ export function OpenBackup({
       {header.hasExportPassword ? (
         // A segmented control over the two radios (D315), the field's width, under its label (D316).
         <fieldset className="flex flex-col gap-1">
-          <legend className="mb-1 text-sm font-medium">{m.restore.method}</legend>
-          <div className="flex rounded-control bg-subtle p-1 text-sm">
+          <legend className="mb-1 text-label">{m.restore.method}</legend>
+          <div className="flex rounded-control bg-subtle p-1 text-copy">
             {(['phrase', 'password'] as const).map((value) => (
               <label
                 key={value}
@@ -319,7 +319,7 @@ function RestorePassword({
       <Notice icon="check">
         <span data-testid="restore-opened">{format(m.restore.opened, { date })}</span>
       </Notice>
-      <p className="text-sm">{m.restore.passwordIntro}</p>
+      <p className="text-copy">{m.restore.passwordIntro}</p>
       {/* A replacement's warning comes first, so the cursor does not skip it (D183, D234). */}
       <NewPassword
         label={m.restore.local}
@@ -328,7 +328,7 @@ function RestorePassword({
         autoFocus={!replace}
       />
       {replace ? (
-        <label className={`${TARGET} flex items-center gap-2 text-sm`}>
+        <label className={`${TARGET} flex items-center gap-2 text-copy`}>
           <input
             type="checkbox"
             aria-label={m.replace.understand}

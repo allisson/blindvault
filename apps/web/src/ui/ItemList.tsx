@@ -84,11 +84,17 @@ function SortChoices({
   return (
     <div className="flex flex-col p-2">
       <div className="flex items-center justify-between gap-2">
-        <h2 id={id} className={sheet ? 'text-xl font-semibold' : 'px-1 py-1 text-sm text-muted'}>
+        <h2 id={id} className={sheet ? 'text-title' : 'px-1 py-1 text-sm text-muted'}>
           {m.vault.sort}
         </h2>
         {sheet ? (
-          <Button variant="quiet" className="px-2!" aria-label={m.vault.sortClose} data-choice>
+          <Button
+            small
+            variant="quiet"
+            className="px-2!"
+            aria-label={m.vault.sortClose}
+            data-choice
+          >
             <Icon name="x" />
           </Button>
         ) : null}
@@ -331,6 +337,7 @@ export function ItemList({
       {bulk ? (
         // An icon out of the mode, so a narrow pane keeps its heading; Done in it (D347).
         <Button
+          small
           variant={selectMode ? 'primary' : 'quiet'}
           className={selectMode ? '' : 'px-2!'}
           aria-label={selectMode ? undefined : m.bulk.select}
@@ -347,9 +354,9 @@ export function ItemList({
     </>
   );
   return (
-    <section aria-label={heading} className="flex min-w-0 flex-col gap-2 p-4 max-sm:pt-0">
+    <section aria-label={heading} className="flex min-w-0 flex-col gap-2 px-gutter pb-4 sm:p-4">
       {/* Stays at the top of its scrolling pane, so New item and search are always at hand. */}
-      <div className="sticky top-0 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-surface px-4 pt-4 pb-2 max-sm:mt-0 max-sm:pt-1 sm:bg-raised">
+      <div className="sticky top-0 z-10 -mx-gutter -mt-4 flex flex-col gap-2 bg-surface px-gutter pt-4 pb-2 sm:-mx-4 sm:px-4 max-sm:mt-0 max-sm:pt-1 sm:bg-raised">
         <MainTitle shown={isList(screen)}>
           <div className="flex items-center gap-2">
             <h2 className="min-w-0 flex-1 truncate max-sm:text-screen sm:text-xl sm:font-semibold">
@@ -360,7 +367,8 @@ export function ItemList({
             {list.name !== 'trash' && session.writable && layout !== 'mobile' && !selectMode ? (
               // An icon over the tablet's narrow list, so the heading keeps its room (D364).
               <Button
-                className={layout === 'tablet' ? 'shrink-0 px-4' : ''}
+                small
+                className={layout === 'tablet' ? 'shrink-0' : ''}
                 aria-label={m.items.new}
                 title={`${m.items.new} (N)`}
                 aria-keyshortcuts="N"
@@ -416,7 +424,7 @@ export function ItemList({
                 {fine && query === '' ? (
                   <kbd
                     aria-hidden="true"
-                    className="pointer-events-none absolute end-3 rounded-control bg-subtle px-2 py-1 font-mono text-xs font-semibold text-muted"
+                    className="pointer-events-none absolute end-3 rounded-control bg-subtle px-2 py-1 font-mono text-sm font-semibold text-muted"
                   >
                     Ctrl/⌘ K
                   </kbd>
@@ -433,7 +441,7 @@ export function ItemList({
                 key={t ?? ''}
                 type="button"
                 aria-pressed={filter === t}
-                className="inline-flex min-h-7 pointer-coarse:min-h-11 items-center gap-1 rounded-full bg-subtle px-3 text-xs font-semibold text-muted hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+                className="inline-flex min-h-7 pointer-coarse:min-h-11 items-center gap-1 rounded-full bg-subtle px-3 text-sm font-semibold text-muted hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
                 onClick={() => {
                   setType(t);
                 }}
@@ -579,7 +587,7 @@ export function ItemList({
           <span className="mb-2 flex size-14 items-center justify-center rounded-card bg-accent-soft text-accent-text">
             <Icon name="star" className="size-6!" />
           </span>
-          <p className="text-lg font-semibold">{m.vault.noFavorites}</p>
+          <p className="text-title">{m.vault.noFavorites}</p>
           <p className="text-sm text-muted">{m.vault.noFavoritesHint}</p>
           <Button
             variant="secondary"
@@ -604,10 +612,11 @@ export function ItemList({
           <span className="mb-2 flex size-14 items-center justify-center rounded-card bg-subtle text-muted">
             <Icon name="search" className="size-6!" />
           </span>
-          <p className="text-lg font-semibold">{empty}</p>
+          <p className="text-title">{empty}</p>
           <p className="text-sm text-muted">{m.vault.noResultsHint}</p>
           <div className="mt-2 flex flex-wrap justify-center gap-2">
             <Button
+              small
               variant="secondary"
               onClick={() => {
                 onQuery('');
@@ -618,6 +627,7 @@ export function ItemList({
             </Button>
             {session.writable ? (
               <Button
+                small
                 onClick={() => {
                   nav.select({ name: 'new' });
                 }}
@@ -634,6 +644,7 @@ export function ItemList({
           {/* The empty state's way on (D315). */}
           {list.name === 'folder' && session.writable ? (
             <Button
+              small
               variant="secondary"
               onClick={() => {
                 nav.select({ name: 'new' });
@@ -770,7 +781,7 @@ export function ItemList({
                   <li
                     key={`letter-${id}`}
                     aria-hidden="true"
-                    className="px-2 pt-3 pb-1 text-xs font-semibold text-muted"
+                    className="px-2 pt-3 pb-1 text-sm font-semibold text-muted"
                   >
                     {title}
                   </li>,

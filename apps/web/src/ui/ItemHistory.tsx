@@ -29,7 +29,7 @@ function VersionFields({
         return (
           // Fields have no ID; a version never changes.
           <div key={i} className="flex flex-col gap-1">
-            <dt className="text-xs font-medium text-muted">{name}</dt>
+            <dt className="text-sm text-muted">{name}</dt>
             <dd>
               <FieldValue
                 field={field}
@@ -44,7 +44,7 @@ function VersionFields({
       })}
       {item.notes !== undefined ? (
         <div className="flex flex-col gap-1">
-          <dt className="text-xs font-medium text-muted">{m.items.notes}</dt>
+          <dt className="text-sm text-muted">{m.items.notes}</dt>
           <dd className="break-words whitespace-pre-wrap">{item.notes}</dd>
         </div>
       ) : null}
@@ -112,11 +112,12 @@ export function ItemHistory({
   };
 
   return (
-    <article className="flex w-full max-w-2xl flex-col gap-4 p-4 max-sm:pt-1 lg:max-w-3xl lg:p-8">
+    <article className="flex w-full max-w-2xl flex-col gap-4 px-gutter pt-1 pb-4 sm:p-4 lg:max-w-3xl lg:p-8">
       {/* Back on top, as every screen opened from another (D315). */}
       <Button
+        small
         variant="quiet"
-        className="-ms-4 self-start"
+        className="-ms-gutter self-start sm:-ms-3"
         onClick={() => {
           nav.back();
         }}
@@ -142,13 +143,14 @@ export function ItemHistory({
             <header className="flex flex-wrap items-start gap-3">
               <Icon name="history" className="mt-1 text-muted" />
               <div className="flex min-w-0 flex-1 basis-40 flex-col">
-                <h2 className="font-semibold">{when.format(v.hlc.physicalMs)}</h2>
+                <h2 className="text-heading">{when.format(v.hlc.physicalMs)}</h2>
                 <p className="text-sm break-words text-muted">
                   {v.item?.title ?? m.items.newerTitle}
                 </p>
               </div>
               {restorable && v.item && v.readOnly === undefined && session.writable ? (
                 <Button
+                  small
                   variant="secondary"
                   disabled={working}
                   onClick={() => {
@@ -175,7 +177,7 @@ export function ItemHistory({
       </ol>
       <Notice icon="info">{m.items.historyNote}</Notice>
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-copy text-danger">
           {error}
         </p>
       ) : null}

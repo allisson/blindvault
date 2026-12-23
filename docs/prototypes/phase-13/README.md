@@ -18,7 +18,8 @@ review; the app does not draw it.
 
 ## Where the app differs
 
-The differences decided so far; the audits of D365 and D368 fixed or recorded the others.
+The canvas prevails except for security, precision, accessibility or a function it did not draw (D369).
+The rows that rule does not cover go with the changes that ship it in v1.5.0.
 
 | Artboard | Drawn | In the app | Reason |
 | --- | --- | --- | --- |
@@ -36,12 +37,11 @@ The differences decided so far; the audits of D365 and D368 fixed or recorded th
 | `Item-favorito` | No Lock, the actions beside Back | Lock beside Back, the actions under the title | Lock is a phone's sign that the vault is open (D365) |
 | `Lista-celular`, `Favoritos-vazio` | Nothing beside the search | Select, and a folder's menu | The canvas has no place for them, and the title's line has no room beside Lock and New item (D347, D365) |
 | `Criar-pronto` (Phase 11) | "Abrir o cofre" at the foot, with no bottom bar | The bottom bar, and the button after the steps | Only a wizard and the item editor take the bar away (D365) |
-| All | Light borders on buttons and fields | Darker borders | A control's edge needs a contrast of 3:1 (section 13.7) |
+| All | Light borders on fields and on buttons with an icon alone | Darker borders | A control its text does not name needs an edge of 3:1 (section 13.7, D369) |
+| All on a touch screen | Fields of 15 px | 16 px | iOS zooms the page into a smaller field (D369) |
 | `Popup` | 380 px wide, the site beside "Nesta página" | 320 px, no site | The popup's width is settled (D313, D315), and has no room for it |
 | `Lista`, `Item-repetida` | "Todos os itens" over the list, "Ctrl K" | "Itens", with Select beside New item, "Ctrl/⌘ K" | Selection is reached from the list's head (D347); the shortcut is not the same on a Mac |
 | `Item-repetida` | "Repetida" beside the masked password | Beside the field's label | A revealed password can take the whole line |
-| `Aparelhos`, `Configuracoes` and the wizards on a phone | Cancel and Close at the edge | Indented by the button's padding | The target keeps its 44 px and its hover ground |
-| All on a phone | 18 px side margins | 16 px | Spacing stays on the 4 px scale (D254) |
 | `Configuracoes` | An eye, a globe, a clock, two arrows and two devices for Appearance, Language, Locking, Merge and This device | A palette, the languages icon, a timer, a merge and a drive | Each icon says what its row does (D368) |
 | `Configuracoes` | "Sobre o BlindVault" alone | The version beside it | Seen without opening the page (D368) |
 | `Aparelhos` | The retired devices as an underlined link | The text with a chevron | It opens a screen, as every row with a chevron (D368) |
@@ -50,7 +50,6 @@ The differences decided so far; the audits of D365 and D368 fixed or recorded th
 | `Lista`, `Item-repetida` | Four types | Developer credential too, by its whole name | The canvas has no item of it (D368) |
 | `Main`, `Lista` and the other desktop artboards | A live sync's line alone | Show and End under it | A sync is ended from any screen (D368) |
 | `Recuperacao-tablet` | The app's name alone | The logo beside it | The same header on every tablet screen (D368) |
-| All | Text of 13 and 15 px, a sidebar of 248 px, icons of 20 px in a tile | 14 and 16 px, 256 px, icons of 16 px | The type and the spacing scales of section 13.7 (D368) |
 
 ## Artboards by task
 

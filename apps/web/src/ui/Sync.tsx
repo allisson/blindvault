@@ -229,7 +229,7 @@ function StageBody({
           <p className="text-sm text-muted">{s.syncedIntro}</p>
           {stage.live ? (
             <p
-              className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-raised px-4 py-3 text-sm"
+              className="flex flex-wrap items-center gap-3 rounded-card border border-line bg-raised px-4 py-3 text-copy"
               data-testid="sync-live"
             >
               <Badge tone="accent" className="inline-flex items-center gap-2">
@@ -269,7 +269,7 @@ function StageBody({
         <>
           <p
             role="alert"
-            className="text-sm text-danger"
+            className="text-copy text-danger"
             data-testid="sync-failed"
             data-reason={stage.reason}
           >
@@ -362,7 +362,7 @@ export function SyncDevice({
           />
           <NetworkOptions checked={sameNetwork} onChange={setSameNetwork} />
           {error ? (
-            <p role="alert" className="text-sm text-danger">
+            <p role="alert" className="text-copy text-danger">
               {error}
             </p>
           ) : null}

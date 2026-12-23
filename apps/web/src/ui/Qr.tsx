@@ -92,6 +92,7 @@ export function QrScanner({
       )}
       <div className="flex flex-wrap gap-2">
         <Button
+          small
           variant="secondary"
           className="inline-flex items-center gap-2"
           onClick={() => {
@@ -199,7 +200,7 @@ function Viewfinder({
         className="w-full max-w-72 self-center rounded-control bg-subtle"
         data-testid="scan-video"
       />
-      <p role="status" className="text-sm">
+      <p role="status" className="text-copy">
         {m.scanning}
       </p>
     </div>

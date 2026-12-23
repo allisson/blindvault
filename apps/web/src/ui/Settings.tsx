@@ -307,7 +307,7 @@ function SettingsGroup({
   return (
     // min-w-0: a grid item, which a row's value would otherwise widen past the screen (D317).
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
-      <h2 id={id} className="px-1 text-xs font-semibold text-muted">
+      <h2 id={id} className="px-1 text-sm font-semibold text-muted">
         {title}
       </h2>
       <ul className="overflow-hidden rounded-card border border-line bg-raised">{children}</ul>
@@ -347,7 +347,7 @@ function SettingsPageView({
   const content: Record<SettingsPage, () => ReactNode> = {
     appearance: () => <AppearanceSettings />,
     language: () => (
-      <label className="flex max-w-md flex-col gap-1 text-sm font-medium">
+      <label className="flex max-w-md flex-col gap-1 text-label">
         <span id={languageLabel}>{m.settings.language}</span>
         <select
           className={INPUT}
@@ -413,7 +413,7 @@ function SettingsPageView({
           {pageTitle(m, page, controller.keystoreSupported)}
         </h1>
         {intro[page] ? (
-          <p className="text-muted" data-page-intro>
+          <p className="text-action" data-page-intro>
             {intro[page]}
           </p>
         ) : null}
@@ -492,7 +492,7 @@ export function DevicesScreen({
 
 /** A choice of the Appearance page: a card holding a radio, marked while chosen (D317). */
 const CHOICE =
-  'flex cursor-pointer flex-col gap-2 rounded-card border border-line bg-raised p-3 text-sm font-medium has-checked:border-accent has-checked:ring-1 has-checked:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus';
+  'flex cursor-pointer flex-col gap-2 rounded-card border border-line bg-raised p-3 text-copy font-semibold has-checked:border-accent has-checked:ring-1 has-checked:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus';
 
 /** A theme's look in small: its ground, a raised card and a line of the accent (D317). */
 function ThemePreview({
@@ -736,7 +736,7 @@ function LockSettings({
       </Button>
       {state === 'saved' ? <p role="status">{m.settings.saved}</p> : null}
       {state === 'invalid' ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-copy text-danger">
           {m.settings.outOfRange}
         </p>
       ) : null}
@@ -769,12 +769,12 @@ function RiskZone({ session, nav }: { readonly session: VaultSession; readonly n
         className="flex flex-col gap-4 rounded-card border border-danger bg-raised p-4"
         data-testid="risk-refound"
       >
-        <h2 id={refound} tabIndex={-1} className="font-semibold">
+        <h2 id={refound} tabIndex={-1} className="text-heading">
           {m.settings.pages.refound}
         </h2>
-        <p className="text-sm">{r.intro}</p>
-        <div className="flex flex-col gap-1 rounded-control bg-subtle p-4 text-sm">
-          <h3 className="font-semibold">{r.before}</h3>
+        <p className="text-copy">{r.intro}</p>
+        <div className="flex flex-col gap-1 rounded-control bg-subtle p-4 text-copy">
+          <h3 className="text-heading">{r.before}</h3>
           <p>{session.retired ? r.warnRetired : r.warnSync}</p>
         </div>
         <Button
@@ -789,10 +789,10 @@ function RiskZone({ session, nav }: { readonly session: VaultSession; readonly n
         </Button>
       </section>
       <section aria-labelledby={erase} className={CARD} data-testid="risk-erase">
-        <h2 id={erase} tabIndex={-1} className="font-semibold">
+        <h2 id={erase} tabIndex={-1} className="text-heading">
           {m.settings.pages.erase}
         </h2>
-        <p className="text-sm">{m.erase.intro}</p>
+        <p className="text-copy">{m.erase.intro}</p>
         <Button
           variant="secondary"
           className="self-start text-danger-text!"
@@ -920,8 +920,9 @@ function PasskeySettings({
       ) : null}
       {on ? (
         <div className={CARD}>
-          <p className="text-sm">{m.settings.passkeyOn}</p>
+          <p className="text-copy">{m.settings.passkeyOn}</p>
           <Button
+            small
             variant="quiet"
             className="self-start"
             disabled={state.kind === 'working'}
@@ -1033,13 +1034,14 @@ function KeystoreSettings({
       {state.kind === 'removed' ? <p role="status">{k.removed}</p> : null}
       {on ? (
         <div className={CARD}>
-          <p className="text-sm">{k.on}</p>
+          <p className="text-copy">{k.on}</p>
           {status.strongBox === undefined ? null : (
             <p className="text-sm text-muted" data-testid="keystore-holder">
               {status.strongBox ? k.strongBox : k.tee}
             </p>
           )}
           <Button
+            small
             variant="quiet"
             className="self-start"
             disabled={state.kind === 'working'}
@@ -1165,7 +1167,7 @@ function SitePasskeySettings() {
       </div>
       {keys === undefined ? null : (
         <div
-          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-raised px-4 py-3 text-sm"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-raised px-4 py-3 text-copy"
           data-testid="fill-shortcut"
         >
           <span className="text-muted">{m.settings.sitePasskeysShortcut}</span>
@@ -1262,13 +1264,13 @@ function RecoveryPhraseSettings({
               setInput('');
             }}
           >
-            <h2 className="font-semibold">{m.settings.recoveryCheckTitle}</h2>
+            <h2 className="text-heading">{m.settings.recoveryCheckTitle}</h2>
             {last !== undefined && last < recovery.phraseCreatedAt ? (
               <Notice>
                 <span data-testid="recovery-no-backup">{m.settings.recoveryNoBackup}</span>
               </Notice>
             ) : null}
-            <p className="text-sm">{m.settings.recoveryIntro}</p>
+            <p className="text-copy">{m.settings.recoveryIntro}</p>
             <TextArea
               label={m.settings.recoveryInput}
               mono
@@ -1285,7 +1287,7 @@ function RecoveryPhraseSettings({
             </Button>
             {result?.ok ? <p role="status">{result.text}</p> : null}
             {result && !result.ok && result.text !== '' ? (
-              <p role="alert" className="text-sm text-danger">
+              <p role="alert" className="text-copy text-danger">
                 {result.text}
               </p>
             ) : null}
@@ -1369,7 +1371,7 @@ export function DeviceNameForm({
         data-testid="device-name"
       />
       {failure ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-copy text-danger">
           {failure}
         </p>
       ) : null}
@@ -1507,7 +1509,7 @@ function DeviceSettings({
           >
             <Icon name="devices" className="size-6!" />
           </span>
-          <h2 className="text-lg font-semibold">{m.settings.devicesOnlyTitle}</h2>
+          <h2 className="text-title">{m.settings.devicesOnlyTitle}</h2>
           <p className="text-sm text-muted" data-testid="devices-only">
             {platform.kind === 'android' ? m.settings.devicesOnlyAndroid : m.settings.devicesOnly}
           </p>
@@ -1597,6 +1599,7 @@ function DeviceSettings({
               </span>
               {d.own ? (
                 <Button
+                  small
                   variant="quiet"
                   className="max-sm:ms-10"
                   onClick={rename}
@@ -1608,6 +1611,7 @@ function DeviceSettings({
                 <span className="flex items-center gap-2 max-sm:ms-14">
                   {rowState ? (
                     <Button
+                      small
                       variant="secondary"
                       onClick={() => {
                         // An automatic session's End ends them all (D349).
@@ -1622,6 +1626,7 @@ function DeviceSettings({
                     </Button>
                   ) : d.pending ? (
                     <Button
+                      small
                       variant="secondary"
                       className="text-danger-text"
                       disabled={retire.kind === 'working'}
@@ -1632,6 +1637,7 @@ function DeviceSettings({
                     </Button>
                   ) : syncs ? (
                     <Button
+                      small
                       variant="secondary"
                       className="inline-flex items-center gap-2"
                       onClick={sync}
@@ -1644,6 +1650,7 @@ function DeviceSettings({
                   <Overflow label={m.settings.devicesMore} sheet testId="device-more">
                     {d.pending && syncs && !rowState ? (
                       <Button
+                        small
                         variant="quiet"
                         className="text-left"
                         onClick={sync}
@@ -1654,6 +1661,7 @@ function DeviceSettings({
                       </Button>
                     ) : null}
                     <Button
+                      small
                       variant="quiet"
                       className="text-left"
                       onClick={rename}
@@ -1664,6 +1672,7 @@ function DeviceSettings({
                     </Button>
                     {d.pending ? null : (
                       <Button
+                        small
                         variant="quiet"
                         className="text-left text-danger-text"
                         disabled={retire.kind === 'working'}
@@ -1699,7 +1708,7 @@ function DeviceSettings({
           </span>
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-semibold">{m.settings.devicesAutoTitle}</h2>
+              <h2 className="text-heading">{m.settings.devicesAutoTitle}</h2>
               <Badge tone={relays > 0 ? 'success' : 'neutral'} data-testid="relay-state">
                 {relays > 0 ? m.settings.devicesAutoStateOn : m.settings.devicesAutoStateOff}
               </Badge>
@@ -1711,6 +1720,7 @@ function DeviceSettings({
             </p>
           </div>
           <Button
+            small
             variant="secondary"
             onClick={() => {
               nav.open({ name: 'devices', page: 'relay' });
@@ -1731,11 +1741,12 @@ function DeviceSettings({
         idle={(start) => (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 sm:px-5">
             <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
-              <h2 className="font-semibold">{m.settings.devicesMissing}</h2>
+              <h2 className="text-heading">{m.settings.devicesMissing}</h2>
               <p className="text-sm text-muted">{m.settings.devicesMissingWhen}</p>
             </div>
             {/* What an unregistered device needs first, so it does not stay quiet there (D22). */}
             <Button
+              small
               variant={devices.advice === 'readmit' ? 'secondary' : 'quiet'}
               className="inline-flex items-center gap-2"
               onClick={start}
@@ -1750,7 +1761,7 @@ function DeviceSettings({
       {devices.retiredCount > 0 ? (
         <button
           type="button"
-          className={`${TARGET} flex items-center gap-2 self-start rounded-control px-1 text-sm font-medium text-muted hover:bg-subtle hover:text-fg sm:px-5`}
+          className={`${TARGET} flex items-center gap-2 self-start rounded-control px-1 text-sm font-semibold text-action hover:bg-subtle hover:text-fg sm:px-5`}
           onClick={() => {
             nav.open({ name: 'devices', page: 'retired' });
           }}
@@ -1794,7 +1805,7 @@ function DeviceSettings({
           {/* Not revocation, and learnt only at a sync (D186, D219). */}
           <div
             role="note"
-            className="flex flex-col gap-2 rounded-control bg-subtle px-3 py-2 text-sm"
+            className="flex flex-col gap-2 rounded-control bg-subtle px-3 py-2 text-copy"
           >
             <p>
               <strong>{m.settings.devicesNotRevoked}</strong> {m.settings.devicesNotRevokedWhy}
@@ -1876,6 +1887,7 @@ function RetiredDevices({
               </span>
               {devices.syncs ? (
                 <Button
+                  small
                   variant="secondary"
                   onClick={() => {
                     setNotify(id);
@@ -2068,6 +2080,7 @@ function BackupSettings({
         <span className="text-sm text-muted">{m.merge.card}</span>
       </span>
       <Button
+        small
         variant="secondary"
         className="shrink-0 max-sm:ms-13"
         data-testid="merge-open"
@@ -2152,7 +2165,7 @@ function BackupSettings({
           run({ kind: 'password', password });
         }}
       >
-        <label className={`${TARGET} flex items-center gap-2 text-sm`}>
+        <label className={`${TARGET} flex items-center gap-2 text-copy`}>
           <input
             type="checkbox"
             aria-label={m.settings.backupProtect}
@@ -2216,7 +2229,7 @@ function BackupSettings({
           </Button>
         ) : null}
         {saved === false ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-copy text-danger">
             {m.settings.backupNotSaved}
           </p>
         ) : null}
@@ -2245,7 +2258,7 @@ function BackupSettings({
           </Notice>
         ) : null}
         {error ? (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-copy text-danger">
             {error}
           </p>
         ) : null}

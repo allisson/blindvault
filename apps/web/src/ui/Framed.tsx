@@ -19,7 +19,7 @@ export function Framed() {
             href={`${location.origin}/`}
             target="_blank"
             rel="noopener noreferrer"
-            className={`${TARGET} inline-flex items-center self-start rounded-control bg-accent px-4 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover`}
+            className={`${TARGET} inline-flex items-center self-start rounded-control bg-accent px-gutter py-2 text-base font-semibold text-accent-ink hover:bg-accent-hover`}
           >
             {m.framed.open}
           </a>

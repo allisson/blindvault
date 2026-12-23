@@ -44,7 +44,7 @@ export function FailureMessage({
   const m = useMessages();
   if (!failure) return null;
   return (
-    <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
+    <div role="alert" className="flex flex-col gap-1 text-copy text-danger">
       {failure.kind === 'message' ? (
         <p>{failure.text}</p>
       ) : (
@@ -160,10 +160,10 @@ function ListEntry({
       }}
     >
       <span className="flex shrink-0" style={{ marginInlineStart: `${String(depth)}rem` }}>
-        <Icon name={icon} />
+        <Icon name={icon} className="size-5!" />
       </span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
-      <span aria-hidden="true" className="text-xs text-muted">
+      <span aria-hidden="true" className="text-sm font-medium text-muted">
         {count}
       </span>
     </button>
@@ -186,7 +186,7 @@ export function FolderPane({
   const tree = session.tree(new Intl.Collator(language).compare);
   const rows = folderRows(tree);
   return (
-    <nav aria-label={m.vault.folders} className="flex flex-col gap-1 p-3">
+    <nav aria-label={m.vault.folders} className="flex flex-col gap-1 px-rail py-3">
       <ListEntry nav={nav} list={{ name: 'vault' }} icon="list" count={treeItems(tree).length}>
         {m.vault.allItems}
       </ListEntry>
@@ -201,7 +201,7 @@ export function FolderPane({
           {m.vault.trash}
         </ListEntry>
       )}
-      <h2 className="mt-4 mb-2 px-3 text-xs font-semibold text-muted">{m.vault.folders}</h2>
+      <h2 className="px-3 pt-4 pb-1 text-sm font-semibold text-muted">{m.vault.folders}</h2>
       {rows.map(({ folder, depth, items }) => (
         <ListEntry
           key={hex(folder.id)}
@@ -234,13 +234,14 @@ export function FolderPane({
           />
         ) : (
           <Button
+            small
             variant="quiet"
-            className="flex items-center gap-3 px-3! text-left font-medium!"
+            className="flex items-center gap-3 px-3! min-h-10! pointer-coarse:min-h-11! text-left text-nav! font-[550]!"
             onClick={() => {
               setCreating(true);
             }}
           >
-            <Icon name="plus" />
+            <Icon name="plus" className="size-5!" />
             {m.folders.new}
           </Button>
         )
@@ -306,6 +307,7 @@ export function FolderActions({
         ? createPortal(
             <Overflow label={m.folders.actions}>
               <Button
+                small
                 variant="quiet"
                 className="text-left"
                 onClick={() => {
@@ -317,6 +319,7 @@ export function FolderActions({
               </Button>
               {(['subfolder', 'rename', 'move'] as const).map((a) => (
                 <Button
+                  small
                   key={a}
                   variant="quiet"
                   className="text-left"
@@ -340,6 +343,7 @@ export function FolderActions({
               ))}
               <hr className="my-1 border-line" />
               <Button
+                small
                 variant="quiet"
                 className="text-left text-danger!"
                 aria-describedby={trashNote}
@@ -393,7 +397,7 @@ export function FolderActions({
             run(session.moveFolder(id, to.folder?.id), done);
           }}
         >
-          <label className="flex flex-1 flex-col gap-1 text-sm font-medium">
+          <label className="flex flex-1 flex-col gap-1 text-label">
             <span id={moveToLabel}>{m.folders.moveTo}</span>
             <select
               className={INPUT}
@@ -459,6 +463,7 @@ export function TrashedFolder({
         </span>
         {restorable ? (
           <Button
+            small
             variant="secondary"
             className="shrink-0"
             title={m.folders.restoreNote}

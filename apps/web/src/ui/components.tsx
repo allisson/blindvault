@@ -31,25 +31,26 @@ import { useUpdates } from './update-context';
 export const TARGET = 'min-h-10 pointer-coarse:min-h-11';
 // Text field, text area and select (D233): the border darkens on hover, turns danger when invalid;
 // the focus ring is global (index.css).
-export const INPUT = `${TARGET} rounded-control border border-control bg-raised px-3 text-base text-fg enabled:hover:border-fg aria-[invalid=true]:border-danger disabled:cursor-not-allowed disabled:opacity-60`;
+export const INPUT = `min-h-field rounded-control border border-control bg-raised px-3 text-base pointer-coarse:text-touch text-fg enabled:hover:border-fg aria-[invalid=true]:border-danger disabled:cursor-not-allowed disabled:opacity-60`;
 
 /** A row of the folder tree or the item list: the current one takes the accent's soft fill. */
-export const ROW = `${TARGET} w-full truncate rounded-control px-2 text-left text-sm hover:bg-subtle aria-[current]:font-medium`;
+export const ROW = `${TARGET} w-full truncate rounded-control px-2 text-left text-nav hover:bg-subtle`;
 /** The open item in a list; the sidebar's destination is raised instead (D365). */
 export const PICKED = 'aria-[current]:bg-accent-soft';
 export const DESTINATION =
-  'flex items-center gap-3 px-3! font-medium text-action aria-[current]:bg-raised aria-[current]:text-fg aria-[current]:shadow-raised';
+  'flex items-center gap-3 rounded-[0.625rem]! px-3! text-action aria-[current]:bg-raised aria-[current]:text-fg aria-[current]:shadow-raised';
 
 /** The title of a screen and of an item, larger than a dialog's or a card's (D365). */
 export const SCREEN_TITLE = 'text-item sm:text-screen';
 export const ITEM_TITLE = 'text-item';
 
 /** A page's margins; on a desktop, a page under Back sits closer to it (D365). */
-export const PAGE = 'px-4 pt-1 pb-6 sm:px-8 sm:py-7 lg:px-12 lg:group-data-back:pt-1';
+export const PAGE = 'px-gutter pt-1 pb-6 sm:px-8 sm:py-7 lg:px-12 lg:group-data-back:pt-1';
 
 const LOOK = {
   primary: 'bg-accent text-accent-ink enabled:hover:bg-accent-hover',
-  secondary: 'border border-control bg-raised text-fg enabled:hover:bg-subtle',
+  // The text names it, so its edge needs no 3:1; one with an icon alone takes ICON_ONLY's (D369).
+  secondary: 'border border-line bg-raised text-fg enabled:hover:bg-subtle',
   // Lighter than the text it acts on (D368).
   quiet: 'text-action enabled:hover:bg-subtle',
   danger: 'bg-danger text-danger-ink enabled:hover:bg-danger-hover',
@@ -59,12 +60,26 @@ const LOOK = {
 const PRESS =
   'motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:enabled:active:scale-[0.97]';
 
+/** A secondary button with an icon alone: a square whose edge keeps the 3:1 of a control (D369). */
+export const ICON_ONLY = 'w-11 px-0! border-control!';
+
+// The canvas's two buttons (D369): 44 px, and 36 px in a card, a list or the sidebar of a computer.
+// A phone and a coarse pointer keep the 44 px.
+const SIZE = {
+  full: 'min-h-11 rounded-control px-gutter py-2 text-base',
+  small:
+    'min-h-11 rounded-control px-gutter py-2 text-base sm:rounded-small sm:px-3 sm:py-1 sm:text-copy sm:pointer-fine:min-h-9',
+  always: 'min-h-9 rounded-small px-3 py-1 text-copy pointer-coarse:min-h-11',
+} as const;
+
 /**
- * A button (D233). `busy` disables it and shows a spinner beside its label; under reduced motion the
+ * A button (D233). `small` is the canvas's small one, on a phone's width too with `always`, as in
+ * the popup. `busy` disables it and shows a spinner beside its label; under reduced motion the
  * spinner is hidden and the label, which names the work in progress, stays.
  */
 export function Button({
   variant = 'primary',
+  small = false,
   busy = false,
   className = '',
   disabled,
@@ -72,12 +87,14 @@ export function Button({
   ...props
 }: ComponentProps<'button'> & {
   readonly variant?: keyof typeof LOOK;
+  readonly small?: boolean | 'always';
   readonly busy?: boolean;
 }) {
+  const size = SIZE[small === 'always' ? 'always' : small ? 'small' : 'full'];
   return (
     <button
       type="button"
-      className={`${TARGET} rounded-control px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${PRESS} ${LOOK[variant]} ${className}`}
+      className={`${size} font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${PRESS} ${LOOK[variant]} ${className}`}
       disabled={disabled === true || busy}
       aria-busy={busy || undefined}
       {...props}
@@ -231,7 +248,7 @@ export function ConfirmDialog({
     >
       <div className="flex flex-col gap-4">
         {title === undefined ? null : (
-          <h2 id={id} className="text-lg font-semibold break-words">
+          <h2 id={id} className="text-title break-words">
             {title}
           </h2>
         )}
@@ -335,7 +352,7 @@ export function Overflow({
       <Button
         ref={button}
         variant={bordered ? 'secondary' : 'quiet'}
-        className={`${bordered && !text ? 'px-3' : ''} ${text ? 'inline-flex items-center gap-2' : ''} ${className}`}
+        className={`${text ? '' : bordered ? ICON_ONLY : 'px-3!'} ${text ? 'inline-flex items-center gap-2' : ''} ${className}`}
         aria-label={text ? undefined : label}
         title={text ? undefined : label}
         popoverTarget={id}
@@ -379,7 +396,7 @@ export function Overflow({
 }
 
 /** The look of a list filter's pill. */
-export const PILL = `${TARGET} inline-flex min-w-0 items-center gap-2 rounded-full border border-line bg-raised px-3 text-sm hover:bg-subtle max-sm:gap-1 max-sm:px-2`;
+export const PILL = `${TARGET} inline-flex min-w-0 items-center gap-2 rounded-full border border-line bg-raised px-3 text-sm font-semibold text-action hover:bg-subtle max-sm:min-h-11 max-sm:gap-1 max-[374px]:px-2`;
 
 /**
  * A list filter's pill (D254): its choices open below it in a native popover, or as a bottom sheet
@@ -482,11 +499,11 @@ export function Banner({
   className = '',
   ...props
 }: ComponentProps<'div'> & { readonly tone: keyof typeof TONES }) {
-  return <div className={`px-4 py-2 text-sm ${TONES[tone]} ${className}`} {...props} />;
+  return <div className={`px-4 py-2 text-copy ${TONES[tone]} ${className}`} {...props} />;
 }
 
 const BADGE = {
-  neutral: 'bg-subtle text-fg',
+  neutral: 'bg-subtle text-action',
   accent: 'bg-accent-soft text-accent-text',
   success: 'bg-success-soft text-success',
   warning: 'bg-warning-soft text-warning-text',
@@ -501,7 +518,7 @@ export function Badge({
   const look = BADGE[tone];
   return (
     <span
-      className={`rounded-full px-2 py-1 text-xs font-medium ${look} ${className}`}
+      className={`rounded-full px-chip py-1 text-xs font-semibold ${look} ${className}`}
       {...props}
     />
   );
@@ -522,7 +539,7 @@ export function Tile({ icon, tone }: { readonly icon: IconName; readonly tone: T
       aria-hidden="true"
       className={`flex size-10 shrink-0 items-center justify-center rounded-control ${TILE[tone]}`}
     >
-      <Icon name={icon} />
+      <Icon name={icon} className="size-5!" />
     </span>
   );
 }
@@ -578,7 +595,7 @@ export function Field({
   }, [password]);
   return (
     <div className="flex flex-col gap-1">
-      <label id={`${id}-label`} htmlFor={id} className="text-sm font-medium">
+      <label id={`${id}-label`} htmlFor={id} className="text-label text-action">
         {label}
       </label>
       <div className={`relative flex ${after ? 'items-center gap-3' : ''}`}>
@@ -639,7 +656,7 @@ export function Message({
 }) {
   if (error) {
     return (
-      <p role="alert" className="flex gap-1 text-sm text-danger">
+      <p role="alert" className="flex gap-1 text-copy text-danger">
         <span className="flex h-5 items-center">
           <Icon name="triangle-alert" />
         </span>
@@ -670,7 +687,7 @@ export function TextArea({
   const id = useId();
   return (
     <div className="flex flex-col gap-1">
-      <label id={`${id}-label`} htmlFor={id} className="text-sm font-medium">
+      <label id={`${id}-label`} htmlFor={id} className="text-label text-action">
         {label}
       </label>
       <textarea
@@ -718,7 +735,7 @@ export function Notice({
   return (
     <p
       role="note"
-      className={`flex gap-2 rounded-control px-3 py-2 text-sm ${NOTICE[tone]}`}
+      className={`flex gap-2 rounded-control px-3 py-2 text-copy ${NOTICE[tone]}`}
       data-tone={tone}
     >
       {icon ? (
@@ -736,7 +753,7 @@ export function Alert({ className = '', ...props }: ComponentProps<'div'>) {
   return (
     <div
       role="alert"
-      className={`rounded-control px-3 py-2 text-sm ${TONES.danger} ${className}`}
+      className={`rounded-control px-3 py-2 text-copy ${TONES.danger} ${className}`}
       {...props}
     />
   );
@@ -826,11 +843,11 @@ export function UpdateDialog() {
         monitor.postpone();
       }}
     >
-      <h2 id={id} className="text-lg font-semibold">
+      <h2 id={id} className="text-title">
         {m.update.title}
       </h2>
       <p>{format(m.update.available, { current: __APP_VERSION__, next: offer.version })}</p>
-      <div className="flex flex-col gap-1 text-sm">
+      <div className="flex flex-col gap-1 text-copy">
         <p className="text-muted">{m.update.hash}</p>
         <code
           data-testid="update-hash"

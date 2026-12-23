@@ -175,7 +175,7 @@ export function RelayPage({
           />
         </label>
         {error?.field === 'switch' ? (
-          <p role="alert" className="text-sm text-danger" data-testid="relay-error">
+          <p role="alert" className="text-copy text-danger" data-testid="relay-error">
             {error.text}
           </p>
         ) : null}
@@ -215,7 +215,7 @@ export function RelayPage({
         </div>
         {shown.length > 0 ? (
           <ul
-            className="flex flex-col gap-1 text-sm"
+            className="flex flex-col gap-1 text-copy"
             aria-live="polite"
             data-testid="relay-results"
           >
@@ -267,7 +267,7 @@ export function MeshResult({
       className="flex flex-col gap-3 rounded-card border border-line bg-raised p-5"
       data-testid="mesh-result"
     >
-      <h2 className="font-semibold">{m.settings.devicesAutoResult}</h2>
+      <h2 className="text-heading">{m.settings.devicesAutoResult}</h2>
       <MergeNotices
         result={total.result}
         recovery={session.recovery}

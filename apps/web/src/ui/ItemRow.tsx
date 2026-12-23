@@ -97,7 +97,7 @@ export function ItemRow({
         aria-checked={mark ? mark.checked : undefined}
         data-row
         aria-describedby={described === '' ? undefined : described}
-        className={`${TARGET} flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 text-left text-sm`}
+        className={`${TARGET} flex min-w-0 flex-1 items-center gap-3 rounded-control px-2 py-2 text-left text-copy`}
         onClick={onSelect}
       >
         {mark ? (
@@ -112,7 +112,7 @@ export function ItemRow({
         )}
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-2">
-            <span data-testid="row-title" className="truncate font-semibold">
+            <span data-testid="row-title" className="truncate text-base font-semibold">
               {name}
             </span>
             {favorite ? (
@@ -127,7 +127,7 @@ export function ItemRow({
           </span>
           {sub ? (
             // Out of the name, which stays the title; read as the description instead.
-            <span id={id} aria-hidden="true" className="truncate text-xs text-muted">
+            <span id={id} aria-hidden="true" className="truncate text-sm text-muted">
               {sub}
             </span>
           ) : null}
@@ -135,6 +135,7 @@ export function ItemRow({
       </button>
       {password !== undefined && !mark ? (
         <Button
+          small
           variant="quiet"
           aria-label={`${m.vault.copyPassword}: ${name}`}
           title={m.vault.copyPassword}

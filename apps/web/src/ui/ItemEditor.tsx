@@ -123,6 +123,7 @@ function FieldEditor({
           field.type === 'secret' ? (
             // Labelled, as in the prototype (D316).
             <Button
+              small
               variant="secondary"
               onClick={() => {
                 setGenerating(true);
@@ -179,7 +180,7 @@ function FieldEditor({
               data-testid="custom-label"
             />
           </div>
-          <Button variant="quiet" onClick={onRemove}>
+          <Button small variant="quiet" onClick={onRemove}>
             {m.items.remove}
           </Button>
         </div>
@@ -187,7 +188,7 @@ function FieldEditor({
       {input}
       {field.type === 'url' ? (
         // Off by default: the extension fills on the exact origin only (extension.md §5.3, §5.4).
-        <label className={`${TARGET} flex items-start gap-2 text-sm`}>
+        <label className={`${TARGET} flex items-start gap-2 text-copy`}>
           <input
             type="checkbox"
             className="mt-1"
@@ -253,7 +254,7 @@ function PasskeyField({
   return (
     <div className="flex items-start gap-2" data-testid="passkey-field">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-sm font-medium">{label !== '' ? label : m.fieldTypes.passkey}</span>
+        <span className="text-label">{label !== '' ? label : m.fieldTypes.passkey}</span>
         <span className="text-value break-words">{passkey.rpId}</span>
         {passkey.userName !== undefined ? (
           <span className="break-words">{passkey.userName}</span>
@@ -263,6 +264,7 @@ function PasskeyField({
         ) : null}
       </div>
       <Button
+        small
         variant="quiet"
         onClick={() => {
           setConfirming(true);
@@ -289,7 +291,7 @@ function PasskeyField({
           {/* Its private key stays in the history, and the site keeps it (D268). */}
           <div
             role="note"
-            className="flex flex-col gap-2 rounded-control bg-subtle px-3 py-2 text-sm"
+            className="flex flex-col gap-2 rounded-control bg-subtle px-3 py-2 text-copy"
           >
             <p>{m.items.passkeyRemoveHistory}</p>
             <p>{format(m.items.passkeyRemoveSite, { rpId: passkey.rpId })}</p>
@@ -348,7 +350,7 @@ function AttachmentRow({
             </span>
           )}
         </div>
-        <Button variant="quiet" onClick={onRemove}>
+        <Button small variant="quiet" onClick={onRemove}>
           {m.items.remove}
         </Button>
       </div>
@@ -382,10 +384,11 @@ function TemplatePicker({
 }) {
   const m = useMessages();
   return (
-    <div className="flex w-full max-w-5xl flex-col gap-4 p-4 max-sm:pt-1 lg:p-8">
+    <div className="flex w-full max-w-5xl flex-col gap-4 px-gutter pt-1 pb-4 sm:p-4 lg:p-8">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className={`${ITEM_TITLE} me-auto`}>{m.items.new}</h1>
         <Button
+          small
           variant="quiet"
           onClick={() => {
             nav.back();
@@ -425,8 +428,9 @@ function TemplatePicker({
         ))}
       </ul>
       <Button
+        small
         variant="quiet"
-        className="-ms-4 self-start"
+        className="-ms-gutter self-start sm:-ms-3"
         onClick={() => {
           nav.openSettings('import');
         }}
@@ -546,7 +550,7 @@ export function ItemEditor({
     <form
       ref={form}
       noValidate
-      className="flex w-full max-w-2xl flex-col gap-4 p-4 max-sm:pt-1 lg:max-w-3xl lg:p-8"
+      className="flex w-full max-w-2xl flex-col gap-4 px-gutter pt-1 pb-4 sm:p-4 lg:max-w-3xl lg:p-8"
       onKeyDown={(e) => {
         // Ctrl/⌘ + Enter saves from any field, the notes included; not from a dialog (D251).
         const inDialog = e.target instanceof Element && e.target.closest('dialog') !== null;
@@ -671,6 +675,7 @@ export function ItemEditor({
         <Overflow label={m.items.addField} text bordered sheet testId="add-field">
           {FIELD_TYPES.filter((t) => t !== 'attachment' && t !== 'passkey').map((t) => (
             <Button
+              small
               key={t}
               variant="quiet"
               className="justify-start text-start"
@@ -686,7 +691,7 @@ export function ItemEditor({
       </div>
       {attachments.length > 0 || session.writable ? (
         <section aria-labelledby={attachmentsLabel} className="flex flex-col gap-2">
-          <h2 id={attachmentsLabel} className="text-sm font-medium">
+          <h2 id={attachmentsLabel} className="text-label">
             {m.items.attachments}
           </h2>
           {attachments.length > 0 ? (
@@ -727,6 +732,7 @@ export function ItemEditor({
               />
               <div className="flex flex-wrap items-center gap-3">
                 <Button
+                  small
                   variant="secondary"
                   onClick={() => {
                     picker.current?.click();
@@ -749,7 +755,7 @@ export function ItemEditor({
           ) : null}
         </section>
       ) : null}
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className="flex flex-col gap-1 text-label">
         <span id={folderLabel}>{m.folders.folder}</span>
         <select
           className={INPUT}
@@ -809,12 +815,12 @@ export function ItemEditor({
         data-testid="item-notes"
       />
       {failure ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-copy text-danger">
           {failure}
         </p>
       ) : null}
       {/* Fixed at the bottom of the pane, so Save never scrolls away (D254). */}
-      <div className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-wrap justify-end gap-2 border-t border-line bg-surface px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:*:flex-1">
+      <div className="sticky bottom-0 z-10 -mx-gutter -mb-4 sm:-mx-4 flex flex-wrap justify-end gap-2 border-t border-line bg-surface px-gutter sm:px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:*:flex-1">
         {/* Says when leaving would ask first (D234, D315). */}
         <p
           className="me-auto self-center text-sm text-muted max-sm:basis-full! empty:hidden"

@@ -243,7 +243,7 @@ test('centers a field’s buttons over its label and value, and gives a phone’
   // Polled: it enters at 98 % of its size.
   await expect
     .poll(async () => (await page.getByTestId('toast').boundingBox())?.width)
-    .toBe(384 - 32);
+    .toBe(384 - 36);
   for (const name of ['Username', 'Password']) {
     const copy = page.getByRole('button', { name: `Copy: ${name}`, exact: true });
     await expect(copy).toHaveText('Copy');

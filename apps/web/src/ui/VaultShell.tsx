@@ -193,17 +193,17 @@ function Header({
   );
   return (
     <header
-      className={`flex items-center gap-2 ${mobile ? 'flex-wrap px-4 pt-3 pb-2' : 'border-b border-line bg-raised px-5 py-2'}`}
+      className={`flex items-center gap-2 ${mobile ? 'flex-wrap px-gutter pt-3 pb-2' : 'border-b border-line bg-raised px-5 py-rail'}`}
     >
       {mobile ? null : (
-        <Button variant="quiet" className="shrink-0 px-3" aria-label={m.shell.menu} {...menu}>
-          <Icon name="menu" />
+        <Button variant="quiet" className="w-11 shrink-0 px-0!" aria-label={m.shell.menu} {...menu}>
+          <Icon name="menu" className="size-5!" />
         </Button>
       )}
       {back ? (
         <Button
           variant="quiet"
-          className={mobile ? '-ms-2 px-2!' : 'shrink-0 ps-2'}
+          className={mobile ? '-ms-2 px-2!' : 'shrink-0 ps-2!'}
           aria-label={
             !mobile ? undefined : backTo ? format(m.app.backTo, { name: backTo }) : m.app.back
           }
@@ -236,7 +236,7 @@ function Header({
       {lockButton}
       {mobile && adds ? (
         <Button
-          className="shrink-0 px-4"
+          className="w-11 shrink-0 px-0!"
           aria-label={m.items.new}
           title={`${m.items.new} (N)`}
           aria-keyshortcuts="N"
@@ -244,7 +244,7 @@ function Header({
             nav.select({ name: 'new' });
           }}
         >
-          <Icon name="plus" />
+          <Icon name="plus" className="size-5!" />
         </Button>
       ) : null}
     </header>
@@ -458,7 +458,7 @@ export function VaultShell({
     <ToastRegion>
       <div data-layout={layout} className="flex h-dvh overflow-hidden bg-surface text-fg">
         {layout === 'desktop' ? (
-          <aside className="w-64 shrink-0 overflow-y-auto border-r border-line">{sidebar}</aside>
+          <aside className="w-62 shrink-0 overflow-y-auto border-r border-line">{sidebar}</aside>
         ) : null}
         {tablet ? (
           <>
@@ -508,7 +508,7 @@ export function VaultShell({
             <UpdateDialog />
             {/* The extension's tab is the session host: closing it locks the vault (D319). */}
             {platform.kind === 'extension' ? (
-              <div className="px-4 pt-3" data-testid="host-tab-note">
+              <div className="px-gutter pt-3 sm:px-4" data-testid="host-tab-note">
                 <div className="w-fit">
                   <Notice icon="puzzle">{m.vault.hostTab}</Notice>
                 </div>
@@ -517,10 +517,11 @@ export function VaultShell({
             {/* A desktop has no header: a main destination's Back sits above it (D316), naming
                 the Settings screen it returns to (D317); Devices and the Settings index have none (D318). */}
             {backShown ? (
-              <div className="px-10 pt-4">
+              <div className="px-12 pt-4">
                 <Button
+                  small
                   variant="quiet"
-                  className="ps-2"
+                  className="-ms-3"
                   aria-label={backTo ? format(m.app.backTo, { name: backTo }) : undefined}
                   onClick={() => {
                     nav.back();
@@ -585,12 +586,12 @@ export function VaultShell({
                 <Button
                   key={icon}
                   variant="quiet"
-                  className="flex min-w-0 flex-col items-center justify-center gap-1 px-0! text-xs text-muted aria-[current]:text-accent-text"
+                  className="flex min-w-0 flex-col items-center justify-center gap-1 px-0! text-tab! text-muted aria-[current]:text-accent-text"
                   aria-current={current ? 'page' : undefined}
                   data-testid={icon === 'devices' ? 'nav-devices' : undefined}
                   onClick={go}
                 >
-                  <Icon name={icon} />
+                  <Icon name={icon} className="size-5!" />
                   <span className="max-w-full truncate">{label}</span>
                 </Button>
               ))}

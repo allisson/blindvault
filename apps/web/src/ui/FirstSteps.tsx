@@ -58,13 +58,13 @@ export function FirstSteps({
   const Heading = pane ? 'h2' : 'h3';
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3" data-testid="first-steps">
-      <Heading id={id} className={pane ? 'text-2xl font-semibold' : 'font-semibold'}>
+      <Heading id={id} className={pane ? 'text-title' : 'text-heading'}>
         {m.vault.firstSteps}
       </Heading>
       <p className="text-sm text-muted">{m.vault.firstStepsIntro}</p>
       <ol className="flex flex-col gap-3">
         <li
-          className="flex items-center gap-4 rounded-card border border-line bg-raised p-4 text-sm"
+          className="flex items-center gap-4 rounded-card border border-line bg-raised p-4 text-copy"
           data-done="true"
         >
           <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink">
@@ -75,7 +75,7 @@ export function FirstSteps({
         {steps.map((step, i) => (
           <li
             key={step.key}
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line bg-raised p-4 text-sm"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line bg-raised p-4 text-copy"
           >
             <span
               aria-hidden="true"
@@ -84,7 +84,7 @@ export function FirstSteps({
               {i + 2}
             </span>
             <span className="min-w-0 flex-1 basis-40 leading-6">{step.text}</span>
-            <Button variant="secondary" className="ms-auto shrink-0" onClick={step.go}>
+            <Button small variant="secondary" className="ms-auto shrink-0" onClick={step.go}>
               <Icon name={step.icon} className="me-2" />
               {step.action}
             </Button>

@@ -33,10 +33,10 @@ function MainEntry({
       aria-current={current ? 'page' : undefined}
       {...props}
     >
-      <Icon name={icon} />
+      <Icon name={icon} className="size-5!" />
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {count === undefined ? null : (
-        <span aria-hidden="true" className="text-xs text-muted">
+        <span aria-hidden="true" className="text-sm font-medium text-muted">
           {count}
         </span>
       )}
@@ -67,7 +67,7 @@ export function Sidebar({
       </div>
       <FolderPane session={session} nav={nav} onChange={onChange} />
       <span className="flex-1" />
-      <nav aria-label={m.shell.navigation} className="flex flex-col gap-1 px-3">
+      <nav aria-label={m.shell.navigation} className="flex flex-col gap-1 px-rail">
         <MainEntry
           icon="devices"
           count={devicesOf(session).listed.length}
@@ -90,9 +90,9 @@ export function Sidebar({
           {m.app.settings}
         </MainEntry>
       </nav>
-      <div className="flex flex-col gap-2 px-3">
+      <div className="flex flex-col gap-2 px-rail">
         <StatusCard controller={controller} session={session} nav={nav} />
-        <Button variant="secondary" className="flex items-center justify-start" {...lock}>
+        <Button small variant="secondary" className="flex items-center justify-start" {...lock}>
           <Icon name="lock" className="me-2" />
           {m.shell.lockNow}
         </Button>

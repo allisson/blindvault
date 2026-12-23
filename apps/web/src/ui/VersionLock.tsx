@@ -21,7 +21,7 @@ export function VersionLockScreen({ versionLock }: { readonly versionLock: Versi
     <Card title={m.versionLock.title}>
       <div data-testid="version-lock" className="flex flex-col gap-4">
         <p className="text-muted">{m.versionLock.intro}</p>
-        <dl className="overflow-hidden rounded-card border border-line bg-raised text-sm">
+        <dl className="overflow-hidden rounded-card border border-line bg-raised text-copy">
           <div className="flex flex-col gap-1 px-4 py-3">
             <dt className="text-muted">{m.versionLock.previous}</dt>
             <dd data-testid="version-lock-previous">

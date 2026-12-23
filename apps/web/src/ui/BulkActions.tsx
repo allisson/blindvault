@@ -100,11 +100,11 @@ export function BulkActions({
       data-testid="bulk-bar"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span role="status" className="px-2 text-sm font-medium" data-testid="bulk-count">
+        <span role="status" className="px-2 text-copy font-medium" data-testid="bulk-count">
           {format(m.bulk.count, { count: String(count) })}
         </span>
         {count < shown ? (
-          <Button variant="quiet" onClick={onSelectAll}>
+          <Button small variant="quiet" onClick={onSelectAll}>
             {m.bulk.selectAll}
           </Button>
         ) : null}
@@ -112,6 +112,7 @@ export function BulkActions({
       <div className="flex flex-wrap gap-2">
         {trash ? (
           <Button
+            small
             variant="secondary"
             disabled={none || working !== undefined}
             busy={working === 'restore'}
@@ -125,6 +126,7 @@ export function BulkActions({
         ) : (
           <>
             <Button
+              small
               variant="secondary"
               disabled={none || working !== undefined}
               aria-expanded={form === 'move'}
@@ -136,6 +138,7 @@ export function BulkActions({
               {m.bulk.moveToFolder}
             </Button>
             <Button
+              small
               variant="secondary"
               disabled={none || working !== undefined}
               aria-expanded={form === 'add'}
@@ -147,6 +150,7 @@ export function BulkActions({
               {m.bulk.addTag}
             </Button>
             <Button
+              small
               variant="secondary"
               disabled={none || working !== undefined}
               aria-expanded={form === 'remove'}
@@ -158,6 +162,7 @@ export function BulkActions({
               {m.bulk.removeTag}
             </Button>
             <Button
+              small
               variant="secondary"
               className="text-danger!"
               disabled={none || working !== undefined}
@@ -181,7 +186,7 @@ export function BulkActions({
             run(() => session.moveItems(marked, to), m.bulk.moved);
           }}
         >
-          <label className="flex flex-1 flex-col gap-1 text-sm font-medium">
+          <label className="flex flex-1 flex-col gap-1 text-label">
             <span id={fieldLabel}>{m.folders.moveTo}</span>
             <select
               className={INPUT}
@@ -213,7 +218,7 @@ export function BulkActions({
             run(() => session.addTag(marked, tag), m.bulk.tagged);
           }}
         >
-          <label className="flex flex-1 flex-col gap-1 text-sm font-medium">
+          <label className="flex flex-1 flex-col gap-1 text-label">
             <span id={fieldLabel}>{m.bulk.tag}</span>
             <input
               className={INPUT}
@@ -243,7 +248,7 @@ export function BulkActions({
               run(() => session.removeTag(marked, target || (tags[0] ?? '')), m.bulk.untagged);
             }}
           >
-            <label className="flex flex-1 flex-col gap-1 text-sm font-medium">
+            <label className="flex flex-1 flex-col gap-1 text-label">
               <span id={fieldLabel}>{m.bulk.tag}</span>
               <select
                 className={INPUT}
@@ -268,7 +273,7 @@ export function BulkActions({
         )
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-copy text-danger">
           {error}
         </p>
       ) : null}
