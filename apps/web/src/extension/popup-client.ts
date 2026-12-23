@@ -8,6 +8,7 @@ import {
   type Found,
   HOST_PAGE,
   type Matched,
+  type PageMatches,
   POPUP_TYPES,
   REFUSALS,
   type Refusal,
@@ -107,14 +108,21 @@ function matched(value: unknown): value is Matched {
   return found(value) && typeof (value as unknown as Fields).url === 'string';
 }
 
-/** The Login items that match the tab's page (§6.1), or why none can. */
+/** The tab's page and the Login items that match it (§6.1), or why none can. */
 export async function matches(
   runtime: PopupRuntime,
   tabId: number,
-): Promise<readonly Matched[] | Refusal | undefined> {
+): Promise<PageMatches | Refusal | undefined> {
   const a = await ask(runtime, { type: 'matches', tabId });
   if (!a) return undefined;
-  if (a.ok === true && Array.isArray(a.items) && a.items.every(matched)) return a.items;
+  if (
+    a.ok === true &&
+    typeof a.site === 'string' &&
+    Array.isArray(a.items) &&
+    a.items.every(matched)
+  ) {
+    return { site: a.site, items: a.items };
+  }
   return refused(a);
 }
 

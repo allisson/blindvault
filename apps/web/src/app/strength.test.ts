@@ -67,3 +67,33 @@ describe('the shared dictionaries', () => {
     expect(pt('password').warning).toBe(portuguese);
   });
 });
+
+describe('why a password is weak (D369)', () => {
+  it.each([
+    ['k7#Qz', 'short'],
+    ['x9Kq2mPz', 'short'],
+    ['-', 'short'],
+    ['password1', 'common'],
+    ['12345678', 'common'],
+    ['cachorro77', 'word-number'],
+    ['dragon2019', 'word-number'],
+    ['P@ssw0rd!', 'word-number'],
+    ['drowssap', 'word'],
+    ['correcthorse', 'word'],
+    ['aaaaaaaa', 'repeat'],
+    ['abcabcabc', 'repeat'],
+    ['abcdefgh', 'sequence'],
+    ['19901225', 'date'],
+    ['2019', 'date'],
+  ])('gives one code of the closed list for %s', async (password, reason) => {
+    expect((await estimator('en'))(password).reason).toBe(reason);
+    // The code does not depend on the language, which words it.
+    expect((await estimator('pt-BR'))(password).reason).toBe(reason);
+  });
+
+  it('gives none for a password that is not weak', async () => {
+    const strength = (await estimator('en'))('Tulip-Orbit-5528-Granite-Lantern');
+    expect(strength.score).toBe(4);
+    expect(strength.reason).toBeUndefined();
+  });
+});

@@ -131,6 +131,7 @@ test('lists the weak and the repeated passwords, and leaves nothing behind (CRYP
   const weak = page.getByTestId('health-weak');
   await expect(weak.getByRole('listitem')).toHaveCount(1);
   await expect(weak).toContainText('Forum');
+  await expect(weak).toContainText('A very common password');
   await expect(page.getByTestId('health-checked')).toHaveText(
     '4 logins with a password checked. The trash is left out.',
   );
@@ -139,8 +140,13 @@ test('lists the weak and the repeated passwords, and leaves nothing behind (CRYP
   const after = await spied(page);
   expect(after.sent.slice(before.sent.length)).toEqual([SHARED, WEAK, STRONG, SHARED]);
   const answers = after.answers.slice(before.answers.length);
-  expect(answers).toHaveLength(4);
-  for (const answer of answers) expect(answer).toEqual(expect.any(Number));
+  // The score and a code of a closed list, never a part of a password (D369).
+  expect(answers).toEqual([
+    { score: 4, reason: null },
+    { score: 0, reason: 'common' },
+    { score: 4, reason: null },
+    { score: 4, reason: null },
+  ]);
   expect(requests).toEqual([]);
 
   // No password in the page, in storage or in the console.
@@ -285,6 +291,7 @@ test('fits every width in both languages (D361)', async ({ page }) => {
   await page.getByTestId('settings-health').click();
   await finished(page);
   await expect(page.getByTestId('health-weak')).toContainText('Fáceis de adivinhar.');
+  await expect(page.getByTestId('health-weak')).toContainText('Senha muito usada');
   await fits('Password health, pt-BR');
   await button(page, 'Abrir: Atlas').first().click();
   await expect(page.getByTestId('repeated-note')).toContainText('Também usada em');

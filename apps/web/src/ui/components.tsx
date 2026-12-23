@@ -785,7 +785,7 @@ export function LockState({
 /**
  * The app's name with its mark (D254, D342), or alone in a tablet's header (D369).
  */
-export function Brand({ mark = true }: { readonly mark?: boolean }) {
+export function Brand({ mark = true }: { readonly mark?: boolean | 'small' }) {
   const m = useMessages();
   return (
     // The app's name never shrinks: what shares its bar gives way to it (D318).
@@ -793,13 +793,15 @@ export function Brand({ mark = true }: { readonly mark?: boolean }) {
       {mark ? (
         <span
           aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent text-accent-ink"
+          className={`flex shrink-0 items-center justify-center bg-accent text-accent-ink ${mark === 'small' ? 'size-7 rounded-[0.5rem]' : 'size-8 rounded-control'}`}
           data-testid="brand-icon"
         >
           <Icon name="shield-check" />
         </span>
       ) : null}
-      <span className="font-semibold whitespace-nowrap">{m.app.name}</span>
+      <span className={`whitespace-nowrap ${mark === 'small' ? 'font-bold' : 'font-semibold'}`}>
+        {m.app.name}
+      </span>
     </div>
   );
 }

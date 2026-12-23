@@ -15,10 +15,10 @@ import {
   shortcutKeys,
   status,
 } from '../extension/popup-client';
-import { type Copyable, type Found, type Matched, type Refusal } from '../extension/rpc';
+import { type Copyable, type Found, type PageMatches, type Refusal } from '../extension/rpc';
 import { useMessages } from '../i18n/context';
 import { format } from '../i18n/messages';
-import { Brand, Button, INPUT, Notice, describedBy } from './components';
+import { Badge, Brand, Button, INPUT, Notice, describedBy } from './components';
 import { Icon, type IconName } from './icons';
 import { Avatar } from './ItemRow';
 import { TOAST_MS } from './Toast';
@@ -27,7 +27,8 @@ import { TOAST_MS } from './Toast';
  * The extension's popup (extension.md §6, D283, D286, D287): the vault's state, the Login items that
  * match the tab's page to fill or copy from, a search of every Login item to copy from, a new item
  * opened in the session host (D345), Lock and Open, and the fill shortcut's keys. It never unlocks;
- * a locked vault offers only to open the session host. Laid out from the prototype at its 320 px (D313, D316).
+ * a locked vault offers only to open the session host. Laid out from the Phase 13 canvas,
+ * 380 px wide (D369).
  */
 export function Popup({
   runtime,
@@ -48,7 +49,7 @@ export function Popup({
   const [query, setQuery] = useState('');
   const [items, setItems] = useState<readonly Found[]>();
   const [tabId, setTabId] = useState<number>();
-  const [matched, setMatched] = useState<readonly Matched[] | 'page'>();
+  const [matched, setMatched] = useState<PageMatches | 'page'>();
   const [note, setNote] = useState<string>();
   const [copied, setCopied] = useState<{ readonly text: string; readonly n: number }>();
   const [keys, setKeys] = useState<readonly string[]>();
@@ -110,7 +111,7 @@ export function Popup({
       const result = id === undefined ? 'page' : await matches(runtime, id);
       if (!live) return;
       setTabId(id);
-      if (Array.isArray(result) || result === 'page') setMatched(result);
+      if (typeof result === 'object' || result === 'page') setMatched(result);
       else if (result === 'locked') setState('locked');
       else setNote(m.popup.failed);
     });
@@ -138,7 +139,8 @@ export function Popup({
   }, [runtime, state, query, m]);
 
   // With no search, the page's matches are above; the rest follows, favorites first (D361).
-  const above = new Set(Array.isArray(matched) ? matched.map((i: Matched) => i.itemId) : []);
+  const page = typeof matched === 'object' ? matched : undefined;
+  const above = new Set(page?.items.map((i) => i.itemId));
   const rest = query === '' ? items?.filter((i) => !above.has(i.itemId)) : items;
   const favorites = query === '' ? (rest?.filter((i) => i.favorite) ?? []) : [];
   const others = query === '' ? rest?.filter((i) => !i.favorite) : rest;
@@ -196,16 +198,16 @@ export function Popup({
   };
 
   return (
-    <main ref={main} data-testid="popup" className="flex w-80 flex-col bg-surface text-fg">
-      <header className="flex items-center gap-2 border-b border-line py-3 ps-4 pe-2">
-        <Brand />
+    <main ref={main} data-testid="popup" className="flex w-95 flex-col bg-surface text-fg">
+      <header className="flex items-center gap-2 border-b border-line px-rail py-3">
+        <Brand mark="small" />
         {state === 'unlocked' ? (
           <div className="ms-auto flex shrink-0 items-center">
             {readOnly ? null : (
               <Button
                 small="always"
                 variant="quiet"
-                className="px-2!"
+                className="w-9 px-0! pointer-coarse:w-11"
                 aria-label={m.items.new}
                 title={m.items.new}
                 onClick={startItem}
@@ -216,7 +218,7 @@ export function Popup({
             <Button
               small="always"
               variant="quiet"
-              className="px-2!"
+              className="w-9 px-0! pointer-coarse:w-11"
               aria-label={m.popup.open}
               title={m.popup.open}
               onClick={open}
@@ -226,7 +228,7 @@ export function Popup({
             <Button
               small="always"
               variant="quiet"
-              className="inline-flex items-center gap-2 px-2!"
+              className="inline-flex items-center gap-2"
               onClick={() => {
                 void lock(runtime).then(close);
               }}
@@ -252,12 +254,12 @@ export function Popup({
         </section>
       ) : null}
       {state === 'unlocked' ? (
-        <div className="flex flex-col gap-4 px-4 py-3">
+        <div className="flex flex-col pb-3">
           <span id={searchLabel} hidden>
             {m.popup.search}
           </span>
-          <div className="relative flex items-center">
-            <Icon name="search" className="pointer-events-none absolute start-3 text-muted" />
+          <div className="relative mx-rail mt-3 mb-1 flex items-center">
+            <Icon name="search" className="pointer-events-none absolute start-rail text-action" />
             <input
               type="search"
               aria-label={m.popup.search}
@@ -265,27 +267,35 @@ export function Popup({
               placeholder={m.popup.search}
               autoComplete="off"
               spellCheck={false}
-              className={`${INPUT} w-full ps-10`}
+              className={`${INPUT} min-h-10! w-full ps-10 pointer-coarse:min-h-11!`}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
               }}
             />
           </div>
-          {query === '' && (matched === 'page' || matched?.length === 0) ? (
-            <Notice icon="info">{matched === 'page' ? m.popup.noPage : m.popup.noMatch}</Notice>
+          {query === '' && (matched === 'page' || page?.items.length === 0) ? (
+            <div className="mx-rail mt-2 mb-1">
+              <Notice icon="info">{page ? m.popup.noMatch : m.popup.noPage}</Notice>
+            </div>
           ) : null}
-          {query === '' && matched !== undefined && matched !== 'page' && matched.length > 0 ? (
-            <section className="flex flex-col gap-1 border-b border-line pb-3">
-              <h2 className="text-sm font-semibold">{m.popup.onPage}</h2>
+          {query === '' && page && page.items.length > 0 ? (
+            <section className={SECTION}>
+              {/* The site beside the heading, not in it: it is cut short, whole in its tooltip. */}
+              <div className={HEADING}>
+                <h2 className="shrink-0 text-sm font-[650]">{m.popup.onPage}</h2>
+                <Badge className="min-w-0 truncate" title={page.site} data-testid="popup-site">
+                  {page.site}
+                </Badge>
+              </div>
               <ul data-testid="popup-matches" className="flex flex-col">
-                {matched.map((item) => (
+                {page.items.map((item) => (
                   <Row key={item.itemId} item={item}>
-                    <CopyButtons item={item} columns={columns(matched)} copyField={copyField} />
+                    <CopyButtons item={item} columns={columns(page.items)} copyField={copyField} />
                     {item.fields.some((f) => f !== 'totp') ? (
                       <Button
                         small="always"
-                        className="ms-1 shrink-0 px-3!"
+                        className="ms-2 shrink-0"
                         onClick={() => {
                           fillItem(item.itemId);
                         }}
@@ -298,12 +308,14 @@ export function Popup({
               </ul>
             </section>
           ) : null}
-          {items?.length === 0 ? <p className="text-sm text-muted">{m.popup.none}</p> : null}
+          {items?.length === 0 ? (
+            <p className="mx-4 mt-3 text-sm text-muted">{m.popup.none}</p>
+          ) : null}
           {favorites.length > 0 ? (
-            <section className="flex flex-col gap-1 border-b border-line pb-3 last:border-b-0">
-              <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+            <section className={SECTION}>
+              <h2 className={`${HEADING} text-sm font-[650]`}>
                 {m.popup.favorites}
-                <span className="text-xs font-normal text-muted">{m.popup.allHint}</span>
+                <span className="font-normal text-muted">{m.popup.allHint}</span>
               </h2>
               <ul data-testid="popup-favorites" className="flex flex-col">
                 {favorites.map((item) => (
@@ -314,12 +326,12 @@ export function Popup({
               </ul>
             </section>
           ) : null}
-          <section className="flex flex-col gap-1">
+          <section className={SECTION}>
             {/* The other Login items, named by what is above them (D313, D361). */}
             {query === '' && others !== undefined && others.length > 0 ? (
-              <h2 className="flex items-baseline gap-2 text-sm font-semibold">
+              <h2 className={`${HEADING} text-sm font-[650]`}>
                 {above.size + favorites.length > 0 ? m.popup.others : m.popup.all}
-                <span className="text-xs font-normal text-muted">{m.popup.allHint}</span>
+                <span className="font-normal text-muted">{m.popup.allHint}</span>
               </h2>
             ) : null}
             <ul data-testid="popup-items" className="flex flex-col">
@@ -330,7 +342,11 @@ export function Popup({
               ))}
             </ul>
           </section>
-          {note === undefined ? null : <Notice>{note}</Notice>}
+          {note === undefined ? null : (
+            <div className="mx-rail mt-2">
+              <Notice>{note}</Notice>
+            </div>
+          )}
         </div>
       ) : null}
       {state === 'unlocked' && keys !== undefined ? (
@@ -367,6 +383,11 @@ export function Popup({
   );
 }
 
+/** A list under its heading, with a line over it when another list is above (D369). */
+const SECTION =
+  'mx-4 flex flex-col [section+&]:mt-[0.375rem] [section+&]:border-t [section+&]:border-line [section+&]:pt-[0.375rem]';
+const HEADING = 'flex min-w-0 items-center gap-2 pt-2 pb-1';
+
 /**
  * One Login item of a list: its title and user name, then its copies and fill on the same line. The
  * user name is cut short, whole in its tooltip (D331).
@@ -374,16 +395,16 @@ export function Popup({
 function Row({ item, children }: { readonly item: Found; readonly children: ReactNode }) {
   const m = useMessages();
   return (
-    <li className="flex items-center gap-3 py-2">
-      <Avatar title={item.title} />
-      <span className="flex min-w-0 flex-1 flex-col">
+    <li className="flex items-center gap-2 py-[0.4375rem]">
+      <Avatar title={item.title} size="small" />
+      <span className="flex min-w-0 flex-1 flex-col gap-px">
         <span className="text-nav font-semibold break-words">
           {item.title}
           {item.favorite ? (
             <Icon
               name="star"
               label={m.items.favorite}
-              className="ms-2 size-3.5! fill-current text-accent-text"
+              className="ms-[0.375rem] fill-current text-accent-text"
             />
           ) : null}
         </span>
@@ -421,7 +442,7 @@ function CopyButtons({
   const m = useMessages();
   return columns.map((field) => {
     if (!item.fields.includes(field)) {
-      return <span key={field} aria-hidden="true" className="w-10 shrink-0" />;
+      return <span key={field} aria-hidden="true" className="w-9 shrink-0 pointer-coarse:w-11" />;
     }
     const label = COPY[field].label(m);
     return (
@@ -429,7 +450,7 @@ function CopyButtons({
         small="always"
         key={field}
         variant="quiet"
-        className="inline-flex w-10 shrink-0 items-center justify-center p-0! text-muted enabled:hover:text-fg"
+        className="inline-flex w-9 shrink-0 items-center justify-center p-0! pointer-coarse:w-11"
         aria-label={`${label}: ${item.title}`}
         title={label}
         onClick={() => {
@@ -446,7 +467,7 @@ const COPY: Record<
   Copyable,
   { readonly label: (m: ReturnType<typeof useMessages>) => string; readonly icon: IconName }
 > = {
-  username: { label: (m) => m.popup.copyUsername, icon: 'user' },
-  password: { label: (m) => m.popup.copyPassword, icon: 'key-round' },
+  username: { label: (m) => m.popup.copyUsername, icon: 'copy' },
+  password: { label: (m) => m.popup.copyPassword, icon: 'key' },
   totp: { label: (m) => m.popup.copyCode, icon: 'timer' },
 };

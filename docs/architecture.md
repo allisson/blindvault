@@ -834,8 +834,9 @@ every project through the references in the root `tsconfig.json`.
   at startup (`preloadStrength`), and the controller's `start` waits for both.
 - **Strength worker (D362).** Password health rates its passwords in a second worker of the window,
   `src/app/strength.worker.ts`, also started at startup and never replaced. Its client
-  (`PasswordRater` in `src/app/password-health.ts`) sends one bare string at a time and gets a score
-  or `null` back; `start` waits for it to load, but its failure does not keep the vault closed: the
+  (`PasswordRater` in `src/app/password-health.ts`) sends one bare string at a time and gets
+  `{score, reason}` or `null` back, `reason` a code of a closed list for a weak password (D369);
+  `start` waits for it to load, but its failure does not keep the vault closed: the
   page says the passwords could not be checked. Vite bundles a worker apart from the page, so the
   build carries the dictionaries twice (2.2 MB more, before compression). `strength.ts` uses `import
   type`, since an inline `type` keeps the import and would put libsodium in this worker.

@@ -110,6 +110,12 @@ test('the popup’s + opens a Login with the page’s origin and host name, whic
   // The new item matches the page it was started from, and fills it.
   const again = await d.openBehind(d.page('popup.html'), login);
   await waitFor(d, again, tid('popup-matches'));
+  // The page's site beside the heading (D369).
+  await waitFor(
+    d,
+    again,
+    `xpath=//*[@data-testid='popup-site' and normalize-space(.)='${new URL(site.origin).host}']`,
+  );
   await d.click(again, button('Fill'));
   await until(async () => (await value(login, 'input[name="pass"]')) === SECRET, 'the fill');
   expect(await value(login, 'input[name="email"]')).toBe('ana.lima');

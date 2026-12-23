@@ -136,7 +136,7 @@ timer.
 | From | `type` | Answer |
 | --- | --- | --- |
 | popup | `status` | locked or unlocked, read-only, passkeys on or off |
-| popup | `matches` `{tabId}` | the matching items of that tab's top frame (§5), each with the URL that matched, or `page` when the page cannot match or the browser gives no URL (D287) |
+| popup | `matches` `{tabId}` | the host of that tab's page, with no path or query (D369), and the matching items of its top frame (§5), each with the URL that matched, or `page` when the page cannot match or the browser gives no URL (D287) |
 | popup | `fill` `{tabId, itemId}` | done, or `locked`, `not-found`, `page`, `no-match`, `no-field`, `no-target` (no sign-in field) or `moved` (§6, D287) |
 | popup | `search` `{query}` | at most 50 Login items outside the trash whose title, user name or URL holds every term: title, user name, item ID (D286) |
 | popup | `copy` `{itemId, field}` | the value, for the popup to write to the clipboard (§6.3) |
@@ -208,10 +208,12 @@ reviewed change, never a fetch at run time.
 1. The popup opens on the user's click, which grants `activeTab` for that tab.
 2. It asks `matches` with the active tab's `tabId`. The session host reads `tabs.get(tabId).url`
    and computes the top frame's origin; on a page that cannot match (§5.1) the popup says why.
-3. The popup lists the matching items: title and user name, with Fill and the copy buttons, above
+3. The popup, 380 px wide, names the page's host and lists the matching items: title and user name,
+   with Fill and the copy buttons, above
    the Login items that do not match, the favorites first (D361). A search box finds any Login item, listed with the copy
    buttons only: filling stays limited to matching items (D287). The copy buttons are icons on the
-   item's line, in a column per field (D331).
+   item's line, in a column per field (D331): two sheets for the user name, a key for the password
+   and a clock for the code (D369).
 4. On a click on an item, the popup sends `fill`.
 5. The session host runs `scripting.executeScript({target: {tabId, allFrames: true}, func:
    probe})` in the isolated world. `probe` returns `location.origin`, whether the frame has a

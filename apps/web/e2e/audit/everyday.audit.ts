@@ -261,8 +261,8 @@ test('Password health: none, both lists, the detail, and nothing to check', asyn
     await openSettingsPage(page, 'health');
     await finished();
     await snap(page, 'health-none', 'Saude-vazia');
-    await newLogin(page, 'Corner Forum', 'password1');
-    await newLogin(page, 'A login with quite a long title for a narrow phone screen', 'abc123');
+    await newLogin(page, 'Corner Forum', 'dragon2019');
+    await newLogin(page, 'A login with quite a long title for a narrow phone screen', 'k7#Qz');
     await newLogin(page, 'Atlas Travel', 'Velvet-Comet-8841-Basalt');
     await toList(page);
     await openSettingsPage(page, 'health');

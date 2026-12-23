@@ -4,7 +4,7 @@
 // worker's, as the toolbar and the shortcut would send them. The page side of filling also runs in
 // Firefox and WebKit, in apps/web/e2e/extension-fill.spec.ts.
 
-import { type BrowserContext, type Page, type Worker } from '@playwright/test';
+import { type BrowserContext, type Locator, type Page, type Worker } from '@playwright/test';
 
 import { createVault } from '../../web/e2e/create.ts';
 import { expect, test, withHosts } from './fixtures';
@@ -108,6 +108,7 @@ test('fills the matching item into the top frame, never the cross-origin iframe,
   const matches = await send(popup, { v: 1, type: 'matches', id: 2, tabId });
   expect(matches).toMatchObject({
     ok: true,
+    site: new URL(SITE).host,
     items: [{ title: 'Site', username: 'ana.lima', url: `${SITE}/login` }],
   });
   // No secret travels in the list (D132).
@@ -164,6 +165,40 @@ test('the shortcut fills the one matching item, and the popup is asked otherwise
   await expect(send(worker, { v: 1, type: 'command-fill', id: 0, tabId })).resolves.toMatchObject({
     result: 'popup',
   });
+});
+
+test('the popup over a matching page has the measures of the canvas (D369)', async ({
+  context,
+  extensionId,
+}) => {
+  test.setTimeout(120_000);
+  const host = await context.newPage();
+  await host.goto(`chrome-extension://${extensionId}/index.html`);
+  await createVault(host, PASSWORD);
+  await newLogin(host, 'Site', `${SITE}/login`);
+  const page = await site(context);
+  await page.goto(`${SITE}/login?token=abc`);
+  // Opened as a tab, the popup is told that the site's tab is the active one.
+  const popup = await context.newPage();
+  await popup.addInitScript((url) => {
+    const { tabs } = (
+      globalThis as unknown as {
+        chrome: { tabs: { query(q: Record<string, unknown>): Promise<unknown[]> } };
+      }
+    ).chrome;
+    const query = tabs.query.bind(tabs);
+    tabs.query = (q) => (q.active && q.currentWindow ? query({ url }) : query(q));
+  }, `${SITE}/*`);
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  // The host alone, with no path or query.
+  await expect(popup.getByTestId('popup-site')).toHaveText(new URL(SITE).host);
+  const width = async (at: Locator) => (await at.boundingBox())?.width;
+  expect(await width(popup.getByTestId('popup'))).toBe(380);
+  const row = popup.getByTestId('popup-matches').getByRole('listitem');
+  expect(await width(row.locator('[aria-hidden="true"]').first())).toBe(34);
+  for (const name of ['Copy user name: Site', 'Copy password: Site']) {
+    expect(await width(row.getByRole('button', { name, exact: true }))).toBe(36);
+  }
 });
 
 test('the popup over a page that cannot match says so', async ({ context, extensionId }) => {

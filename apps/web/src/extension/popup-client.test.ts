@@ -116,8 +116,11 @@ describe('the popup’s messages (extension.md §4, D286)', () => {
     const items = [
       { itemId: 'a'.repeat(32), title: 'Mail', fields: ['password'], url: 'mail.example.com' },
     ];
-    const { r, sent } = runtime((m) => ok(m, { items }));
-    await expect(matches(r, 12)).resolves.toEqual(items);
+    const { r, sent } = runtime((m) => ok(m, { site: 'mail.example.com', items }));
+    await expect(matches(r, 12)).resolves.toEqual({
+      site: 'mail.example.com',
+      items,
+    });
     expect(sent).toHaveBeenCalledWith({
       v: 1,
       id: expect.any(Number) as unknown,
@@ -130,7 +133,12 @@ describe('the popup’s messages (extension.md §4, D286)', () => {
 
   it('refuses a match with no URL', async () => {
     const bad = [{ itemId: 'a'.repeat(32), title: 'Mail', fields: ['password'] }];
-    await expect(matches(runtime((m) => ok(m, { items: bad })).r, 1)).resolves.toBeUndefined();
+    const answered = runtime((m) => ok(m, { site: 'mail.example.com', items: bad }));
+    await expect(matches(answered.r, 1)).resolves.toBeUndefined();
+  });
+
+  it.each([undefined, 7, null])('refuses matches with the site %j', async (site) => {
+    await expect(matches(runtime((m) => ok(m, { site, items: [] })).r, 1)).resolves.toBeUndefined();
   });
 
   it('asks a fill, and reads its refusal', async () => {
