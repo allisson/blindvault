@@ -28,7 +28,7 @@ import { NO_MARKS, extend, markAll, marked, marksKey, marksScope, toggle } from 
 import { type Navigation, isList } from '../app/nav';
 import { letter } from '../app/row';
 import { type SearchIndex } from '../app/search';
-import { listMove } from '../app/shortcuts';
+import { commandKey, listMove } from '../app/shortcuts';
 import { shortDate } from '../app/short-date';
 import { useLanguage } from '../i18n/context';
 import { type Messages, format } from '../i18n/messages';
@@ -177,7 +177,8 @@ export function ItemList({
     item: t.item,
   });
 
-  let heading = m.vault.items;
+  // A phone's tab says Items; the sidebar beside a wider list, All items (D369).
+  let heading = layout === 'mobile' ? m.vault.items : m.vault.allItems;
   // All items with nothing in them shows the first steps (D250).
   let empty: string | undefined;
   let items: Row[];
@@ -354,12 +355,15 @@ export function ItemList({
     </>
   );
   return (
-    <section aria-label={heading} className="flex min-w-0 flex-col gap-2 px-gutter pb-4 sm:p-4">
+    <section
+      aria-label={heading}
+      className="flex min-w-0 flex-col gap-2 px-gutter pb-4 sm:gap-3 sm:p-4 sm:pt-[1.375rem]"
+    >
       {/* Stays at the top of its scrolling pane, so New item and search are always at hand. */}
-      <div className="sticky top-0 z-10 -mx-gutter -mt-4 flex flex-col gap-2 bg-surface px-gutter pt-4 pb-2 sm:-mx-4 sm:px-4 max-sm:mt-0 max-sm:pt-1 sm:bg-raised">
+      <div className="sticky top-0 z-10 -mx-gutter flex flex-col gap-3 bg-surface px-gutter pt-1 pb-2 sm:-mx-4 sm:-mt-[1.375rem] sm:bg-raised sm:px-4 sm:pt-[1.375rem] sm:pb-0">
         <MainTitle shown={isList(screen)}>
           <div className="flex items-center gap-2">
-            <h2 className="min-w-0 flex-1 truncate max-sm:text-screen sm:text-xl sm:font-semibold">
+            <h2 className="min-w-0 flex-1 truncate max-sm:text-screen sm:ps-1 sm:text-[1.125rem] sm:font-[650]">
               {heading}
             </h2>
             {besideSearch ? null : tools}
@@ -390,7 +394,10 @@ export function ItemList({
             </span>
             <div className="flex items-center gap-2">
               <div className="relative flex min-w-0 flex-1 items-center">
-                <Icon name="search" className="pointer-events-none absolute start-3 text-muted" />
+                <Icon
+                  name="search"
+                  className="pointer-events-none absolute start-rail text-action"
+                />
                 <input
                   ref={searchRef}
                   type="search"
@@ -401,7 +408,7 @@ export function ItemList({
                   aria-keyshortcuts="Control+K Meta+K"
                   autoComplete="off"
                   spellCheck={false}
-                  className={`${INPUT} w-full ps-10 ${fine ? 'pe-24' : ''}`}
+                  className={`${INPUT} w-full ps-10 sm:pointer-fine:min-h-[2.625rem] ${fine ? 'pe-20' : ''}`}
                   value={query}
                   onChange={(e) => {
                     onQuery(e.target.value);
@@ -424,9 +431,9 @@ export function ItemList({
                 {fine && query === '' ? (
                   <kbd
                     aria-hidden="true"
-                    className="pointer-events-none absolute end-3 rounded-control bg-subtle px-2 py-1 font-mono text-sm font-semibold text-muted"
+                    className="pointer-events-none absolute end-3 inline-flex min-h-[1.375rem] items-center rounded-full bg-subtle px-chip font-mono text-[0.71875rem] font-semibold text-action"
                   >
-                    Ctrl/⌘ K
+                    {commandKey(navigator.userAgent)} K
                   </kbd>
                 ) : null}
               </div>
@@ -435,13 +442,17 @@ export function ItemList({
           </>
         ) : null}
         {chips && chipList.length > 1 ? (
-          <div role="group" aria-label={m.vault.filterType} className="flex flex-wrap gap-2">
+          <div
+            role="group"
+            aria-label={m.vault.filterType}
+            className="flex flex-wrap gap-[0.375rem]"
+          >
             {chipList.map((t) => (
               <button
                 key={t ?? ''}
                 type="button"
                 aria-pressed={filter === t}
-                className="inline-flex min-h-7 pointer-coarse:min-h-11 items-center gap-1 rounded-full bg-subtle px-3 text-sm font-semibold text-muted hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
+                className="inline-flex min-h-[1.875rem] pointer-coarse:min-h-11 items-center gap-[0.375rem] rounded-full bg-subtle px-chip text-xs font-semibold text-action hover:text-fg aria-pressed:bg-accent-soft aria-pressed:text-accent-text"
                 onClick={() => {
                   setType(t);
                 }}
@@ -454,7 +465,7 @@ export function ItemList({
           </div>
         ) : null}
         {folderPill || ((types.length > 1 || favoritesFilter) && !chips) ? (
-          <div className="flex gap-2">
+          <div className="flex gap-[0.375rem]">
             {favoritesFilter ? (
               <button
                 type="button"
@@ -536,7 +547,7 @@ export function ItemList({
           </div>
         ) : null}
         {layout !== 'mobile' && sort ? (
-          <div className="flex items-center justify-between gap-2 ps-1">
+          <div className="flex items-center justify-between gap-2 px-1">
             {/* Seen only: the list read next announces its length (D245). */}
             <span aria-hidden="true" className="text-sm text-muted">
               {format(m.vault.itemCount, { count: String(items.length) })}
@@ -583,15 +594,14 @@ export function ItemList({
         />
       ) : null}
       {!nothing ? null : filter === 'favorites' ? (
-        <div className="flex flex-col items-center gap-2 px-2 py-12 text-center">
-          <span className="mb-2 flex size-14 items-center justify-center rounded-card bg-accent-soft text-accent-text">
+        <div className="flex flex-col items-center gap-rail px-4 py-20 text-center">
+          <span className="flex size-14 items-center justify-center rounded-card bg-accent-soft text-accent-text">
             <Icon name="star" className="size-6!" />
           </span>
           <p className="text-title">{m.vault.noFavorites}</p>
-          <p className="text-sm text-muted">{m.vault.noFavoritesHint}</p>
+          <p className="text-base text-action">{m.vault.noFavoritesHint}</p>
           <Button
             variant="secondary"
-            className="mt-2"
             onClick={() => {
               setType(undefined);
             }}
@@ -608,13 +618,13 @@ export function ItemList({
         )
       ) : searching ? (
         // The empty state's way on (D315): clear the search, or add the item not found.
-        <div className="flex flex-col items-center gap-2 px-2 py-12 text-center">
-          <span className="mb-2 flex size-14 items-center justify-center rounded-card bg-subtle text-muted">
+        <div className="flex flex-col items-center gap-rail px-4 py-20 text-center">
+          <span className="flex size-14 items-center justify-center rounded-card bg-subtle text-muted">
             <Icon name="search" className="size-6!" />
           </span>
           <p className="text-title">{empty}</p>
-          <p className="text-sm text-muted">{m.vault.noResultsHint}</p>
-          <div className="mt-2 flex flex-wrap justify-center gap-2">
+          <p className="text-base text-action">{m.vault.noResultsHint}</p>
+          <div className="flex flex-wrap justify-center gap-2">
             <Button
               small
               variant="secondary"
@@ -662,12 +672,12 @@ export function ItemList({
             <li key={hex(row.id)}>
               <button
                 type="button"
-                className={`${ROW} ${PICKED} flex items-center gap-3 py-1 font-medium`}
+                className={`${ROW} ${PICKED} flex min-h-[3.625rem] items-center gap-3 rounded-[0.75rem]! px-0! text-base! font-semibold! sm:px-3!`}
                 onClick={() => {
                   nav.showList({ name: 'folder', id: row.id });
                 }}
               >
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-text">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-text">
                   <Icon name="folder" />
                 </span>
                 <span className="min-w-0 flex-1 truncate">{row.name}</span>
@@ -781,7 +791,7 @@ export function ItemList({
                   <li
                     key={`letter-${id}`}
                     aria-hidden="true"
-                    className="px-2 pt-3 pb-1 text-sm font-semibold text-muted"
+                    className="px-1 pt-2 pb-1 text-sm font-[650] text-muted"
                   >
                     {title}
                   </li>,

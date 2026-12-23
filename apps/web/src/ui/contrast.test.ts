@@ -78,12 +78,6 @@ const NEUTRAL: [string, string, number][] = [
   ['success', 'success-soft', TEXT],
   ['warning', 'subtle', CONTROL],
   ['success', 'subtle', CONTROL],
-  // The list row's avatar (D246).
-  ...[1, 2, 3, 4, 5, 6].map((n): [string, string, number] => [
-    `avatar-${String(n)}-ink`,
-    `avatar-${String(n)}`,
-    TEXT,
-  ]),
 ];
 
 const ACCENT: [string, string, number][] = [

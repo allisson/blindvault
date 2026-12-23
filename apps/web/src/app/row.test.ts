@@ -1,7 +1,7 @@
 import { type Field, type Item } from '@blindvault/vault';
 import { describe, expect, it } from 'vitest';
 
-import { avatar, letter, rowPassword, subtitle } from './row';
+import { initial, letter, rowPassword, subtitle } from './row';
 
 const item = (templateId: string, fields: Field[]): Item => ({
   templateId,
@@ -56,13 +56,9 @@ describe('list row (D246)', () => {
   });
 
   it('derives the avatar and the group from the title', () => {
-    expect(avatar('garden plan')).toEqual({ initial: 'G', color: avatar('garden plan').color });
-    expect(avatar('garden plan').color).toBeGreaterThanOrEqual(0);
-    expect(avatar('garden plan').color).toBeLessThan(6);
-    expect(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((t) => avatar(t).color)).size).toBe(
-      6,
-    );
-    expect(avatar('👨‍👩‍👧 fun').initial).toBe('👨‍👩‍👧');
+    expect(initial('garden plan')).toBe('G');
+    expect(initial('')).toBe('?');
+    expect(initial('👨‍👩‍👧 fun')).toBe('👨‍👩‍👧');
     expect(letter('Érica')).toBe('E');
     expect(letter('ölçek')).toBe('O');
     expect(letter('42 Street')).toBe('#');

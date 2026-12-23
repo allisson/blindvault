@@ -58,7 +58,7 @@ test('filters the list by type, with counts beside the types and the folder pane
   await page.goto('/');
   await createVault(page, PASSWORD);
   const pane = page.getByRole('navigation', { name: 'Folders' });
-  const list = page.getByRole('region', { name: 'Items' }).getByTestId('row-title');
+  const list = page.getByRole('region', { name: 'All items' }).getByTestId('row-title');
   const filter = page.getByRole('group', { name: 'Filter by type' });
 
   await newNote(page, 'Garden plan');

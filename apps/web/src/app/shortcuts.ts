@@ -8,6 +8,11 @@ export type ShortcutKey = Pick<
   'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'
 >;
 
+/** The key a shortcut shows (D369): ⌘ on Apple's systems, Ctrl elsewhere. Both work everywhere. */
+export function commandKey(userAgent: string): 'Ctrl' | '⌘' {
+  return /Mac OS X|Macintosh/.test(userAgent) ? '⌘' : 'Ctrl';
+}
+
 /**
  * N alone, outside a text field, from a list or an item view: never from the editor or Settings,
  * which would lose a draft, nor where New item is not offered (the trash, a read-only vault).

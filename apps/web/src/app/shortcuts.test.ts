@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type ShortcutKey, listMove, newItemShortcut, saveShortcut } from './shortcuts';
+import { type ShortcutKey, commandKey, listMove, newItemShortcut, saveShortcut } from './shortcuts';
 import { type Screen } from './nav';
 
 const ID = new Uint8Array([1]);
@@ -75,6 +75,14 @@ describe('the list movement keys (D251)', () => {
     }
     for (const key of ['n', 'Enter', 'ArrowLeft', ' '])
       expect(listMove({ ...KEY, key })).toBeUndefined();
+  });
+});
+
+describe('the key a shortcut shows (D369)', () => {
+  it('is ⌘ on a Mac and Ctrl elsewhere', () => {
+    expect(commandKey('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe('⌘');
+    expect(commandKey('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('Ctrl');
+    expect(commandKey('Mozilla/5.0 (X11; Linux x86_64)')).toBe('Ctrl');
   });
 });
 

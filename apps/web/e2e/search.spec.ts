@@ -41,8 +41,10 @@ test('searches in memory, never over secrets, and forgets the query on lock (D13
   const search = page.getByTestId('search');
   // A mouse or a trackpad: the shortcut shows at the field's end, seen only (D314, D316).
   await expect(search).toHaveAttribute('placeholder', 'Search');
-  const hint = page.getByRole('region', { name: 'Items' }).locator('kbd');
-  await expect(hint).toHaveText('Ctrl/⌘ K');
+  const hint = page.getByRole('region', { name: 'All items' }).locator('kbd');
+  // The system's own key alone (D369).
+  const mac = await page.evaluate(() => navigator.userAgent.includes('Macintosh'));
+  await expect(hint).toHaveText(mac ? '⌘ K' : 'Ctrl K');
   await expect(hint).toHaveAttribute('aria-hidden', 'true');
   const results = page.getByRole('region', { name: 'Results' });
   // Ctrl/⌘ + K focuses search.

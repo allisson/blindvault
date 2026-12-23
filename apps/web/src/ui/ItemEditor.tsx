@@ -28,7 +28,7 @@ import {
   sealFiles,
 } from '../app/item-draft';
 import { type Navigation, type NewItemPrefill } from '../app/nav';
-import { saveShortcut } from '../app/shortcuts';
+import { commandKey, saveShortcut } from '../app/shortcuts';
 import { useLanguage, useMessages } from '../i18n/context';
 import { type Messages, format, roleName } from '../i18n/messages';
 import { platform } from '../platform';
@@ -839,7 +839,7 @@ export function ItemEditor({
         <Button
           type="submit"
           disabled={saving}
-          title={`${m.items.save} (Ctrl/⌘ Enter)`}
+          title={`${m.items.save} (${commandKey(navigator.userAgent)} Enter)`}
           aria-keyshortcuts="Control+Enter Meta+Enter"
         >
           {saving ? m.items.saving : m.items.save}

@@ -516,8 +516,8 @@ export function ItemDetail({
       className="flex w-full max-w-2xl flex-col gap-4 px-gutter pt-1 pb-4 sm:p-4 lg:max-w-3xl lg:p-8"
       aria-label={item?.title}
     >
-      <header className="flex flex-wrap items-start gap-3">
-        {item ? <Avatar title={item.title} templateId={item.templateId} large /> : null}
+      <header className="flex flex-wrap items-center gap-3">
+        {item ? <Avatar title={item.title} large /> : null}
         <div className="flex min-w-0 flex-1 basis-48 flex-col gap-2">
           <h1 className={`${ITEM_TITLE} break-words`}>{item?.title ?? m.items.newerTitle}</h1>
           {item ? (

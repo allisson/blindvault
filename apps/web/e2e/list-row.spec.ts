@@ -59,7 +59,7 @@ test('a row shows non-secret fields only and copies the password, cleared after 
   await button(page, 'Save').click();
   await expect(page.getByRole('heading', { name: 'Harbor Credit Union', level: 1 })).toBeVisible();
 
-  const row = page.getByRole('region', { name: 'Items' }).getByRole('listitem');
+  const row = page.getByRole('region', { name: 'All items' }).getByRole('listitem');
   // The title names the row; the subtitle describes it.
   const open = row.getByRole('button', { name: 'Harbor Credit Union', exact: true });
   await expect(open).toHaveAccessibleDescription('ana.lima · bank.example');
