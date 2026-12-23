@@ -685,13 +685,14 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ### Everyday Use Gate
 
-- [ ] axe, `keyboard.spec.ts`, `screen-reader.spec.ts` and `layout.spec.ts` cover every new screen and control, in both themes at the three widths
-- [ ] No format changes: the frozen backups still restore, and v1.3.1 opens and edits an item marked as a favorite, keeping the mark
-- [ ] The Password health result is never written to storage, is gone after a lock and causes no network request; no password appears in the screen's DOM
-- [ ] Recovery never states what the app cannot verify: a test for each headline, a backup for an earlier phrase included
-- [ ] Every security warning and confirmation still shown and asserted (exact text in the e2e specs or `warnings.test.ts`)
-- [ ] CRYPTO-INV-024 and clipboard clearing (D54, D151) still asserted on the changed rows and the popup
-- [ ] The owner approves the release after a hands-on test
+- [x] axe, `keyboard.spec.ts`, `screen-reader.spec.ts` and `layout.spec.ts` cover every new screen and control, in both themes at the three widths
+- [x] No format changes: the frozen backups still restore, and v1.3.1 opens and edits an item marked as a favorite, keeping the mark
+  - Run by hand on 2026-12-23 with the published builds, in Chromium: a backup of v1.5.0 with a favorite restored in v1.3.1, its title edited and exported there, then restored in v1.5.0, still a favorite with its other tag. v1.3.1 shows the mark as the tag `★`.
+- [x] The Password health result is never written to storage, is gone after a lock and causes no network request; no password appears in the screen's DOM
+- [x] Recovery never states what the app cannot verify: a test for each headline, a backup for an earlier phrase included
+- [x] Every security warning and confirmation still shown and asserted (exact text in the e2e specs or `warnings.test.ts`)
+- [x] CRYPTO-INV-024 and clipboard clearing (D54, D151) still asserted on the changed rows and the popup
+- [x] The owner approves the release after a hands-on test: v1.5.0, on 2026-12-23
 
 ---
 
