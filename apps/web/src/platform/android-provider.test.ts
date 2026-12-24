@@ -269,6 +269,22 @@ describe('parseProviderRequest: a password (android.md §7.6, D303)', () => {
   });
 });
 
+describe('parseProviderRequest: a fill (android.md §8, D371)', () => {
+  it('takes the fields the shell found, each known and once, and no other key', () => {
+    const fill = (fields: unknown, extra = {}) =>
+      parseProviderRequest(answer({ kind: 'fill', caller: BROWSER, fields, ...extra }));
+    expect(fill(['password', 'code'])).toEqual({
+      kind: 'fill',
+      caller: BROWSER,
+      fields: ['password', 'code'],
+    });
+    for (const bad of [undefined, [], 'code', ['pin'], ['code', 'pin'], ['code', 'code'], [1]]) {
+      expect(fill(bad)).toBeUndefined();
+    }
+    expect(fill(['code'], { requestJson: '{}' })).toBeUndefined();
+  });
+});
+
 describe('bindableDomain (android.md §7.4, D303)', () => {
   it('takes a lowercase host name under a registrable domain, nothing else', () => {
     for (const ok of ['example.com', 'login.example.co.uk', 'a-b.example.com']) {

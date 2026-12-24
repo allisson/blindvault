@@ -62,7 +62,15 @@ export type ProviderRequest =
       readonly caller: AppCaller;
       readonly clientOrigin: string;
     }
-  | { readonly kind: 'password'; readonly caller: Caller };
+  | { readonly kind: 'password'; readonly caller: Caller }
+  /** An autofill request: the fields the shell found (§8, D371). */
+  | { readonly kind: 'fill'; readonly caller: Caller; readonly fields: readonly FillField[] };
+
+const FILL_FIELDS = ['userName', 'password', 'code'] as const;
+export type FillField = (typeof FILL_FIELDS)[number];
+
+/** An autofill request's values, for its fields only (§7.7, D371). */
+export type FillResult = { readonly kind: 'fill' } & Partial<Readonly<Record<FillField, string>>>;
 
 export interface PasswordResult {
   readonly kind: 'password';
@@ -70,8 +78,9 @@ export interface PasswordResult {
   readonly password: string;
 }
 
-/** How the window ends a request: the extension's results, a password, or the user's cancellation. */
-export type ProviderOutcome = PasskeyResult | PasswordResult | { readonly kind: 'cancelled' };
+/** How the window ends a request: the extension's results, a password, a fill's values, or the user's cancellation. */
+export type ProviderOutcome =
+  PasskeyResult | PasswordResult | FillResult | { readonly kind: 'cancelled' };
 
 type WithoutClientData<T> = T extends { readonly clientDataJSON: string }
   ? Omit<T, 'clientDataJSON'>
@@ -212,6 +221,14 @@ export function parseProviderRequest(answer: ShellAnswer): ProviderRequest | und
   if (!caller) return undefined;
   if (kind === 'password') {
     return hasKeys(fields, ['kind', 'caller']) ? { kind: 'password', caller } : undefined;
+  }
+  if (kind === 'fill') {
+    const asked = fields.fields;
+    if (!hasKeys(fields, ['kind', 'caller', 'fields']) || !Array.isArray(asked)) return undefined;
+    const known = FILL_FIELDS.filter((f) => asked.includes(f));
+    // Each one known, none twice, at least one.
+    if (known.length === 0 || known.length !== asked.length) return undefined;
+    return { kind: 'fill', caller, fields: known };
   }
   if (kind !== 'create' && kind !== 'get') return undefined;
   const browser = caller.kind === 'browser';

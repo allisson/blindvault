@@ -57,7 +57,7 @@ class ProviderActivity : Activity() {
     private var kind = RequestKind.GET
     private var request: ProviderRequest? = null
 
-    /** An autofill request (§8): its fields, filled on a `password` result; `null` for Credential Manager's. */
+    /** An autofill request (§8): its fields, filled on a `fill` result; `null` for Credential Manager's. */
     private var autofill: PendingAutofill<AutofillId>? = null
 
     /** `provider-request` answered: it is answered once. */
@@ -102,8 +102,8 @@ class ProviderActivity : Activity() {
             val pending = uri.takeIf { it.scheme == AUTOFILL_SCHEME }?.schemeSpecificPart?.let { autofillRequests.take(it) }
                 ?: return end(CallerAnswer.Cancelled)
             autofill = pending
-            kind = RequestKind.PASSWORD
-            request = providerRequestOf(RequestKind.PASSWORD, pending.caller, null, null) ?: return end(CallerAnswer.Cancelled)
+            kind = RequestKind.FILL
+            request = fillRequestOf(pending.caller, pending.fields.keys) ?: return end(CallerAnswer.Cancelled)
         } else {
             kind = when (intent.getStringExtra(EXTRA_REQUEST_KIND)) {
                 RequestKind.GET.wire -> RequestKind.GET
@@ -165,6 +165,8 @@ class ProviderActivity : Activity() {
                 )
             }
         }
+        // Not Credential Manager's: it comes by its token.
+        RequestKind.FILL -> null
         RequestKind.CREATE -> {
             val passed = PendingIntentHandler.retrieveProviderCreateCredentialRequest(intent)
             if (passed == null) {
@@ -269,7 +271,7 @@ class ProviderActivity : Activity() {
     /** `provider-result` is checked against the request and its caller; a malformed one ends with a cancellation. */
     private fun providerResult(id: Long, result: JSONObject) {
         val asked = request
-        val answered = if (!requested || asked == null) null else parseCallerAnswer(result, asked.kind, asked.caller, bound, asked.requestJson)
+        val answered = if (!requested || asked == null) null else parseCallerAnswer(result, asked.kind, asked.caller, bound, asked.requestJson, asked.fields)
         if (answered == null) {
             answer(id, Outcome.Error(ShellError.INVALID))
             return end(CallerAnswer.Cancelled)
@@ -326,19 +328,19 @@ class ProviderActivity : Activity() {
                 }
                 RESULT_OK
             }
-            // "Use another authenticator": Android shows its sheet again.
-            CallerAnswer.UseAnother -> RESULT_CANCELED
+            // "Use another authenticator": Android shows its sheet again. A `Fill` answers an autofill request only.
+            CallerAnswer.UseAnother, is CallerAnswer.Fill -> RESULT_CANCELED
         }
         if (code == RESULT_OK) setResult(code, data) else setResult(code)
         finish()
     }
 
-    /** Answers the autofill request (§8 "Window"): the filled dataset on a `password` result, otherwise nothing filled. */
+    /** Answers the autofill request (§8 "Window"): the filled dataset on a `fill` result, otherwise nothing filled. */
     private fun endAutofill(pending: PendingAutofill<AutofillId>, answer: CallerAnswer) {
-        if (answer is CallerAnswer.Password) {
+        if (answer is CallerAnswer.Fill) {
             setResult(
                 RESULT_OK,
-                Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, filledDataset(this, pending, answer.userName, answer.password)),
+                Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, filledDataset(this, pending, answer.values)),
             )
         } else {
             setResult(RESULT_CANCELED)

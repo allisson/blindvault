@@ -25,6 +25,16 @@ enum class RequestKind(val wire: String) {
 
     /** A password of a Login item (§7.6, D303). */
     PASSWORD("password"),
+
+    /** An autofill request's fields, from a Login item (§8, D371). */
+    FILL("fill"),
+}
+
+/** A value an autofill request may ask for (§7.7, D371). */
+enum class FillField(val wire: String) {
+    USER_NAME("userName"),
+    PASSWORD("password"),
+    CODE("code"),
 }
 
 /** The public-key DOM exceptions the window may ask for (§7.1 "Ending"). */
@@ -88,7 +98,13 @@ class ProviderRequest(
     val requestJson: String?,
     /** 32 bytes, from a privileged browser only. */
     val clientDataHash: ByteArray?,
+    /** The fields of an autofill request, at least one; empty for any other. */
+    val fields: Set<FillField> = emptySet(),
 )
+
+/** An autofill request for the window (§8, D371), `null` when the caller is refused or there is no field. */
+fun fillRequestOf(caller: Caller, fields: Set<FillField>): ProviderRequest? =
+    if (caller === Caller.Refused || fields.isEmpty()) null else ProviderRequest(RequestKind.FILL, caller, null, null, fields)
 
 /**
  * The request for the window, `null` when the caller is refused, the options JSON of a passkey request is
@@ -97,7 +113,7 @@ class ProviderRequest(
  * hash. A password request has neither options JSON nor hash: both are ignored, whoever asks (§7.7).
  */
 fun providerRequestOf(kind: RequestKind, caller: Caller, requestJson: String?, clientDataHash: ByteArray?): ProviderRequest? {
-    if (caller === Caller.Refused) return null
+    if (caller === Caller.Refused || kind == RequestKind.FILL) return null
     if (kind == RequestKind.PASSWORD) return ProviderRequest(kind, caller, null, null)
     if (requestJson == null || requestJson.toByteArray(Charsets.UTF_8).size > REQUEST_JSON_MAX) return null
     val hash = if (caller is Caller.Browser) {
@@ -122,6 +138,7 @@ fun providerRequestFields(request: ProviderRequest): JSONObject {
         .put("caller", caller)
     request.requestJson?.let { fields.put("requestJson", it) }
     request.clientDataHash?.let { fields.put("clientDataHash", base64url(it)) }
+    if (request.fields.isNotEmpty()) fields.put("fields", JSONArray(request.fields.map { it.wire }))
     return fields
 }
 
@@ -147,6 +164,9 @@ sealed interface CallerAnswer {
 
     /** The user name and password of the login the user picked, for a `GetCredentialResponse` (§7.6, D303). */
     class Password(val userName: String, val password: String) : CallerAnswer
+
+    /** The values of an autofill request's fields, at least one (§8, D371). */
+    class Fill(val values: Map<FillField, String>) : CallerAnswer
 
     /** The public-key DOM exception of that name. */
     data class Dom(val error: DomError) : CallerAnswer
@@ -178,6 +198,9 @@ private const val CLIENT_DATA_JSON = "clientDataJSON"
 /** The characters of a `password` result's `userName` and `password` (§7.7). */
 private const val CREDENTIAL_TEXT_MAX = 16384
 
+/** A one-time code of a `fill` result (§7.7). */
+private val CODE = Regex("[0-9]{6,8}")
+
 /**
  * The packages of Google's privileged list that are not browsers (`privileged-apps.txt`): trusted for
  * passkeys as listed, but never for the `webDomain` autofill reads, which only a browser sets for a site
@@ -208,7 +231,7 @@ fun browsersOnly(allowlist: String): String {
  * site, so only a browser's origin may pick one, as in autofill (§8, D309); the whole list for a passkey.
  */
 fun allowlistFor(kind: RequestKind, all: String, browsers: String): String =
-    if (kind == RequestKind.PASSWORD) browsers else all
+    if (kind == RequestKind.PASSWORD || kind == RequestKind.FILL) browsers else all
 
 /**
  * The `rpId` a passkey request's `requestJson` names: `rpId` for a get, `rp.id` for a create; `null` without one,
@@ -219,19 +242,19 @@ fun requestRpId(kind: RequestKind, requestJson: String?): String? {
     val rpId = when (kind) {
         RequestKind.GET -> json.opt("rpId")
         RequestKind.CREATE -> json.optJSONObject("rp")?.opt("id")
-        RequestKind.PASSWORD -> null
+        RequestKind.PASSWORD, RequestKind.FILL -> null
     }
     return (rpId as? String)?.takeIf { it.isNotEmpty() }
 }
 
 /**
  * Whether an app's credential may go out (§7.4, AND-1): for a passkey, the `rpId` its request names is one of
- * the domains this request got `bound` for; for a password, whose result names no domain, any of them. A
+ * the domains this request got `bound` for; for a password or a fill, whose result names no domain, any of them. A
  * browser's origin is the site's: nothing to check.
  */
 private fun appBound(kind: RequestKind, caller: Caller, bound: Set<String>, requestJson: String?): Boolean {
     if (caller !is Caller.App) return true
-    if (kind == RequestKind.PASSWORD) return bound.isNotEmpty()
+    if (kind == RequestKind.PASSWORD || kind == RequestKind.FILL) return bound.isNotEmpty()
     val rpId = requestRpId(kind, requestJson) ?: return false
     return rpId.lowercase() in bound
 }
@@ -307,7 +330,8 @@ private fun clientDataOf(clientDataJson: String, type: String, app: Caller.App, 
  * for the `rpId` its `requestJson` names, when bound, and a password only once a domain is bound. A passkey
  * result is signed for the request's `rpId`, a `created` result's attestation object is the `none` one over its
  * `authenticatorData`, and an app's `clientDataJSON` has the request's type, challenge and the app's origin (D336). A `password` result belongs to a password request, which takes no `created`,
- * `asserted` or `error`. `null` for anything else; the activity then answers `invalid` and ends with a
+ * `asserted` or `error`. A `fill` result belongs to an autofill request and has values for its `fields` only (D371).
+ * `null` for anything else; the activity then answers `invalid` and ends with a
  * cancellation.
  */
 fun parseCallerAnswer(
@@ -316,6 +340,7 @@ fun parseCallerAnswer(
     caller: Caller,
     bound: Set<String>,
     requestJson: String?,
+    fields: Set<FillField> = emptySet(),
 ): CallerAnswer? {
     if (caller === Caller.Refused) return null
     val keys = result.keys().asSequence().toSet()
@@ -360,8 +385,18 @@ fun parseCallerAnswer(
                 password = credentialText(result, "password") ?: return null,
             )
         }
+        "fill" -> {
+            if (kind != RequestKind.FILL || !allowed) return null
+            val asked = fields.filter { it.wire in keys }
+            if (asked.isEmpty() || keys != asked.map { it.wire }.toSet() + "kind") return null
+            CallerAnswer.Fill(
+                asked.associateWith { field ->
+                    credentialText(result, field.wire)?.takeIf { field != FillField.CODE || CODE.matches(it) } ?: return null
+                },
+            )
+        }
         "error" -> {
-            if (kind == RequestKind.PASSWORD || keys != setOf("kind", "name")) return null
+            if (kind == RequestKind.PASSWORD || kind == RequestKind.FILL || keys != setOf("kind", "name")) return null
             when (result.opt("name") as? String) {
                 DomError.NOT_ALLOWED.wire -> CallerAnswer.Dom(DomError.NOT_ALLOWED)
                 // A create only: a get has no excluded credential to name.

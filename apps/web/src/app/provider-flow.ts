@@ -6,7 +6,7 @@
 
 import { type ItemView, type VaultSession, fieldUrl, matchingUrl } from '@blindvault/vault';
 
-import { matchingLogins, searchLogins } from '../extension/host';
+import { matchingLogins, searchLogins, valuesOf } from '../extension/host';
 import { type Checked, TIMEOUT_DEFAULT, checkRequest, timeoutOf } from '../extension/passkey';
 import { NOT_ALLOWED, carryOut, confirmState } from '../extension/passkey-confirm';
 import { type ConfirmChoice, type ConfirmState, type Found, type Refusal } from '../extension/rpc';
@@ -49,11 +49,14 @@ export interface ProviderFlowDeps {
   readonly now: () => number;
 }
 
-/** A Login item a password request may hand over: it has a user name and a password (D303). */
+/**
+ * A Login item the window lists: for a password request, one with a user name and a password (D303);
+ * for an autofill request, one with a value for a field asked (D371).
+ */
 export interface PasswordLogin {
   readonly itemId: string;
   readonly title: string;
-  readonly userName: string;
+  readonly userName?: string;
 }
 
 /** Why an app gets nothing: the domains asked and the shell's last answer (§7.4). */
@@ -82,6 +85,8 @@ export type ProviderState =
   | {
       readonly kind: 'password';
       readonly caller: Caller;
+      /** An autofill request (§8), not Credential Manager's. */
+      readonly fill: boolean;
       /** An app's search (§7.6); a browser lists the logins of its origin. */
       readonly query: string;
       readonly logins: readonly PasswordLogin[];
@@ -92,18 +97,36 @@ export type ProviderState =
 
 const CANCELLED: ProviderOutcome = { kind: 'cancelled' };
 
-function text(view: ItemView, role: string): string | undefined {
-  const value = view.item?.fields.find((f) => f.role === role)?.value;
-  return typeof value === 'string' && value !== '' ? value : undefined;
+type PickRequest = Extract<ProviderRequest, { kind: 'password' | 'fill' }>;
+
+/** The Login items found that answer the request. */
+function answering(request: PickRequest, found: readonly Found[]): PasswordLogin[] {
+  return found.flatMap(({ itemId, title, username, fields }) => {
+    const has = {
+      userName: username !== undefined && username !== '',
+      password: fields.includes('password'),
+      code: fields.includes('totp'),
+    };
+    const listed =
+      request.kind === 'fill' ? request.fields.some((f) => has[f]) : has.userName && has.password;
+    return listed ? [{ itemId, title, ...(has.userName ? { userName: username } : {}) }] : [];
+  });
 }
 
-/** The Login items found, those with a user name and a password. */
-function passwordLogins(found: readonly Found[]): PasswordLogin[] {
-  return found.flatMap((f) =>
-    f.username !== undefined && f.fields.includes('password')
-      ? [{ itemId: f.itemId, title: f.title, userName: f.username }]
-      : [],
-  );
+/** The item's answer to the request, with the code of `now`; `undefined` when it has none. */
+async function outcomeOf(
+  request: PickRequest,
+  view: ItemView | undefined,
+  now: number,
+): Promise<ProviderOutcome | undefined> {
+  if (!view?.item) return undefined;
+  const { username: userName, password, code } = await valuesOf(view.item.fields, now);
+  if (request.kind === 'password') {
+    return userName && password ? { kind: 'password', userName, password } : undefined;
+  }
+  const values = { userName, password, code };
+  const asked = request.fields.flatMap((f) => (values[f] ? [[f, values[f]] as const] : []));
+  return asked.length === 0 ? undefined : { kind: 'fill', ...Object.fromEntries(asked) };
 }
 
 /** The hosts of a login's `https:` URLs a domain could bind, each once, in order (§7.6, D303). */
@@ -244,31 +267,35 @@ export class ProviderFlow {
   }
 
   /**
-   * The user's tap on a login of a password request: a browser's is checked again against its
+   * The user's tap on a login of a password or autofill request: a browser's is checked again against its
    * origin; an app's is handed over only when the host of one of its `https:` URLs binds the app.
    */
   async pick(itemId: string): Promise<void> {
     const state = this.#state;
-    const session = this.#session();
-    if (state.kind !== 'password' || state.busy || !session) return;
-    const view = session.items().find((v) => hex(v.id) === itemId);
+    const request = this.#request;
+    if (state.kind !== 'password' || state.busy || !this.#session()) return;
+    if (request?.kind !== 'password' && request?.kind !== 'fill') return;
+    const itemNow = () =>
+      this.#session()
+        ?.items()
+        .find((v) => hex(v.id) === itemId);
+    const view = itemNow();
+    const { caller } = state;
     const listed = state.logins.some((l) => l.itemId === itemId);
-    const userName = view && text(view, 'username');
-    const password = view && text(view, 'password');
-    if (!view || !listed || userName === undefined || password === undefined) {
+    const matches =
+      caller.kind === 'app' ||
+      (view?.item && matchingUrl(view.item, `${caller.origin}/`) !== null) === true;
+    if (!view || !listed || !matches) {
       this.#set({ ...state, note: 'not-found' });
       return;
     }
-    const { caller } = state;
+    this.#set({ ...state, busy: true });
     if (caller.kind === 'browser') {
-      if (view.item && matchingUrl(view.item, `${caller.origin}/`) !== null) {
-        this.#end({ kind: 'password', userName, password });
-      } else {
-        this.#set({ ...state, note: 'not-found' });
-      }
+      const outcome = await outcomeOf(request, view, this.#deps.now());
+      if (outcome) this.#end(outcome);
+      else if (this.#session()) this.#set({ ...state, note: 'not-found' });
       return;
     }
-    this.#set({ ...state, busy: true });
     const domains = hostsOf(view);
     let binding: Binding | undefined;
     for (const domain of domains) {
@@ -276,13 +303,9 @@ export class ProviderFlow {
       if (this.#state.kind === 'ended') return;
       if (binding === 'bound') {
         // Read again after the wait: the item may have changed meanwhile.
-        const now = this.#session()
-          ?.items()
-          .find((v) => hex(v.id) === itemId);
-        const name = now && text(now, 'username');
-        const secret = now && text(now, 'password');
-        if (name === undefined || secret === undefined) break;
-        this.#end({ kind: 'password', userName: name, password: secret });
+        const outcome = await outcomeOf(request, itemNow(), this.#deps.now());
+        if (!outcome) break;
+        this.#end(outcome);
         return;
       }
     }
@@ -348,7 +371,7 @@ export class ProviderFlow {
   /** The request on the unlocked vault. */
   #show(request: ProviderRequest, session: VaultSession): void {
     const shown = this.#state;
-    if (request.kind === 'password') {
+    if (request.kind !== 'passkey') {
       const items = session.items();
       const { caller } = request;
       // A browser's are the logins of its origin (extension.md §5); an app's, a search (§7.6).
@@ -359,8 +382,9 @@ export class ProviderFlow {
       this.#set({
         kind: 'password',
         caller,
+        fill: request.kind === 'fill',
         query: this.#query,
-        logins: passwordLogins(found),
+        logins: answering(request, found),
         busy: shown.kind === 'password' && shown.busy,
         ...(shown.kind === 'password' && shown.note !== undefined ? { note: shown.note } : {}),
       });

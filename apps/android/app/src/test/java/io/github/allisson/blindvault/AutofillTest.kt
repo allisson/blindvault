@@ -28,7 +28,18 @@ class AutofillTest {
         webDomain: String? = null,
         webScheme: String? = null,
         children: List<StructureNode<String>> = emptyList(),
-    ) = StructureNode(id, textInput, focused, hints, htmlType, autocomplete, inputType, webDomain, webScheme, children)
+        form: Boolean = false,
+        maxLength: Int? = null,
+    ) = StructureNode(id, textInput, focused, hints, htmlType, autocomplete, inputType, webDomain, webScheme, children, form, maxLength)
+
+    /** A page as Chrome gives it (§8 "What Chrome declares"): the form with the page's domain, each field with its own. */
+    private fun page(vararg fields: StructureNode<String>, domain: String = "example.com") =
+        node(null, textInput = false, form = true, webDomain = domain, webScheme = "https", children = fields.toList())
+
+    private fun input(
+        id: String, vararg hints: String, type: String = "text", focused: Boolean = false, domain: String = "example.com",
+        scheme: String = "https", maxLength: Int? = null,
+    ) = node(id, focused = focused, hints = hints.toList(), htmlType = type, webDomain = domain, webScheme = scheme, maxLength = maxLength)
 
     private fun find(vararg nodes: StructureNode<String>) = findFields(flatten(nodes.toList()))
 
@@ -37,8 +48,8 @@ class AutofillTest {
     @Test
     fun aPasswordAndTheTextFieldBeforeIt() {
         val found = find(node("search", inputType = text), node("user", inputType = text), node("pass", inputType = password))!!
-        assertEquals("user", found.userName)
-        assertEquals("pass", found.password)
+        assertEquals("user", found.fields[FillField.USER_NAME])
+        assertEquals("pass", found.fields[FillField.PASSWORD])
     }
 
     @Test
@@ -48,17 +59,17 @@ class AutofillTest {
             node("other", inputType = text),
             node("pass", inputType = password),
         )!!
-        assertEquals("mail", found.userName)
-        assertEquals("pass", found.password)
+        assertEquals("mail", found.fields[FillField.USER_NAME])
+        assertEquals("pass", found.fields[FillField.PASSWORD])
     }
 
     @Test
     fun everyPasswordSignalCounts() {
-        assertEquals("p", find(node("p", hints = listOf("password")))!!.password)
-        assertEquals("p", find(node("p", htmlType = "password"))!!.password)
-        assertEquals("p", find(node("p", inputType = password))!!.password)
-        assertEquals("p", find(node("p", inputType = webPassword))!!.password)
-        assertEquals("p", find(node("p", inputType = visiblePassword))!!.password)
+        assertEquals("p", find(node("p", hints = listOf("password")))!!.fields[FillField.PASSWORD])
+        assertEquals("p", find(node("p", htmlType = "password"))!!.fields[FillField.PASSWORD])
+        assertEquals("p", find(node("p", inputType = password))!!.fields[FillField.PASSWORD])
+        assertEquals("p", find(node("p", inputType = webPassword))!!.fields[FillField.PASSWORD])
+        assertEquals("p", find(node("p", inputType = visiblePassword))!!.fields[FillField.PASSWORD])
     }
 
     @Test
@@ -73,14 +84,14 @@ class AutofillTest {
             node("current", htmlType = "password", autocomplete = "current-password"),
             node("new", htmlType = "password", autocomplete = "section-a new-password"),
         )!!
-        assertEquals("current", change.password)
+        assertEquals("current", change.fields[FillField.PASSWORD])
     }
 
     @Test
     fun aHintedUserNameAloneIsASignInInTwoSteps() {
         val found = find(node("u", htmlType = "email", autocomplete = "username"))!!
-        assertEquals("u", found.userName)
-        assertNull(found.password)
+        assertEquals("u", found.fields[FillField.USER_NAME])
+        assertNull(found.fields[FillField.PASSWORD])
     }
 
     @Test
@@ -96,8 +107,73 @@ class AutofillTest {
     @Test
     fun theUserNameFallbackIsATextOrEmailField() {
         val found = find(node("check", htmlType = "checkbox"), node("pass", htmlType = "password"))!!
-        assertNull(found.userName)
-        assertEquals("pass", found.password)
+        assertNull(found.fields[FillField.USER_NAME])
+        assertEquals("pass", found.fields[FillField.PASSWORD])
+    }
+
+    @Test
+    fun aNewPasswordChromeDeclaresAsAHintIsNeverFilled() {
+        assertNull(find(page(input("new", "new-password", type = "password"))))
+        assertNull(find(page(input("new", "section-a", "NEW-PASSWORD", type = "password"))))
+        assertNull(find(node("new", hints = listOf("newPassword"), inputType = password)))
+        val change = find(page(input("new", "new-password", type = "password"), input("current", "current-password", type = "password")))!!
+        assertEquals("current", change.fields[FillField.PASSWORD])
+    }
+
+    @Test
+    fun aFieldThatDeclaresACodeOrACardNeverGetsTheLogin() {
+        for (hint in listOf("one-time-code", "smsOTPCode", "emailOTPCode", "cc-csc", "creditCardSecurityCode")) {
+            val found = find(page(input("other", hint, type = "password", maxLength = 4)))
+            assertNull(hint, found)
+        }
+        val found = find(page(input("number", "cc-number"), input("pass", type = "password")))!!
+        assertEquals(mapOf(FillField.PASSWORD to "pass"), found.fields)
+    }
+
+    @Test
+    fun aDeclaredCodeIsFound() {
+        assertEquals(mapOf(FillField.CODE to "c"), find(page(input("c", "one-time-code", maxLength = 6)))!!.fields)
+        assertEquals(mapOf(FillField.CODE to "c"), find(page(input("c", "section-a", "One-Time-Code", type = "password")))!!.fields)
+        // An app's own field.
+        assertEquals(mapOf(FillField.CODE to "c"), find(node("c", hints = listOf("2faAppOTPCode"), inputType = text))!!.fields)
+        val all = find(page(input("u", "username"), input("p", type = "password"), input("c", "one-time-code")))!!
+        assertEquals(mapOf(FillField.USER_NAME to "u", FillField.PASSWORD to "p", FillField.CODE to "c"), all.fields)
+    }
+
+    @Test
+    fun theFocusedCodeWinsOverTheFirst() {
+        assertEquals(
+            mapOf(FillField.CODE to "b"),
+            find(page(input("a", "one-time-code"), input("b", "one-time-code", focused = true)))!!.fields,
+        )
+        assertEquals(
+            mapOf(FillField.CODE to "a"),
+            find(page(input("a", "one-time-code"), input("b", "one-time-code"), input("x", focused = true)))!!.fields,
+        )
+    }
+
+    @Test
+    fun aCodeSentByAnotherChannelOrNotDeclaredOrInOneBoxPerDigitIsNotFound() {
+        assertNull(find(node("c", hints = listOf("smsOTPCode"), inputType = text)))
+        assertNull(find(node("c", hints = listOf("emailOTPCode"), inputType = text)))
+        assertNull(find(page(input("otp", maxLength = 6))))
+        assertNull(find(page(input("c", "one-time-code", maxLength = 1))))
+        assertNull(find(page(input("c", "one-time-code", maxLength = 5))))
+    }
+
+    @Test
+    fun aCodeNeverGoesIntoAFrameOfAnotherDomain() {
+        // Focused in the frame, and with the page's own field focused.
+        for (domain in listOf("evil.example", "login.example.com", "null")) {
+            assertNull(domain, find(page(input("c", "one-time-code", domain = domain, focused = true))))
+            assertNull(domain, find(page(input("x", focused = true), input("c", "one-time-code", domain = domain))))
+        }
+        assertNull(find(page(input("c", "one-time-code", scheme = "http", focused = true))))
+        // No form with the page's domain: the frame cannot be told from the page.
+        assertNull(find(input("c", "one-time-code", focused = true)))
+        // A frame's login is still the frame's own (D304), without the code.
+        val framed = find(page(input("p", type = "password", domain = "login.example.com", focused = true), input("c", "one-time-code", domain = "login.example.com")))!!
+        assertEquals(mapOf(FillField.PASSWORD to "p"), framed.fields)
     }
 
     // Domain
@@ -137,8 +213,8 @@ class AutofillTest {
             ),
         )
         val found = find(framed)!!
-        assertNull(found.userName)
-        assertEquals("p", found.password)
+        assertNull(found.fields[FillField.USER_NAME])
+        assertEquals("p", found.fields[FillField.PASSWORD])
         assertEquals("login.example.com", found.webDomain)
         assertEquals("https", found.webScheme)
     }
@@ -191,7 +267,7 @@ class AutofillTest {
     @Test
     fun aRequestIsTakenOnceByItsToken() {
         val requests = AutofillRequests<String>(4) { ByteArray(32).also { java.security.SecureRandom().nextBytes(it) } }
-        val pending = PendingAutofill(Caller.App("org.example", listOf("ab")), "u", "p")
+        val pending = PendingAutofill(Caller.App("org.example", listOf("ab")), mapOf(FillField.USER_NAME to "u", FillField.PASSWORD to "p"))
         val token = requests.put(pending)
         val other = requests.put(pending)
         assertNotEquals(token, other)
@@ -204,7 +280,7 @@ class AutofillTest {
     fun theOldestRequestIsDroppedPastTheBound() {
         var n = 0
         val requests = AutofillRequests<String>(2) { ByteArray(32) { (++n).toByte() } }
-        val pending = PendingAutofill(Caller.App("org.example", listOf("ab")), null, "p")
+        val pending = PendingAutofill(Caller.App("org.example", listOf("ab")), mapOf(FillField.PASSWORD to "p"))
         val first = requests.put(pending)
         val second = requests.put(pending)
         val third = requests.put(pending)
@@ -216,7 +292,7 @@ class AutofillTest {
     @Test
     fun tokensAreUrlSafeAnd32Bytes() {
         val requests = AutofillRequests<String>(1) { ByteArray(32) { 0xff.toByte() } }
-        val token = requests.put(PendingAutofill(Caller.App("a", listOf("ab")), null, "p"))
+        val token = requests.put(PendingAutofill(Caller.App("a", listOf("ab")), mapOf(FillField.PASSWORD to "p")))
         assertEquals(43, token.length)
         assertEquals(token, token.filter { it.isLetterOrDigit() || it == '-' || it == '_' })
     }

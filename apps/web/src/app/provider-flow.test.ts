@@ -1,4 +1,4 @@
-import { createPasskey, initCrypto } from '@blindvault/crypto';
+import { type TotpValue, createPasskey, initCrypto, totpCode } from '@blindvault/crypto';
 import {
   type Field,
   type Item,
@@ -555,6 +555,94 @@ describe('ProviderFlow: a password (android.md §7.6, D303, CRYPTO-INV-029)', ()
     await vi.advanceTimersByTimeAsync(299_999);
     expect(h.results).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
+    expect(h.results).toEqual([{ kind: 'cancelled' }]);
+  });
+});
+
+const TOTP: Field = {
+  type: 'totp',
+  value: {
+    secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+    algorithm: 'SHA1',
+    digits: 6,
+    period: 30,
+  },
+};
+
+describe('ProviderFlow: an autofill request (android.md §8, D371, CRYPTO-INV-029)', () => {
+  const URL_FIELD: Field = { type: 'url', role: 'url', value: 'https://login.example.com' };
+  const ITEMS = () => [
+    ...PASSWORD_ITEMS(),
+    view(4, login('Only a code', [TOTP, URL_FIELD])),
+    view(
+      5,
+      login('All', [
+        { type: 'text', role: 'username', value: 'eva' },
+        { type: 'secret', role: 'password', value: 'pw-5' },
+        TOTP,
+        URL_FIELD,
+      ]),
+    ),
+    { ...view(6, login('Trashed', [TOTP, URL_FIELD])), inTrash: true },
+  ];
+  const fill = (fields: string[], caller: unknown = BROWSER) => ({
+    v: 1,
+    id: 1,
+    ok: true,
+    kind: 'fill',
+    caller,
+    fields,
+  });
+  const listed = (h: ReturnType<typeof harness>) => {
+    const state = h.flow.getState();
+    return state.kind === 'password' ? state.logins.map((l) => l.title) : undefined;
+  };
+  const run = async (request: unknown, bindings: Record<string, Binding> = {}) => {
+    const h = harness(request, { status: 'unlocked', items: ITEMS(), bindings });
+    void h.flow.start();
+    await settle();
+    return h;
+  };
+  const code = () => totpCode(TOTP.value as TotpValue, 1_790_000_000_000);
+
+  it('lists the logins with a value for a field asked, and hands over those values only', async () => {
+    const h = await run(fill(['code']));
+    expect(listed(h)).toEqual(['All', 'Only a code']);
+    expect(h.flow.getState()).toMatchObject({ kind: 'password', fill: true });
+    await h.flow.pick(hex(id(5)));
+    expect(h.results).toEqual([{ kind: 'fill', code: await code() }]);
+    expect(h.lock).toHaveBeenCalled();
+  });
+
+  it('hands over what the login has when it lacks a field asked', async () => {
+    const h = await run(fill(['userName', 'password', 'code']));
+    expect(listed(h)).toEqual(['All', 'Example', 'No password', 'Only a code']);
+    await h.flow.pick(hex(id(1)));
+    expect(h.results).toEqual([{ kind: 'fill', userName: 'ana', password: 'pw-1' }]);
+  });
+
+  it('refuses a login it did not list', async () => {
+    const h = await run(fill(['code']));
+    // 1 has no code, 3 is another site's, 6 is in the trash, 9 does not exist.
+    for (const n of [1, 3, 6, 9]) await h.flow.pick(hex(id(n)));
+    expect(h.results).toEqual([]);
+    expect(h.flow.getState()).toMatchObject({ kind: 'password', note: 'not-found', busy: false });
+  });
+
+  it('gives an app a code only once the host of a URL of the login binds it', async () => {
+    const unbound = await run(fill(['code'], APP));
+    await unbound.flow.pick(hex(id(5)));
+    expect(unbound.results).toEqual([]);
+    const bound = await run(fill(['code'], APP), { 'login.example.com': 'bound' });
+    await bound.flow.pick(hex(id(5)));
+    expect(bound.results).toEqual([{ kind: 'fill', code: await code() }]);
+  });
+
+  it('hands nothing over when the vault locks during the pick', async () => {
+    const h = await run(fill(['code']));
+    const picked = h.flow.pick(hex(id(5)));
+    h.set('locked');
+    await picked;
     expect(h.results).toEqual([{ kind: 'cancelled' }]);
   });
 });

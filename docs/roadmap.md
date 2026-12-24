@@ -703,9 +703,9 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 ### Tasks
 
 - [x] Record the scope, the rules and what stays out in the overview (D371), CRYPTO-INV-036, `extension.md` §6.4, `android.md` §8, `threat-model.md` A9, and the term Fill in `GLOSSARY.md`
-- [ ] Spike on the A54: the hints, attributes and domains Chrome gives the autofill service for a code, a card, an identity and a card in a cross-origin frame, recorded in `android.md` §8 with no value kept
+- [x] Spike on the A54: the hints, attributes and domains Chrome gives the autofill service for a code, a card, an identity and a card in a cross-origin frame, recorded in `android.md` §8 with no value kept
 - [x] One-time codes in the extension, tests first, with their negative tests
-- [ ] One-time codes in the Android app, tests first, with their negative tests
+- [x] One-time codes in the Android app, tests first, with their negative tests
 - [ ] Cards in the extension and the Android app, with the confirmation, tests first, with their negative tests
 - [ ] Identities in the extension and the Android app, tests first, with their negative tests
 - [ ] Store listing, its permission texts and `README.md` say what is filled; audit of the new screens in both themes; then release v1.6.0
