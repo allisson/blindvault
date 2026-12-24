@@ -60,6 +60,8 @@ test('fills the user name before the password field and the password, and never 
     focusedText: false,
     card: false,
     focusedCard: false,
+    identity: false,
+    focusedIdentity: false,
   });
   await expect(fill(page, { username: 'ana@example.com', password: 'hunter2' })).resolves.toBe(
     'filled',
@@ -164,6 +166,8 @@ test('fills a user name alone into the focused field of a page with no password 
     focusedText: false,
     card: false,
     focusedCard: false,
+    identity: false,
+    focusedIdentity: false,
   });
   await expect(fill(page, { username: 'ana', password: 'p' })).resolves.toBe('no-target');
   await page.locator('[name=email]').focus();
@@ -208,6 +212,8 @@ test('never targets a cross-origin iframe, even with its password field focused'
     focusedText: false,
     card: false,
     focusedCard: false,
+    identity: false,
+    focusedIdentity: false,
   });
   await expect(fill(page, { password: 'p' })).resolves.toBe('no-target');
 });
@@ -490,4 +496,146 @@ test('never writes a login into a card’s field, a security code of type passwo
     await expect(fill(page, values)).resolves.toBe('no-target');
   }
   for (const name of ['who', 'csc', 'month']) expect(await value(page, `[name=${name}]`)).toBe('');
+});
+
+const IDENTITY = {
+  firstName: 'Ana',
+  lastName: 'Lima',
+  email: 'ana@example.com',
+  phone: '+55 11 91234-5678',
+  birthDate: '1990-05-17',
+  address: 'Rua A, 1\nSão Paulo',
+};
+const fillIdentity = (frame: Frame | Page, values: Partial<typeof IDENTITY> = IDENTITY) =>
+  run(frame, { kind: 'fill-identity', origin: SITE, ...values });
+
+test('fills the declared fields of an identity, never submits, and guesses none (D371)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<form><input name="full" autocomplete="name"><input name="first" autocomplete="shipping given-name">
+     <input name="last" autocomplete="FAMILY-NAME"><input name="mail" type="email" autocomplete="email">
+     <input name="tel" type="tel" autocomplete="mobile tel"><input name="bday" type="date" autocomplete="bday">
+     <textarea name="address" autocomplete="street-address"></textarea>
+     <input name="email" type="email"><input name="phone" type="tel" placeholder="Phone">
+     <input name="nick" autocomplete="nickname"><input name="n" autocomplete="cc-number">
+     <input name="zip" autocomplete="postal-code"></form>`,
+  );
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({
+    identity: true,
+    focusedIdentity: false,
+  });
+  await expect(fillIdentity(page)).resolves.toEqual({ wrote: true, left: [] });
+  for (const [name, written] of [
+    ['full', 'Ana Lima'],
+    ['first', 'Ana'],
+    ['last', 'Lima'],
+    ['mail', 'ana@example.com'],
+    ['tel', '+55 11 91234-5678'],
+    ['bday', '1990-05-17'],
+    ['address', 'Rua A, 1\nSão Paulo'],
+    ['email', ''],
+    ['phone', ''],
+    ['nick', ''],
+    ['n', ''],
+    ['zip', ''],
+  ] as const) {
+    expect(await value(page, `[name=${name}]`), name).toBe(written);
+  }
+  expect(await seen(page)).not.toContain('submit');
+  expect(await seen(page)).toContain('change:address');
+  // Half a name is the whole of it; a value the identity lacks is not one that did not fit.
+  await page.setContent(`<input name="full" autocomplete="name">
+    <input name="mail" autocomplete="email">`);
+  await expect(fillIdentity(page, { lastName: 'Lima' })).resolves.toEqual({
+    wrote: true,
+    left: [],
+  });
+  expect(await value(page, '[name=full]')).toBe('Lima');
+});
+
+test('writes an address of one line, and leaves one of several out of a single line (D371)', async ({
+  page,
+}) => {
+  const line = `<input name="line" autocomplete="address-line1">`;
+  await open(page, line);
+  await expect(fillIdentity(page, { address: 'Rua A, 1' })).resolves.toEqual({
+    wrote: true,
+    left: [],
+  });
+  expect(await value(page, '[name=line]')).toBe('Rua A, 1');
+  for (const field of [
+    line,
+    `<textarea name="line" autocomplete="address-line1"></textarea>`,
+    `<input name="line" autocomplete="street-address">`,
+  ]) {
+    await page.setContent(field);
+    await expect(fillIdentity(page)).resolves.toEqual({ wrote: false, left: ['address'] });
+    expect(await value(page, '[name=line]')).toBe('');
+  }
+});
+
+test('leaves and names an identity’s value longer than its field, or not a number (D371)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<input name="full" maxlength="5" autocomplete="name"><input name="tel" maxlength="11" autocomplete="tel">
+     <textarea name="address" maxlength="8" autocomplete="street-address"></textarea>
+     <input name="mail" autocomplete="email"><input name="num" type="number" autocomplete="bday">`,
+  );
+  await expect(fillIdentity(page)).resolves.toEqual({
+    wrote: true,
+    left: ['firstName', 'lastName', 'phone', 'address'],
+  });
+  for (const name of ['full', 'tel', 'address', 'num']) {
+    expect(await value(page, `[name=${name}]`), name).toBe('');
+  }
+});
+
+test('writes an identity once: the focused field’s form, a text area’s included (D371)', async ({
+  page,
+}) => {
+  const form = (n: string) =>
+    `<form><input name="m${n}" autocomplete="email"><textarea name="a${n}" autocomplete="street-address"></textarea></form>`;
+  await open(page, form('1') + form('2'));
+  await page.locator('[name=a2]').focus();
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({ focusedIdentity: true });
+  await fillIdentity(page);
+  for (const name of ['m1', 'a1']) expect(await value(page, `[name=${name}]`)).toBe('');
+  expect(await value(page, '[name=m2]')).toBe('ana@example.com');
+  expect(await value(page, '[name=a2]')).toBe('Rua A, 1\nSão Paulo');
+});
+
+test('writes no identity into a hidden, transparent, read-only or undeclared field (D371)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<input name="a" autocomplete="email" style="opacity:0">
+     <div style="opacity:0"><textarea name="b" autocomplete="street-address"></textarea></div>
+     <textarea name="c" autocomplete="street-address" readonly></textarea>
+     <input name="d" autocomplete="off" placeholder="Email">
+     <input name="e" type="hidden" autocomplete="tel">
+     <input name="f" type="password" autocomplete="name">
+     <input name="g" autocomplete="bday" disabled>`,
+  );
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({ identity: false });
+  await page.locator('[name=d]').focus();
+  await expect(fillIdentity(page)).resolves.toEqual({ wrote: false, left: [] });
+  for (const name of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) {
+    expect(await value(page, `[name=${name}]`), name).toBe('');
+  }
+});
+
+test('writes no identity when the page’s origin is no longer the one shown (D371)', async ({
+  page,
+}) => {
+  await open(page, `<input name="m" autocomplete="email">`);
+  await expect(run(page, { kind: 'fill-identity', origin: ADS, ...IDENTITY })).resolves.toBe(
+    'moved',
+  );
+  expect(await value(page, '[name=m]')).toBe('');
+  expect(await seen(page)).toEqual([]);
 });

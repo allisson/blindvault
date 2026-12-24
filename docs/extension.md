@@ -333,7 +333,10 @@ first of the frame.
   year letters there, its `maxlength` is 7, or `YYYY-MM` when its declared type is `month`, also where
   the browser shows that type as text; `cc-exp-month` takes two digits;
   `cc-exp-year` takes four, or two when its `maxlength` is 2;
-- `bday` takes `YYYY-MM-DD`; the phone is written as the vault holds it;
+- `bday` takes `YYYY-MM-DD`; the phone is written as the vault holds it; `name` takes the one of the two
+  names the identity has when it lacks the other;
+- an address of several lines goes only into a `<textarea>` declared `street-address`: a single-line
+  field, or `address-line1`, is left empty and named, since the browser would run its lines together;
 - a `<select>` takes the one option whose value or text equals the value, a month or a year compared as
   a number, and a year by its last two digits when the option has two;
 - a value longer than the field's `maxlength`, or with no such option, is not written. The popup names
@@ -346,7 +349,10 @@ lists the logins. Each has copy buttons for its fields, except the PIN, which on
 card's expiry is copied as `MM/YY`.
 A card shows its number's last four digits, none when it has fewer than 12.
 
-**Confirmation.** Fill on an identity fills it. Fill on a card asks `card-ask`, and the popup shows the
+**Confirmation.** Fill on an identity fills it, in one step, only while the tab is still on the origin the
+last `matches` answered for, the site the popup shows: otherwise it answers `moved`. The session host
+keeps that tab and origin until a lock, another `matches`, or the popup closes, and refuses an identity
+with none. Fill on a card asks `card-ask`, and the popup shows the
 page's host and the last four digits, with Fill and Cancel. The session host keeps the tab, the item and
 the origin it answered with under the token, for one fill, dropped at a lock, at another `card-ask`, at
 a fill that does not name them, and when the popup closes, which it sees by a connection

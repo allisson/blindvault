@@ -55,6 +55,15 @@ async function site(context: BrowserContext): Promise<Page> {
                <iframe src="${ADS}/pay"></iframe>`,
       });
     }
+    if (url.endsWith('/sign-up')) {
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><form><input name="who" autocomplete="name">
+                 <input name="mail" type="email" autocomplete="email">
+                 <input name="line" autocomplete="address-line1"></form>
+               ${url.startsWith(SITE) ? `<iframe src="${ADS}/sign-up"></iframe>` : ''}`,
+      });
+    }
     if (url === `${ADS}/pay`) {
       return route.fulfill({ contentType: 'text/html', body: `<!doctype html>${CARD_FIELDS}` });
     }
@@ -351,6 +360,85 @@ test('fills a card after the step that names the site, never the payment frame o
   await expect(page.locator('[name=csc]')).toHaveValue('012');
   await expect(page.locator('[name=exp]')).toHaveValue('');
   for (const name of ['n', 'csc']) await expect(frame.locator(`[name=${name}]`)).toHaveValue('');
+});
+
+test('fills an identity in one step on the site shown, never the frame of another origin (D371)', async ({
+  context,
+  extensionId,
+}) => {
+  test.setTimeout(120_000);
+  const host = await context.newPage();
+  await host.goto(`chrome-extension://${extensionId}/index.html`);
+  await createVault(host, PASSWORD);
+  await host.getByRole('button', { name: 'New item', exact: true }).click();
+  await host.getByRole('button', { name: 'Identity', exact: true }).click();
+  await host.getByTestId('item-title').fill('Personal');
+  for (const [name, value] of [
+    ['First name', 'Ana'],
+    ['Last name', 'Lima'],
+    ['Email', 'ana@example.com'],
+    ['Phone', '+55 11 91234-5678'],
+    ['Date of birth', '1990-05-17'],
+    ['Address', 'Rua A, 1\nSão Paulo'],
+  ] as const) {
+    await host.getByTestId(`input-${name}`).fill(value);
+  }
+  await host.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(host.getByRole('heading', { name: 'Personal' })).toBeVisible();
+
+  // A page that declares no field of an identity: the search finds it, to copy only.
+  const page = await site(context);
+  const plain = await popupOver(context, extensionId);
+  await expect(plain.getByText('No login matches this page.')).toBeVisible();
+  await expect(plain.getByTestId('popup-identities')).toHaveCount(0);
+  await plain.getByRole('searchbox').fill('personal');
+  const found = plain.getByTestId('popup-items');
+  await expect(found.getByRole('button', { name: /^Copy/ })).toHaveCount(6);
+  await expect(found.getByRole('button', { name: /^Fill/ })).toHaveCount(0);
+  await plain.close();
+
+  await page.goto(`${SITE}/sign-up`);
+  const frame = page.frames().find((f) => f.url().startsWith(ADS));
+  if (!frame) throw new Error('no iframe');
+  await frame.locator('[name=mail]').focus();
+  const popup = await popupOver(context, extensionId);
+  const fillAna = popup.getByRole('button', { name: 'Fill: Personal', exact: true });
+  await expect(popup.getByTestId('popup-site')).toHaveText('site.test');
+  await expect(popup.getByText('Nothing found.')).toHaveCount(0);
+  await expect(fillAna).toBeVisible();
+  expect(await popup.content()).not.toContain('ana@example.com');
+  // The six copies stay on one line beside the longer Fill of Portuguese.
+  await popup.evaluate(() => {
+    localStorage.setItem('blindvault.language', 'pt-BR');
+  });
+  await popup.reload();
+  const copies = popup.getByTestId('popup-identities').getByRole('button', { name: /^Copiar/ });
+  await expect(copies).toHaveCount(6);
+  const tops = await copies.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+  await popup.evaluate(() => {
+    localStorage.setItem('blindvault.language', 'en');
+  });
+  await popup.reload();
+  await expect(fillAna).toBeVisible();
+
+  // The tab left the site the popup shows: nothing is written on the new one.
+  await page.goto(`${ADS}/sign-up`);
+  await fillAna.click();
+  await expect(popup.getByText('The page changed before the fill.')).toBeVisible();
+  await expect(page.locator('[name=mail]')).toHaveValue('');
+
+  await page.goto(`${SITE}/sign-up`);
+  await fillAna.click();
+  await expect(popup.getByText('Not filled: Address.')).toBeVisible();
+  await expect(page.locator('[name=who]')).toHaveValue('Ana Lima');
+  await expect(page.locator('[name=mail]')).toHaveValue('ana@example.com');
+  await expect(page.locator('[name=line]')).toHaveValue('');
+  const inner = page.frames().find((f) => f.url().startsWith(ADS));
+  if (!inner) throw new Error('no iframe');
+  for (const name of ['who', 'mail']) {
+    await expect(inner.locator(`[name=${name}]`)).toHaveValue('');
+  }
 });
 
 test('the popup over a page that cannot match says so', async ({ context, extensionId }) => {

@@ -708,7 +708,8 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] One-time codes in the Android app, tests first, with their negative tests
 - [x] Cards in the extension, with the confirmation, tests first, with their negative tests
 - [x] Cards in the Android app, with the confirmation, tests first, with their negative tests
-- [ ] Identities in the extension and the Android app, tests first, with their negative tests
+- [x] Identities in the extension, tests first, with their negative tests
+- [ ] Identities in the Android app, tests first, with their negative tests
 - [ ] Store listing, its permission texts and `README.md` say what is filled; audit of the new screens in both themes; then release v1.6.0
 
 ### Filling Gate

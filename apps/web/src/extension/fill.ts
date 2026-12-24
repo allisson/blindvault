@@ -5,14 +5,16 @@
 
 import {
   type CardField,
-  type CardFill,
   type CardValues,
+  type DeclaredFill,
   type FillResult,
+  type IdentityField,
+  type IdentityValues,
   type InPageOrder,
   type ProbeResult,
   inPage,
 } from './inject';
-import { CARD_FIELDS } from './rpc';
+import { CARD_FIELDS, IDENTITY_FIELDS } from './rpc';
 
 /** One frame's result of a script run in a tab. */
 export interface FrameResult<T> {
@@ -55,7 +57,9 @@ function probeResult(value: unknown): value is ProbeResult {
     typeof p.focusedCode === 'boolean' &&
     typeof p.focusedText === 'boolean' &&
     typeof p.card === 'boolean' &&
-    typeof p.focusedCard === 'boolean'
+    typeof p.focusedCard === 'boolean' &&
+    typeof p.identity === 'boolean' &&
+    typeof p.focusedIdentity === 'boolean'
   );
 }
 
@@ -82,14 +86,18 @@ export function chooseFrame(
   )?.frameId;
 }
 
-/** The frame a card goes into, in the same order, by its declared fields (§6.4, D371). */
-export function chooseCardFrame(
+/** What goes into declared fields alone: a card or an identity (§6.4, D371). */
+export type Declared = 'card' | 'identity';
+
+/** The frame a card or an identity goes into, in the same order, by its declared fields (§6.4, D371). */
+export function chooseDeclaredFrame(
   frames: readonly FrameResult<unknown>[],
   origin: string,
+  kind: Declared,
 ): number | undefined {
-  const same = sameOrigin(frames, origin).filter((f) => f.result.card);
+  const same = sameOrigin(frames, origin).filter((f) => f.result[kind]);
   return (
-    same.find((f) => f.result.focusedCard) ??
+    same.find((f) => f.result[kind === 'card' ? 'focusedCard' : 'focusedIdentity']) ??
     same.find((f) => f.frameId === TOP_FRAME) ??
     same[0]
   )?.frameId;
@@ -121,46 +129,58 @@ export async function fillTab(
   }
 }
 
-/** Whether the tab's page, of `origin`, declares a field of a card (§6.4, D371). */
-export async function declaresCard(
+/** What the tab's page, of `origin`, declares a field for (§6.4, D371). */
+export async function declares(
   tabs: TabsPort,
   tabId: number,
   origin: string,
-): Promise<boolean> {
+): Promise<ReadonlySet<Declared>> {
   try {
-    return chooseCardFrame(await tabs.run(tabId, 'all', { kind: 'probe' }), origin) !== undefined;
+    const probed = await tabs.run(tabId, 'all', { kind: 'probe' });
+    const kinds: readonly Declared[] = ['card', 'identity'];
+    return new Set(kinds.filter((kind) => chooseDeclaredFrame(probed, origin, kind) !== undefined));
   } catch {
-    return false;
+    return new Set();
   }
 }
 
-function cardFill(value: unknown): value is CardFill {
+function declaredFill(value: unknown, fields: readonly string[]): value is DeclaredFill {
   if (typeof value !== 'object' || value === null) return false;
   const { wrote, left } = value as Record<string, unknown>;
   return (
     typeof wrote === 'boolean' &&
     Array.isArray(left) &&
-    left.every((f) => (CARD_FIELDS as readonly unknown[]).includes(f))
+    left.every((f) => (fields as readonly unknown[]).includes(f))
   );
 }
 
 /**
- * Fills a card into the tab whose top frame has `origin`, the one the user confirmed: the declared
- * fields whose value did not fit, or why nothing was written.
+ * Fills a card or an identity into the tab whose top frame has `origin`, the one the user was shown:
+ * the declared fields whose value did not fit, or why nothing was written.
  */
-export async function fillCardTab(
+export async function fillDeclaredTab(
   tabs: TabsPort,
   tabId: number,
   origin: string,
-  values: CardValues,
-): Promise<readonly CardField[] | 'no-target' | 'moved'> {
+  what:
+    | { readonly kind: 'card'; readonly values: CardValues }
+    | { readonly kind: 'identity'; readonly values: IdentityValues },
+): Promise<readonly (CardField | IdentityField)[] | 'no-target' | 'moved'> {
   try {
-    const frameId = chooseCardFrame(await tabs.run(tabId, 'all', { kind: 'probe' }), origin);
+    const probed = await tabs.run(tabId, 'all', { kind: 'probe' });
+    const frameId = chooseDeclaredFrame(probed, origin, what.kind);
     if (frameId === undefined) return 'no-target';
-    const [done] = await tabs.run(tabId, [frameId], { kind: 'fill-card', origin, ...values });
+    const [done] = await tabs.run(tabId, [frameId], {
+      kind: `fill-${what.kind}`,
+      origin,
+      ...what.values,
+    });
     const result = done?.result;
     if (result === 'moved') return result;
-    if (!cardFill(result) || (!result.wrote && result.left.length === 0)) return 'no-target';
+    const fields = what.kind === 'card' ? CARD_FIELDS : IDENTITY_FIELDS;
+    if (!declaredFill(result, fields) || (!result.wrote && result.left.length === 0)) {
+      return 'no-target';
+    }
     return result.left;
   } catch {
     return 'no-target';

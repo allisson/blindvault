@@ -23,6 +23,7 @@ import {
   type CardAsk,
   type Copyable,
   type Found,
+  IDENTITY_FIELDS,
   type PageMatches,
   type Refusal,
 } from '../extension/rpc';
@@ -35,9 +36,9 @@ import { TOAST_MS } from './Toast';
 
 /**
  * The extension's popup (extension.md §6, D283, D286, D287): the vault's state, the Login items that
- * match the tab's page to fill or copy from, the cards when the page declares fields for one, filled
- * after a step that names the site (§6.4, D371), a search of the logins and cards to copy from, a new item
- * opened in the session host (D345), Lock and Open, and the fill shortcut's keys. It never unlocks;
+ * match the tab's page to fill or copy from, the cards and the identities when the page declares
+ * fields for one, a card filled after a step that names the site (§6.4, D371), a search of them all
+ * to copy from, a new item opened in the session host (D345), Lock and Open, and the fill shortcut's keys. It never unlocks;
  * a locked vault offers only to open the session host. Laid out from the Phase 13 canvas,
  * 380 px wide (D369).
  */
@@ -86,14 +87,18 @@ export function Popup({
     };
   }, [copied]);
 
-  const refusedNote = (refusal: Refusal | undefined, card = false): string => {
+  const refusedNote = (refusal: Refusal | undefined, kind: Kind = 'login'): string => {
     switch (refusal) {
       case 'page':
         return m.popup.noPage;
       case 'no-match':
         return m.popup.noMatch;
       case 'no-target':
-        return card ? m.popup.noCardTarget : m.popup.noTarget;
+        return {
+          login: m.popup.noTarget,
+          card: m.popup.noCardTarget,
+          identity: m.popup.noIdentityTarget,
+        }[kind];
       case 'moved':
         return m.popup.moved;
       default:
@@ -163,6 +168,7 @@ export function Popup({
 
   // With no search, the page's matches are above; the rest follows, favorites first (D361).
   const page = typeof matched === 'object' ? matched : undefined;
+  const declared = page?.cards !== undefined || page?.identities !== undefined;
   const above = new Set(page?.items.map((i) => i.itemId));
   const rest = query === '' ? items?.filter((i) => !above.has(i.itemId)) : items;
   const favorites = query === '' ? (rest?.filter((i) => i.favorite) ?? []) : [];
@@ -187,7 +193,13 @@ export function Popup({
     });
   };
 
-  const fillItem = (itemId: string) => {
+  /** What a fill says when it did not write everything: the fields left empty, or why it was refused. */
+  const fillNote = (result: Exclude<Awaited<ReturnType<typeof fill>>, true>, kind: Kind) =>
+    typeof result === 'object'
+      ? format(m.popup.left, { fields: result.map((role) => roleName(m, kind, role)).join(', ') })
+      : refusedNote(result, kind);
+
+  const fillItem = (itemId: string, kind: Kind) => {
     if (tabId === undefined) return;
     void fill(runtime, tabId, itemId).then((result) => {
       if (result === true) {
@@ -195,7 +207,7 @@ export function Popup({
         return;
       }
       if (result === 'locked') setState('locked');
-      else setNote(refusedNote(typeof result === 'object' ? undefined : result));
+      else setNote(fillNote(result, kind));
     });
   };
 
@@ -205,7 +217,7 @@ export function Popup({
     void askCard(runtime, tabId, item.itemId).then((result) => {
       if (typeof result === 'object') setAsked({ ...result, item });
       else if (result === 'locked') setState('locked');
-      else setNote(refusedNote(result, true));
+      else setNote(refusedNote(result, 'card'));
     });
   };
 
@@ -229,13 +241,7 @@ export function Popup({
         return;
       }
       endAsk(item.itemId);
-      setNote(
-        typeof result === 'object'
-          ? format(m.popup.left, {
-              fields: result.map((role) => roleName(m, 'card', role)).join(', '),
-            })
-          : refusedNote(result, true),
-      );
+      setNote(fillNote(result, 'card'));
     });
   };
 
@@ -373,7 +379,7 @@ export function Popup({
               }}
             />
           </div>
-          {query === '' && (matched === 'page' || (page?.items.length === 0 && !page.cards)) ? (
+          {query === '' && (matched === 'page' || (page?.items.length === 0 && !declared)) ? (
             <div className="mx-rail mt-2 mb-1">
               <Notice icon="info">{page ? m.popup.noMatch : m.popup.noPage}</Notice>
             </div>
@@ -396,7 +402,7 @@ export function Popup({
                         small="always"
                         className="ms-2 shrink-0"
                         onClick={() => {
-                          fillItem(item.itemId);
+                          fillItem(item.itemId, 'login');
                         }}
                       >
                         {m.popup.fill}
@@ -442,7 +448,41 @@ export function Popup({
               </ul>
             </section>
           ) : null}
-          {items?.length === 0 && !(query === '' && page?.cards) ? (
+          {query === '' && page?.identities ? (
+            <section className={SECTION}>
+              <div className={HEADING}>
+                <h2 className="shrink-0 text-sm font-[650]">{m.popup.identities}</h2>
+                {page.items.length > 0 || page.cards ? null : (
+                  <Badge className="min-w-0 truncate" title={page.site} data-testid="popup-site">
+                    {page.site}
+                  </Badge>
+                )}
+              </div>
+              <ul data-testid="popup-identities" className="flex flex-col">
+                {page.identities.map((item) => (
+                  <Row
+                    key={item.itemId}
+                    item={item}
+                    below={<CopyButtons item={item} columns={item.fields} copyField={copyField} />}
+                  >
+                    {item.fields.length > 0 ? (
+                      <Button
+                        small="always"
+                        className="ms-2 shrink-0"
+                        aria-label={`${m.popup.fill}: ${item.title}`}
+                        onClick={() => {
+                          fillItem(item.itemId, 'identity');
+                        }}
+                      >
+                        {m.popup.fill}
+                      </Button>
+                    ) : null}
+                  </Row>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {items?.length === 0 && !(query === '' && declared) ? (
             <p className="mx-4 mt-3 text-sm text-muted">{m.popup.none}</p>
           ) : null}
           {favorites.length > 0 ? (
@@ -469,15 +509,23 @@ export function Popup({
               </h2>
             ) : null}
             <ul data-testid="popup-items" className="flex flex-col">
-              {others?.map((item) => (
-                <Row key={item.itemId} item={item}>
-                  <CopyButtons
+              {others?.map((item) =>
+                item.identity ? (
+                  <Row
+                    key={item.itemId}
                     item={item}
-                    columns={columns(others.filter((o) => o.card === item.card))}
-                    copyField={copyField}
+                    below={<CopyButtons item={item} columns={item.fields} copyField={copyField} />}
                   />
-                </Row>
-              ))}
+                ) : (
+                  <Row key={item.itemId} item={item}>
+                    <CopyButtons
+                      item={item}
+                      columns={columns(others.filter((o) => o.card === item.card && !o.identity))}
+                      copyField={copyField}
+                    />
+                  </Row>
+                ),
+              )}
             </ul>
           </section>
           {note === undefined ? null : (
@@ -521,6 +569,8 @@ export function Popup({
   );
 }
 
+type Kind = 'login' | 'card' | 'identity';
+
 /** A list under its heading, with a line over it when another list is above (D369). */
 const SECTION =
   'mx-4 flex flex-col [section+&]:mt-[0.375rem] [section+&]:border-t [section+&]:border-line [section+&]:pt-[0.375rem]';
@@ -528,7 +578,7 @@ const HEADING = 'flex min-w-0 items-center gap-2 pt-2 pb-1';
 
 /**
  * One item of a list: its title and user name, or a card's last four digits, then its copies and fill
- * on the same line; a card's four copies beside a Fill go `below` its title. The user name is cut
+ * on the same line; a card's four copies beside a Fill, and an identity's six, go `below` its title. The user name is cut
  * short, whole in its tooltip (D331).
  */
 function Row({
@@ -538,7 +588,7 @@ function Row({
 }: {
   readonly item: Found;
   readonly below?: ReactNode;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
 }) {
   const m = useMessages();
   return (
@@ -565,7 +615,9 @@ function Row({
             {format(m.popup.ending, { digits: item.last4 })}
           </span>
         )}
-        {below === undefined ? null : <span className="-ms-2 flex items-center">{below}</span>}
+        {below === undefined ? null : (
+          <span className="-ms-2 -me-4 flex flex-wrap items-center">{below}</span>
+        )}
       </span>
       <span className="flex shrink-0 items-center">{children}</span>
     </li>
@@ -573,7 +625,13 @@ function Row({
 }
 
 /** The fields a list copies, in a fixed order: one column each, so the icons line up (D331). */
-const COPYABLE: readonly Copyable[] = ['username', 'password', 'totp', ...CARD_FIELDS];
+const COPYABLE: readonly Copyable[] = [
+  'username',
+  'password',
+  'totp',
+  ...CARD_FIELDS,
+  ...IDENTITY_FIELDS,
+];
 
 function columns(list: readonly Found[]): readonly Copyable[] {
   return COPYABLE.filter((field) => list.some((item) => item.fields.includes(field)));
@@ -627,4 +685,10 @@ const COPY: Record<
   cardholder: { label: (m) => m.popup.copyCardholder, icon: 'id-card' },
   expiry: { label: (m) => m.popup.copyExpiry, icon: 'clock' },
   cvv: { label: (m) => m.popup.copyCvv, icon: 'key' },
+  firstName: { label: (m) => m.popup.copyFirstName, icon: 'user' },
+  lastName: { label: (m) => m.popup.copyLastName, icon: 'id-card' },
+  email: { label: (m) => m.popup.copyEmail, icon: 'mail' },
+  phone: { label: (m) => m.popup.copyPhone, icon: 'smartphone' },
+  birthDate: { label: (m) => m.popup.copyBirthDate, icon: 'calendar' },
+  address: { label: (m) => m.popup.copyAddress, icon: 'map-pin' },
 };
