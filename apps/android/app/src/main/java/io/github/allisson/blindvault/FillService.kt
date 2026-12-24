@@ -50,11 +50,12 @@ private fun presentations(context: Context): Presentations =
         )
         .build()
 
-/** The dataset the window answers: the user name and the password for the fields found (§8 "Window"). */
-fun filledDataset(context: Context, pending: PendingAutofill<AutofillId>, userName: String, password: String): Dataset {
+/** The dataset the window answers: its values for the fields found (§8 "Window"). */
+fun filledDataset(context: Context, pending: PendingAutofill<AutofillId>, values: Map<FillField, String>): Dataset {
     val dataset = Dataset.Builder(presentations(context))
-    pending.userName?.let { dataset.setField(it, Field.Builder().setValue(AutofillValue.forText(userName)).build()) }
-    pending.password?.let { dataset.setField(it, Field.Builder().setValue(AutofillValue.forText(password)).build()) }
+    for ((field, id) in pending.fields) {
+        values[field]?.let { dataset.setField(id, Field.Builder().setValue(AutofillValue.forText(it)).build()) }
+    }
     return dataset.build()
 }
 
@@ -72,6 +73,8 @@ private fun nodeOf(node: AssistStructure.ViewNode): StructureNode<AutofillId> {
         webDomain = node.webDomain,
         webScheme = node.webScheme,
         children = (0 until node.childCount).map { nodeOf(node.getChildAt(it)) },
+        form = html?.tag.equals("form", ignoreCase = true),
+        maxLength = (attribute("maxlength")?.toIntOrNull() ?: node.maxTextLength).takeIf { it >= 0 },
     )
 }
 
@@ -92,7 +95,7 @@ class FillService : AutofillService() {
         ) { origin -> CallingAppInfo(packageName, signing!!, origin).getOrigin(Allowlist.browsers(this)) }
         if (!servesCaller(caller)) return callback.onSuccess(null)
 
-        val token = autofillRequests.put(PendingAutofill(caller, found.userName, found.password))
+        val token = autofillRequests.put(PendingAutofill(caller, found.fields))
         val intent = PendingIntent.getActivity(
             this,
             requestCodes.incrementAndGet(),
@@ -100,7 +103,7 @@ class FillService : AutofillService() {
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val dataset = Dataset.Builder(presentations(this))
-        listOfNotNull(found.userName, found.password).forEach { dataset.setField(it, Field.Builder().build()) }
+        found.fields.values.forEach { dataset.setField(it, Field.Builder().build()) }
         dataset.setAuthentication(intent.intentSender)
         callback.onSuccess(FillResponse.Builder().addDataset(dataset.build()).build())
     }

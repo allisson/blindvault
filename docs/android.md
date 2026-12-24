@@ -377,10 +377,11 @@ another login or cancels. The request's time is 300 s (`extension.md` §7.4's de
 
 | Key | Value |
 | --- | --- |
-| `kind` | `get`, `create` or `password` (D303) |
+| `kind` | `get`, `create`, `password` (D303), or `fill` for an autofill request (§8, D371) |
 | `caller` | `{kind: "browser", origin, packageName}`, a privileged browser and the origin it set (§7.3); or `{kind: "app", packageName, certSha256}`, the SHA-256 of every signing certificate, lowercase hex |
-| `requestJson` | the WebAuthn options JSON as the caller sent it, at most 64 KiB; absent for `password` |
+| `requestJson` | the WebAuthn options JSON as the caller sent it, at most 64 KiB; absent for `password` and `fill` |
 | `clientDataHash` | 32 bytes, base64url, from a privileged browser only |
+| `fields` | `fill` only: the fields found, at least one of `userName`, `password` and `code` |
 
 The window copies from `requestJson` only the keys of `extension.md` §7.7, each credential reduced
 to `{type, id}`, and checks them with the same bounds; a request that fails a check ends with
@@ -397,6 +398,7 @@ answers Credential Manager and finishes the activity:
 | `error` | `name`: `NotAllowedError` or `InvalidStateError` (create only) | the public-key DOM exception of that name |
 | `cancelled` | — | a cancellation exception |
 | `password` | `userName`, `password`, each 1 to 16384 characters; a `password` request only (D303) | `GetCredentialResponse` with a `PasswordCredential` |
+| `fill` | at least one of the request's `fields`, no other: `userName`, `password`, as above; `code`, 6 to 8 digits; a `fill` request only (D371) | none: the dataset of §8 |
 | `browser` | — | `RESULT_CANCELED` |
 
 Bytes are base64url without padding, each bounded. A `created` or `asserted` result is signed for the
@@ -419,7 +421,7 @@ The app is also an `AutofillService`; Android groups it with the credential prov
 package, and the user enables both in Settings › Passwords & accounts. Chrome fills through it only
 with "Autofill using another service" chosen in its settings.
 
-- `onFillRequest` finds the user name and password fields in the `AssistStructure`, and answers one
+- `onFillRequest` finds the user name, password and code fields in the `AssistStructure`, and answers one
   dataset, BlindVault, with a menu presentation, whose authentication opens the provider window. It
   answers nothing when the structure holds no such field. No inline suggestion and no settings
   activity.
@@ -430,7 +432,7 @@ with "Autofill using another service" chosen in its settings.
   `getWebScheme()` is `https`, the request is the site's, with that origin. Otherwise it is the app's,
   and §7.4 applies: a web domain reported by any other app is ignored.
 - The window lists the matching logins (§7.6), and the user's tap on one answers the dataset with the
-  user name and the password for the fields found. The app that asked submits its form, or not;
+  user name, the password and the current code for the fields found. The app that asked submits its form, or not;
   BlindVault never does.
 - **Out of v1.** `onSaveRequest` (saving a login typed in another app); the compatibility mode for
   browsers without native autofill (§12).
@@ -439,11 +441,12 @@ with "Autofill using another service" chosen in its settings.
 
 | Field | A node that |
 | --- | --- |
-| Password | has `password` in its `autofillHints`, or the HTML `type` `password`, or an `inputType` of the text class with the variation `PASSWORD`, `WEB_PASSWORD` or `VISIBLE_PASSWORD`; never one whose HTML `autocomplete` is `new-password` |
-| User name | has `username` or `email` as a hint or HTML `autocomplete`; else the last text or email field before the first password field, in the structure's order |
+| Password | has `password` in its `autofillHints`, or the HTML `type` `password`, or an `inputType` of the text class with the variation `PASSWORD`, `WEB_PASSWORD` or `VISIBLE_PASSWORD`; never one that declares, by hint or `autocomplete`, a new password, a one-time code or a card's value |
+| User name | has `username` or `email` as a hint or HTML `autocomplete`; else the last text or email field before the first password field, in the structure's order, never one that declares a code or a card's value |
+| Code (D371) | declares `one-time-code` or the hint `2faAppOTPCode`, in the page itself (**Frames** below), and takes six characters or more by its `maxlength`; the focused one, else the first |
 
-A dataset is answered when there is a password field, or a user name field named by a hint (a
-sign-in in two steps).
+A dataset is answered when there is a password field, a code field, or a user name field named by a
+hint (a sign-in in two steps).
 
 **Domain** (D304). A node's web domain is the `webDomain` of the nearest node, itself or an ancestor,
 that sets one. The focused field's decides the request; only the fields of that same domain are
@@ -452,12 +455,13 @@ another scheme or no domain gets no dataset. A package that does not have exactl
 that the service cannot see, gets nothing; BlindVault's own package gets nothing.
 
 **Window** (D304). The authentication opens `ProviderActivity` for the autofill request; its
-`provider-request` answers `{kind: "password", caller}` and the window runs §7.6 unchanged. The
-fields' IDs stay in the shell. The asking app's process starts the authentication intent and may fill
+`provider-request` answers `{kind: "fill", caller, fields}`. The window runs §7.6, except that it lists
+each login with a value for at least one of the `fields`, and answers only those values; the code is
+computed at the tap, or once an app is bound (D371). The fields' IDs stay in the shell. The asking app's process starts the authentication intent and may fill
 in its extras, not its data: the caller and the fields are kept in memory under a random 32-byte token
 in the intent's data (`blindvault-autofill:<token>`), taken once, at most 16 kept, and the structure
-Android appends to the intent is not read. A `password` result answers `RESULT_OK` with
-`EXTRA_AUTHENTICATION_RESULT`, a dataset with the user name and the password for those fields;
+Android appends to the intent is not read. A `fill` result answers `RESULT_OK` with
+`EXTRA_AUTHENTICATION_RESULT`, a dataset with its values for those fields;
 `cancelled`, `browser`, Back, the window stopped, a lock or the request's time answer
 `RESULT_CANCELED`, which fills nothing.
 
@@ -502,7 +506,9 @@ to the window are fixed before the code.
 | Field in a `sandbox` frame | the domain is the text `null`, which equals no page's |
 
 A domain carries no port, so a frame on another port of the page's host is not told apart. Not measured:
-a page on `https`, inputs outside any `<form>`, and other browsers.
+inputs outside any `<form>`, and other browsers. On `https`, 2026-12-24, the debug build filled a code
+alone, and a user name, a password and a code together; it offered nothing on a `new-password` field nor
+on a code in a `sandbox` frame.
 
 ## 9. Bridge (D290)
 

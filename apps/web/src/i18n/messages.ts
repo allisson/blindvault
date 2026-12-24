@@ -164,6 +164,8 @@ const en = {
     passwordTitle: 'Sign in with a password',
     search: 'Search logins',
     noLogins: 'No login with a user name and a password matches.',
+    fillTitle: 'Fill a login',
+    noFill: 'No login that can fill this form matches.',
     passwordUnbound:
       '{app} is not linked to this login’s addresses ({domains}). Pick another login, or cancel.',
     passwordNoDomain:
@@ -1869,6 +1871,8 @@ const ptBR: Messages = {
     passwordTitle: 'Entrar com uma senha',
     search: 'Buscar logins',
     noLogins: 'Nenhum login com nome de usuário e senha corresponde.',
+    fillTitle: 'Preencher um login',
+    noFill: 'Nenhum login que possa preencher este formulário corresponde.',
     passwordUnbound:
       '{app} não está vinculado aos endereços deste login ({domains}). Escolha outro login ou cancele.',
     passwordNoDomain:

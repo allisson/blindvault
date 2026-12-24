@@ -189,7 +189,7 @@ async function codeOf(field: Field | undefined, now: number): Promise<string | u
 }
 
 /** What a fill writes: the user name, the password and the current code the item has (D371). */
-async function valuesOf(fields: readonly Field[], now: number): Promise<Values> {
+export async function valuesOf(fields: readonly Field[], now: number): Promise<Values> {
   const username = text(fields.find((f) => f.role === 'username'));
   const password = text(fields.find((f) => f.role === 'password'));
   const code = await codeOf(copyable(fields, 'totp'), now);

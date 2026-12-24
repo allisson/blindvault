@@ -78,7 +78,7 @@ class ProviderTest {
 
     /** The `requestJson` of a passkey request for `rpId`, as Credential Manager passes it; none for a password. */
     private fun requestJson(kind: RequestKind, rpId: String? = "example.com"): String? = when (kind) {
-        RequestKind.PASSWORD -> null
+        RequestKind.PASSWORD, RequestKind.FILL -> null
         RequestKind.GET -> JSONObject().put("challenge", "AA").also { if (rpId != null) it.put("rpId", rpId) }.toString()
         RequestKind.CREATE -> JSONObject().put("challenge", "AA").put("rp", JSONObject().also { if (rpId != null) it.put("id", rpId) }).toString()
     }
@@ -357,6 +357,55 @@ class ProviderTest {
             refused(password(userName = value), RequestKind.PASSWORD, browser)
             refused(password(password = value), RequestKind.PASSWORD, browser)
         }
+    }
+
+    // An autofill request (§8, D371)
+
+    private val allFields = setOf(FillField.USER_NAME, FillField.PASSWORD, FillField.CODE)
+
+    private fun fill(vararg values: Pair<String, Any>) = JSONObject().put("kind", "fill").also { for ((k, v) in values) it.put(k, v) }
+
+    private fun parseFill(
+        result: JSONObject, fields: Set<FillField> = allFields, caller: Caller = browser, bound: Set<String> = emptySet(),
+        kind: RequestKind = RequestKind.FILL,
+    ) = parseCallerAnswer(result, kind, caller, bound, null, fields)
+
+    @Test
+    fun aFillRequestNamesItsFieldsAndNothingElse() {
+        val fields = providerRequestFields(fillRequestOf(browser, setOf(FillField.PASSWORD, FillField.CODE))!!)
+        assertEquals(setOf("kind", "caller", "fields"), fields.keys().asSequence().toSet())
+        assertEquals("fill", fields.getString("kind"))
+        assertEquals("""["password","code"]""", fields.getJSONArray("fields").toString())
+        assertNull(fillRequestOf(browser, emptySet()))
+        assertNull(fillRequestOf(Caller.Refused, allFields))
+        // Credential Manager never asks for one.
+        assertNull(providerRequestOf(RequestKind.FILL, browser, "{}", hash))
+    }
+
+    @Test
+    fun aFillResultHasValuesForTheRequestsFieldsOnly() {
+        val answer = parseFill(fill("userName" to "ana", "code" to "123456")) as CallerAnswer.Fill
+        assertEquals(mapOf(FillField.USER_NAME to "ana", FillField.CODE to "123456"), answer.values)
+        assertNotNull(parseFill(fill("code" to "12345678")))
+        assertNull(parseFill(fill()))
+        assertNull(parseFill(fill("password" to "p"), fields = setOf(FillField.CODE)))
+        assertNull(parseFill(fill("code" to "123456", "password" to "p"), fields = setOf(FillField.CODE)))
+        assertNull(parseFill(fill("code" to "123456", "extra" to "x")))
+        for (code in listOf<Any>("", "12345", "123456789", "12a456", "123 456", "123456\n", 123456)) {
+            assertNull("$code", parseFill(fill("code" to code)))
+        }
+        for (text in listOf<Any>("", "p".repeat(16385), 7, JSONObject.NULL)) assertNull(parseFill(fill("password" to text)))
+    }
+
+    @Test
+    fun aFillBelongsToAnAutofillRequestAndToABoundApp() {
+        val result = fill("code" to "123456")
+        for (kind in listOf(RequestKind.PASSWORD, RequestKind.GET, RequestKind.CREATE)) assertNull(parseFill(result, kind = kind))
+        assertNull(parseFill(password()))
+        assertNull(parseFill(JSONObject().put("kind", "error").put("name", "NotAllowedError")))
+        assertEquals(CallerAnswer.Cancelled, parseFill(JSONObject().put("kind", "cancelled")))
+        assertNull(parseFill(result, caller = app))
+        assertNotNull(parseFill(result, caller = app, bound = setOf("example.com")))
     }
 
     @Test
@@ -752,7 +801,8 @@ class ProviderTest {
 
     @Test
     fun theWireNamesAreThoseOfTheDocument() {
-        assertEquals(listOf("get", "create", "password"), RequestKind.entries.map { it.wire })
+        assertEquals(listOf("get", "create", "password", "fill"), RequestKind.entries.map { it.wire })
+        assertEquals(listOf("userName", "password", "code"), FillField.entries.map { it.wire })
         assertEquals(listOf("NotAllowedError", "InvalidStateError"), DomError.entries.map { it.wire })
     }
 

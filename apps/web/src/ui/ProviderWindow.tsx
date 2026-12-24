@@ -124,7 +124,7 @@ export function ProviderWindow({
 }
 
 /**
- * A password request (§7.6, D303): who asks, the logins it may get, and the user's tap on one. An
+ * A password or autofill request (§7.6, §8, D303, D371): who asks, the logins it may get, and the user's tap on one. An
  * app searches the Login items; a browser sees those of its origin.
  */
 function Password({
@@ -161,7 +161,7 @@ function Password({
       <header>
         <Brand />
       </header>
-      <h1 className="text-title">{m.confirm.passwordTitle}</h1>
+      <h1 className="text-title">{state.fill ? m.confirm.fillTitle : m.confirm.passwordTitle}</h1>
       <dl className={FACTS}>
         {app ? (
           <Row label={m.confirm.app}>{caller.packageName}</Row>
@@ -180,7 +180,7 @@ function Password({
         />
       ) : null}
       {state.logins.length === 0 ? (
-        <p className="text-copy">{m.confirm.noLogins}</p>
+        <p className="text-copy">{state.fill ? m.confirm.noFill : m.confirm.noLogins}</p>
       ) : (
         <ul className="flex flex-col gap-1">
           {state.logins.map((l) => (
@@ -194,7 +194,9 @@ function Password({
                 }}
               >
                 <span className="font-medium break-words">{l.title}</span>
-                <span className="text-xs text-muted break-all">{l.userName}</span>
+                {l.userName === undefined ? null : (
+                  <span className="text-xs text-muted break-all">{l.userName}</span>
+                )}
               </button>
             </li>
           ))}
