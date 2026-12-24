@@ -3,7 +3,16 @@
 // picks the target frame among those of the top frame's origin; and fills it, the injected function
 // checking the origin again at the write.
 
-import { type FillResult, type InPageOrder, type ProbeResult, inPage } from './inject';
+import {
+  type CardField,
+  type CardFill,
+  type CardValues,
+  type FillResult,
+  type InPageOrder,
+  type ProbeResult,
+  inPage,
+} from './inject';
+import { CARD_FIELDS } from './rpc';
 
 /** One frame's result of a script run in a tab. */
 export interface FrameResult<T> {
@@ -25,6 +34,16 @@ export interface TabsPort {
 
 const TOP_FRAME = 0;
 
+/** The probes of the frames of `origin`, the top frame's: no other frame is ever a target. */
+function sameOrigin(
+  frames: readonly FrameResult<unknown>[],
+  origin: string,
+): FrameResult<ProbeResult>[] {
+  return frames.filter(
+    (f): f is FrameResult<ProbeResult> => probeResult(f.result) && f.result.origin === origin,
+  );
+}
+
 function probeResult(value: unknown): value is ProbeResult {
   if (typeof value !== 'object' || value === null) return false;
   const p = value as Record<string, unknown>;
@@ -34,7 +53,9 @@ function probeResult(value: unknown): value is ProbeResult {
     typeof p.focusedPassword === 'boolean' &&
     typeof p.code === 'boolean' &&
     typeof p.focusedCode === 'boolean' &&
-    typeof p.focusedText === 'boolean'
+    typeof p.focusedText === 'boolean' &&
+    typeof p.card === 'boolean' &&
+    typeof p.focusedCard === 'boolean'
   );
 }
 
@@ -49,9 +70,7 @@ export function chooseFrame(
   frames: readonly FrameResult<unknown>[],
   origin: string,
 ): number | undefined {
-  const same = frames.filter(
-    (f): f is FrameResult<ProbeResult> => probeResult(f.result) && f.result.origin === origin,
-  );
+  const same = sameOrigin(frames, origin);
   return (
     same.find((f) => f.result.focusedPassword) ??
     same.find((f) => f.frameId === TOP_FRAME && f.result.password) ??
@@ -60,6 +79,19 @@ export function chooseFrame(
     same.find((f) => f.frameId === TOP_FRAME && f.result.code) ??
     same.find((f) => f.result.code) ??
     same.find((f) => f.result.focusedText)
+  )?.frameId;
+}
+
+/** The frame a card goes into, in the same order, by its declared fields (§6.4, D371). */
+export function chooseCardFrame(
+  frames: readonly FrameResult<unknown>[],
+  origin: string,
+): number | undefined {
+  const same = sameOrigin(frames, origin).filter((f) => f.result.card);
+  return (
+    same.find((f) => f.result.focusedCard) ??
+    same.find((f) => f.frameId === TOP_FRAME) ??
+    same[0]
   )?.frameId;
 }
 
@@ -85,6 +117,52 @@ export async function fillTab(
     return result === 'filled' || result === 'moved' ? result : 'no-target';
   } catch {
     // The browser refused the script: a page it does not let the extension reach.
+    return 'no-target';
+  }
+}
+
+/** Whether the tab's page, of `origin`, declares a field of a card (§6.4, D371). */
+export async function declaresCard(
+  tabs: TabsPort,
+  tabId: number,
+  origin: string,
+): Promise<boolean> {
+  try {
+    return chooseCardFrame(await tabs.run(tabId, 'all', { kind: 'probe' }), origin) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+function cardFill(value: unknown): value is CardFill {
+  if (typeof value !== 'object' || value === null) return false;
+  const { wrote, left } = value as Record<string, unknown>;
+  return (
+    typeof wrote === 'boolean' &&
+    Array.isArray(left) &&
+    left.every((f) => (CARD_FIELDS as readonly unknown[]).includes(f))
+  );
+}
+
+/**
+ * Fills a card into the tab whose top frame has `origin`, the one the user confirmed: the declared
+ * fields whose value did not fit, or why nothing was written.
+ */
+export async function fillCardTab(
+  tabs: TabsPort,
+  tabId: number,
+  origin: string,
+  values: CardValues,
+): Promise<readonly CardField[] | 'no-target' | 'moved'> {
+  try {
+    const frameId = chooseCardFrame(await tabs.run(tabId, 'all', { kind: 'probe' }), origin);
+    if (frameId === undefined) return 'no-target';
+    const [done] = await tabs.run(tabId, [frameId], { kind: 'fill-card', origin, ...values });
+    const result = done?.result;
+    if (result === 'moved') return result;
+    if (!cardFill(result) || (!result.wrote && result.left.length === 0)) return 'no-target';
+    return result.left;
+  } catch {
     return 'no-target';
   }
 }

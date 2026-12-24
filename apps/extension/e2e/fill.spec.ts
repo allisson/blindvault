@@ -33,6 +33,9 @@ async function newLogin(host: Page, title: string, website: string, totp?: strin
   await expect(host.getByRole('heading', { name: title })).toBeVisible();
 }
 
+const CARD_FIELDS = `<input name="n" autocomplete="cc-number">
+  <input name="csc" type="password" autocomplete="cc-csc">`;
+
 /** A sign-in page, with an ad's iframe of another origin whose password field has the focus. */
 async function site(context: BrowserContext): Promise<Page> {
   await context.route(/^https:\/\/(site|ads)\.test\//, (route) => {
@@ -43,6 +46,17 @@ async function site(context: BrowserContext): Promise<Page> {
         body: `<!doctype html><form><input name="otp" autocomplete="one-time-code"></form>
                <iframe src="${ADS}/code"></iframe>`,
       });
+    }
+    if (url === `${SITE}/pay`) {
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><form>${CARD_FIELDS}
+                 <input name="exp" maxlength="4" autocomplete="cc-exp"></form>
+               <iframe src="${ADS}/pay"></iframe>`,
+      });
+    }
+    if (url === `${ADS}/pay`) {
+      return route.fulfill({ contentType: 'text/html', body: `<!doctype html>${CARD_FIELDS}` });
     }
     const body = url.startsWith(ADS)
       ? '<input name="trap" type="password" autofocus><input name="otp" autocomplete="one-time-code">'
@@ -64,6 +78,22 @@ async function popupPage(context: BrowserContext, extensionId: string): Promise<
   await page.goto(`chrome-extension://${extensionId}/popup.html`);
   await expect(page.getByTestId('popup')).toBeVisible();
   return page;
+}
+
+/** The popup, opened as a tab and told that the site's tab is the active one. */
+async function popupOver(context: BrowserContext, extensionId: string): Promise<Page> {
+  const popup = await context.newPage();
+  await popup.addInitScript((url) => {
+    const { tabs } = (
+      globalThis as unknown as {
+        chrome: { tabs: { query(q: Record<string, unknown>): Promise<unknown[]> } };
+      }
+    ).chrome;
+    const query = tabs.query.bind(tabs);
+    tabs.query = (q) => (q.active && q.currentWindow ? query({ url }) : query(q));
+  }, `${SITE}/*`);
+  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  return popup;
 }
 
 type Answer = Record<string, unknown>;
@@ -233,18 +263,7 @@ test('the popup over a matching page has the measures of the canvas (D369)', asy
   await newLogin(host, 'Site', `${SITE}/login`);
   const page = await site(context);
   await page.goto(`${SITE}/login?token=abc`);
-  // Opened as a tab, the popup is told that the site's tab is the active one.
-  const popup = await context.newPage();
-  await popup.addInitScript((url) => {
-    const { tabs } = (
-      globalThis as unknown as {
-        chrome: { tabs: { query(q: Record<string, unknown>): Promise<unknown[]> } };
-      }
-    ).chrome;
-    const query = tabs.query.bind(tabs);
-    tabs.query = (q) => (q.active && q.currentWindow ? query({ url }) : query(q));
-  }, `${SITE}/*`);
-  await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+  const popup = await popupOver(context, extensionId);
   // The host alone, with no path or query.
   await expect(popup.getByTestId('popup-site')).toHaveText(new URL(SITE).host);
   const width = async (at: Locator) => (await at.boundingBox())?.width;
@@ -254,6 +273,84 @@ test('the popup over a matching page has the measures of the canvas (D369)', asy
   for (const name of ['Copy user name: Site', 'Copy password: Site']) {
     expect(await width(row.getByRole('button', { name, exact: true }))).toBe(36);
   }
+});
+
+test('fills a card after the step that names the site, never the payment frame of another origin (D371)', async ({
+  context,
+  extensionId,
+}) => {
+  test.setTimeout(120_000);
+  const host = await context.newPage();
+  await host.goto(`chrome-extension://${extensionId}/index.html`);
+  await createVault(host, PASSWORD);
+  await host.getByRole('button', { name: 'New item', exact: true }).click();
+  await host.getByRole('button', { name: 'Payment card', exact: true }).click();
+  await host.getByTestId('item-title').fill('Visa');
+  for (const [name, value] of [
+    ['Cardholder', 'ANA LIMA'],
+    ['Card number', '4242 4242 4242 4242'],
+    ['Expiry', '2028-08'],
+    ['Security code', '012'],
+    ['PIN', '9731'],
+  ] as const) {
+    await host.getByTestId(`input-${name}`).fill(value);
+  }
+  await host.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(host.getByRole('heading', { name: 'Visa' })).toBeVisible();
+
+  // A sign-in page declares no field of a card: the search finds the card, to copy only.
+  const page = await site(context);
+  const plain = await popupOver(context, extensionId);
+  await expect(plain.getByText('No login matches this page.')).toBeVisible();
+  await expect(plain.getByTestId('popup-cards')).toHaveCount(0);
+  await plain.getByRole('searchbox').fill('visa');
+  const found = plain.getByTestId('popup-items');
+  await expect(found.getByText('Ending in 4242')).toBeVisible();
+  await expect(found.getByRole('button', { name: /^Fill/ })).toHaveCount(0);
+  await expect(found.getByRole('button', { name: /PIN/ })).toHaveCount(0);
+  await plain.close();
+
+  await page.goto(`${SITE}/pay`);
+  const frame = page.frames().find((f) => f.url().startsWith(ADS));
+  if (!frame) throw new Error('no iframe');
+  await frame.locator('[name=n]').focus();
+  const popup = await popupOver(context, extensionId);
+  const fillVisa = popup.getByRole('button', { name: 'Fill: Visa', exact: true });
+  await expect(popup.getByText('Nothing found.')).toHaveCount(0);
+  await fillVisa.click();
+  const question = popup.getByRole('heading', { name: 'Fill this card on site.test?' });
+  await expect(question).toBeFocused();
+  await expect(popup.getByText('Ending in 4242')).toBeVisible();
+  await expect(page.locator('[name=n]')).toHaveValue('');
+  expect(await popup.content()).not.toContain('4242 4242');
+  await popup.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(fillVisa).toBeFocused();
+  await expect(page.locator('[name=n]')).toHaveValue('');
+
+  // Without the confirmation's token, nothing is filled.
+  const tabId = await siteTab(popup);
+  const visa = await itemId(popup, 'visa');
+  await expect(
+    send(popup, { v: 1, type: 'fill', id: 5, tabId, itemId: visa }),
+  ).resolves.toMatchObject({ ok: false, error: 'invalid' });
+
+  // The popup closed on its question: the token it held no longer fills.
+  const closing = await popupPage(context, extensionId);
+  const asked = await send(closing, { v: 1, type: 'card-ask', id: 6, tabId, itemId: visa });
+  expect(asked).toMatchObject({ ok: true, site: 'site.test', last4: '4242' });
+  await closing.close();
+  await expect(
+    send(popup, { v: 1, type: 'fill', id: 7, tabId, itemId: visa, token: asked.token }),
+  ).resolves.toMatchObject({ ok: false, error: 'invalid' });
+  await expect(page.locator('[name=n]')).toHaveValue('');
+
+  await fillVisa.click();
+  await popup.getByRole('button', { name: 'Fill', exact: true }).click();
+  await expect(popup.getByText('Not filled: Expiry.')).toBeVisible();
+  await expect(page.locator('[name=n]')).toHaveValue('4242424242424242');
+  await expect(page.locator('[name=csc]')).toHaveValue('012');
+  await expect(page.locator('[name=exp]')).toHaveValue('');
+  for (const name of ['n', 'csc']) await expect(frame.locator(`[name=${name}]`)).toHaveValue('');
 });
 
 test('the popup over a page that cannot match says so', async ({ context, extensionId }) => {

@@ -207,7 +207,7 @@ async function capture(c: Capture, site: Site): Promise<void> {
     await pause(300);
     await c.snap(popup, 'popup-search', POPUP);
     await d.fill(popup, 'input[type="search"]', 'nothing here');
-    await waitFor(d, popup, text('No login found.'));
+    await waitFor(d, popup, text('Nothing found.'));
     await c.snap(popup, 'popup-empty', POPUP, 'Busca-vazia');
     await d.close(popup);
   });

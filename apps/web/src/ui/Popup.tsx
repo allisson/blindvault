@@ -1,11 +1,14 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
   type PopupRuntime,
   type HostState,
+  askCard,
   copy,
   copyWritten,
   fill,
+  holdCards,
   lock,
   matches,
   newItem,
@@ -15,9 +18,16 @@ import {
   shortcutKeys,
   status,
 } from '../extension/popup-client';
-import { type Copyable, type Found, type PageMatches, type Refusal } from '../extension/rpc';
+import {
+  CARD_FIELDS,
+  type CardAsk,
+  type Copyable,
+  type Found,
+  type PageMatches,
+  type Refusal,
+} from '../extension/rpc';
 import { useMessages } from '../i18n/context';
-import { format } from '../i18n/messages';
+import { format, roleName } from '../i18n/messages';
 import { Badge, Brand, Button, INPUT, Notice, describedBy } from './components';
 import { Icon, type IconName } from './icons';
 import { Avatar } from './ItemRow';
@@ -25,7 +35,8 @@ import { TOAST_MS } from './Toast';
 
 /**
  * The extension's popup (extension.md §6, D283, D286, D287): the vault's state, the Login items that
- * match the tab's page to fill or copy from, a search of every Login item to copy from, a new item
+ * match the tab's page to fill or copy from, the cards when the page declares fields for one, filled
+ * after a step that names the site (§6.4, D371), a search of the logins and cards to copy from, a new item
  * opened in the session host (D345), Lock and Open, and the fill shortcut's keys. It never unlocks;
  * a locked vault offers only to open the session host. Laid out from the Phase 13 canvas,
  * 380 px wide (D369).
@@ -51,10 +62,13 @@ export function Popup({
   const [tabId, setTabId] = useState<number>();
   const [matched, setMatched] = useState<PageMatches | 'page'>();
   const [note, setNote] = useState<string>();
+  /** The card being confirmed, with what the session host answered (§6.4). */
+  const [asked, setAsked] = useState<CardAsk & { readonly item: Found }>();
   const [copied, setCopied] = useState<{ readonly text: string; readonly n: number }>();
   const [keys, setKeys] = useState<readonly string[]>();
   const main = useRef<HTMLElement>(null);
   const searchLabel = useId();
+  const askTitle = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     void shortcut().then((s) => {
@@ -72,14 +86,14 @@ export function Popup({
     };
   }, [copied]);
 
-  const refusedNote = (refusal: Refusal | undefined): string => {
+  const refusedNote = (refusal: Refusal | undefined, card = false): string => {
     switch (refusal) {
       case 'page':
         return m.popup.noPage;
       case 'no-match':
         return m.popup.noMatch;
       case 'no-target':
-        return m.popup.noTarget;
+        return card ? m.popup.noCardTarget : m.popup.noTarget;
       case 'moved':
         return m.popup.moved;
       default:
@@ -103,6 +117,15 @@ export function Popup({
       main.current?.querySelector('input')?.focus({ preventScroll: true });
     }
   }, [state]);
+
+  useEffect(() => {
+    return state === 'unlocked' ? holdCards(runtime) : undefined;
+  }, [runtime, state]);
+
+  useEffect(() => {
+    // The confirmation takes the list's place: a screen reader starts at its question.
+    if (asked) askTitle.current?.focus();
+  }, [asked]);
 
   useEffect(() => {
     if (state !== 'unlocked') return;
@@ -172,7 +195,47 @@ export function Popup({
         return;
       }
       if (result === 'locked') setState('locked');
-      else setNote(refusedNote(result));
+      else setNote(refusedNote(typeof result === 'object' ? undefined : result));
+    });
+  };
+
+  const confirmCard = (item: Found) => {
+    if (tabId === undefined) return;
+    setNote(undefined);
+    void askCard(runtime, tabId, item.itemId).then((result) => {
+      if (typeof result === 'object') setAsked({ ...result, item });
+      else if (result === 'locked') setState('locked');
+      else setNote(refusedNote(result, true));
+    });
+  };
+
+  /** Back to the lists, the focus on the button of the card that was asked. */
+  const endAsk = (itemId: string) => {
+    flushSync(() => {
+      setAsked(undefined);
+    });
+    main.current?.querySelector<HTMLElement>(`[data-card="${itemId}"]`)?.focus();
+  };
+
+  const fillCard = ({ item, token }: CardAsk & { readonly item: Found }) => {
+    if (tabId === undefined) return;
+    void fill(runtime, tabId, item.itemId, token).then((result) => {
+      if (result === true) {
+        close();
+        return;
+      }
+      if (result === 'locked') {
+        setState('locked');
+        return;
+      }
+      endAsk(item.itemId);
+      setNote(
+        typeof result === 'object'
+          ? format(m.popup.left, {
+              fields: result.map((role) => roleName(m, 'card', role)).join(', '),
+            })
+          : refusedNote(result, true),
+      );
     });
   };
 
@@ -253,7 +316,43 @@ export function Popup({
           <p className="text-xs text-muted">{m.popup.lockedClose}</p>
         </section>
       ) : null}
-      {state === 'unlocked' ? (
+      {state === 'unlocked' && asked ? (
+        <section data-testid="popup-card-ask" className="flex flex-col gap-3 px-4 py-4">
+          <h1 ref={askTitle} tabIndex={-1} className="text-title break-words outline-none">
+            {format(m.popup.cardTitle, { site: asked.site })}
+          </h1>
+          <div className="flex items-center gap-2">
+            <Avatar title={asked.item.title} size="small" />
+            <span className="flex min-w-0 flex-1 flex-col gap-px">
+              <span className="text-nav font-semibold break-words">{asked.item.title}</span>
+              {asked.last4 === undefined ? null : (
+                <span className="text-sm text-muted">
+                  {format(m.popup.ending, { digits: asked.last4 })}
+                </span>
+              )}
+            </span>
+          </div>
+          <p className="text-sm text-muted">{m.popup.cardIntro}</p>
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                endAsk(asked.item.itemId);
+              }}
+            >
+              {m.popup.cancel}
+            </Button>
+            <Button
+              onClick={() => {
+                fillCard(asked);
+              }}
+            >
+              {m.popup.fill}
+            </Button>
+          </div>
+        </section>
+      ) : null}
+      {state === 'unlocked' && !asked ? (
         <div className="flex flex-col pb-3">
           <span id={searchLabel} hidden>
             {m.popup.search}
@@ -274,7 +373,7 @@ export function Popup({
               }}
             />
           </div>
-          {query === '' && (matched === 'page' || page?.items.length === 0) ? (
+          {query === '' && (matched === 'page' || (page?.items.length === 0 && !page.cards)) ? (
             <div className="mx-rail mt-2 mb-1">
               <Notice icon="info">{page ? m.popup.noMatch : m.popup.noPage}</Notice>
             </div>
@@ -308,7 +407,42 @@ export function Popup({
               </ul>
             </section>
           ) : null}
-          {items?.length === 0 ? (
+          {query === '' && page?.cards ? (
+            <section className={SECTION}>
+              <div className={HEADING}>
+                <h2 className="shrink-0 text-sm font-[650]">{m.popup.cards}</h2>
+                {page.items.length > 0 ? null : (
+                  <Badge className="min-w-0 truncate" title={page.site} data-testid="popup-site">
+                    {page.site}
+                  </Badge>
+                )}
+              </div>
+              <ul data-testid="popup-cards" className="flex flex-col">
+                {page.cards.map((item) => (
+                  <Row
+                    key={item.itemId}
+                    item={item}
+                    below={<CopyButtons item={item} columns={item.fields} copyField={copyField} />}
+                  >
+                    {item.fields.length > 0 ? (
+                      <Button
+                        small="always"
+                        className="ms-2 shrink-0"
+                        aria-label={`${m.popup.fill}: ${item.title}`}
+                        data-card={item.itemId}
+                        onClick={() => {
+                          confirmCard(item);
+                        }}
+                      >
+                        {m.popup.fill}
+                      </Button>
+                    ) : null}
+                  </Row>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {items?.length === 0 && !(query === '' && page?.cards) ? (
             <p className="mx-4 mt-3 text-sm text-muted">{m.popup.none}</p>
           ) : null}
           {favorites.length > 0 ? (
@@ -337,7 +471,11 @@ export function Popup({
             <ul data-testid="popup-items" className="flex flex-col">
               {others?.map((item) => (
                 <Row key={item.itemId} item={item}>
-                  <CopyButtons item={item} columns={columns(others)} copyField={copyField} />
+                  <CopyButtons
+                    item={item}
+                    columns={columns(others.filter((o) => o.card === item.card))}
+                    copyField={copyField}
+                  />
                 </Row>
               ))}
             </ul>
@@ -389,10 +527,19 @@ const SECTION =
 const HEADING = 'flex min-w-0 items-center gap-2 pt-2 pb-1';
 
 /**
- * One Login item of a list: its title and user name, then its copies and fill on the same line. The
- * user name is cut short, whole in its tooltip (D331).
+ * One item of a list: its title and user name, or a card's last four digits, then its copies and fill
+ * on the same line; a card's four copies beside a Fill go `below` its title. The user name is cut
+ * short, whole in its tooltip (D331).
  */
-function Row({ item, children }: { readonly item: Found; readonly children: ReactNode }) {
+function Row({
+  item,
+  below,
+  children,
+}: {
+  readonly item: Found;
+  readonly below?: ReactNode;
+  readonly children: ReactNode;
+}) {
   const m = useMessages();
   return (
     <li className="flex items-center gap-2 py-[0.4375rem]">
@@ -413,6 +560,12 @@ function Row({ item, children }: { readonly item: Found; readonly children: Reac
             {item.username}
           </span>
         )}
+        {item.last4 === undefined ? null : (
+          <span className="text-sm text-muted">
+            {format(m.popup.ending, { digits: item.last4 })}
+          </span>
+        )}
+        {below === undefined ? null : <span className="-ms-2 flex items-center">{below}</span>}
       </span>
       <span className="flex shrink-0 items-center">{children}</span>
     </li>
@@ -420,7 +573,7 @@ function Row({ item, children }: { readonly item: Found; readonly children: Reac
 }
 
 /** The fields a list copies, in a fixed order: one column each, so the icons line up (D331). */
-const COPYABLE: readonly Copyable[] = ['username', 'password', 'totp'];
+const COPYABLE: readonly Copyable[] = ['username', 'password', 'totp', ...CARD_FIELDS];
 
 function columns(list: readonly Found[]): readonly Copyable[] {
   return COPYABLE.filter((field) => list.some((item) => item.fields.includes(field)));
@@ -470,4 +623,8 @@ const COPY: Record<
   username: { label: (m) => m.popup.copyUsername, icon: 'copy' },
   password: { label: (m) => m.popup.copyPassword, icon: 'key' },
   totp: { label: (m) => m.popup.copyCode, icon: 'timer' },
+  number: { label: (m) => m.popup.copyNumber, icon: 'credit-card' },
+  cardholder: { label: (m) => m.popup.copyCardholder, icon: 'id-card' },
+  expiry: { label: (m) => m.popup.copyExpiry, icon: 'clock' },
+  cvv: { label: (m) => m.popup.copyCvv, icon: 'key' },
 };

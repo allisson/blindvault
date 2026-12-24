@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   type PopupRuntime,
+  askCard,
   copy,
   copyWritten,
   fill,
   fillShortcut,
+  holdCards,
   matches,
   newItem,
   onLocked,
@@ -25,6 +27,7 @@ function runtime(reply: (request: Record<string, unknown>) => unknown) {
     id: 'abc',
     getURL: (path) => `chrome-extension://abc/${path}`,
     sendMessage: sent,
+    connect: () => ({ disconnect: () => undefined }),
     onMessage: {
       addListener: (l) => {
         listener = l;
@@ -157,6 +160,67 @@ describe('the popup’s messages (extension.md §4, D286)', () => {
     }
     const unknown = runtime((m) => ({ v: 1, id: m.id, ok: false, error: 'other' }));
     await expect(fill(unknown.r, 12, 'a'.repeat(32))).resolves.toBeUndefined();
+  });
+
+  it('reads the cards of a page that declares fields for them, and refuses a malformed one (D371)', async () => {
+    const card = {
+      itemId: 'c'.repeat(32),
+      title: 'Visa',
+      card: true,
+      last4: '4242',
+      fields: ['number'],
+    };
+    const answers = (cards: unknown) =>
+      runtime((m) => ok(m, { site: 'shop.example', items: [], cards })).r;
+    await expect(matches(answers([card]), 1)).resolves.toEqual({
+      site: 'shop.example',
+      items: [],
+      cards: [card],
+    });
+    for (const bad of ['x', [{ ...card, last4: '4242424242424242' }], [{ ...card, card: 1 }]]) {
+      await expect(matches(answers(bad), 1)).resolves.toBeUndefined();
+    }
+  });
+
+  it('asks a card’s confirmation, then fills with its token, naming what did not fit (D371)', async () => {
+    const token = 'd'.repeat(32);
+    const asked = runtime((m) => ok(m, { site: 'shop.example', last4: '4242', token }));
+    await expect(askCard(asked.r, 12, 'c'.repeat(32))).resolves.toEqual({
+      site: 'shop.example',
+      last4: '4242',
+      token,
+    });
+    const none = runtime((m) => ok(m, { site: 'shop.example', token }));
+    await expect(askCard(none.r, 12, 'c'.repeat(32))).resolves.toEqual({
+      site: 'shop.example',
+      token,
+    });
+    for (const bad of [{ token }, { site: 'a' }, { site: 'a', token, last4: '42424' }]) {
+      await expect(askCard(runtime((m) => ok(m, bad)).r, 1, 'c'.repeat(32))).resolves.toBe(
+        undefined,
+      );
+    }
+    const { r, sent } = runtime((m) => ok(m, { left: ['expiry'] }));
+    await expect(fill(r, 12, 'c'.repeat(32), token)).resolves.toEqual(['expiry']);
+    expect(sent).toHaveBeenCalledWith({
+      v: 1,
+      id: expect.any(Number) as unknown,
+      type: 'fill',
+      tabId: 12,
+      itemId: 'c'.repeat(32),
+      token,
+    });
+    const odd = runtime((m) => ok(m, { left: ['pin'] }));
+    await expect(fill(odd.r, 12, 'c'.repeat(32), token)).resolves.toBeUndefined();
+  });
+
+  it('holds a connection while it is open, so the session host sees it close (D371)', () => {
+    const disconnect = vi.fn();
+    const connect = vi.fn(() => ({ disconnect }));
+    const release = holdCards({ ...runtime(() => undefined).r, connect });
+    expect(connect).toHaveBeenCalledTimes(1);
+    release();
+    expect(disconnect).toHaveBeenCalledTimes(1);
   });
 
   it('asks a new item for a tab, carrying the tab only, and reads its refusal (D345)', async () => {

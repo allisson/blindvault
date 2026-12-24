@@ -2,8 +2,11 @@
 // key and never unlocks: it asks the session host, and the service worker for `open-host`. Answers
 // are checked as strictly as requests, and an answer that does not fit is treated as none.
 
+import { type CardField } from './inject';
 import {
+  CARD_FIELDS,
   COPYABLE,
+  type CardAsk,
   type Copyable,
   type Found,
   HOST_PAGE,
@@ -26,6 +29,7 @@ export interface PopupRuntime {
   readonly onMessage: {
     addListener(listener: (message: unknown, sender: Sender) => boolean): void;
   };
+  connect(): { disconnect(): void };
 }
 
 /** The extension's runtime; `undefined` outside an extension page. */
@@ -81,6 +85,11 @@ export async function status(runtime: PopupRuntime): Promise<HostStatus> {
     : { state: 'locked', readOnly: false };
 }
 
+/** A card's last four digits, or none: never more of its number (D371). */
+function lastFour(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === 'string' && /^\d{4}$/.test(value));
+}
+
 function found(value: unknown): value is Found {
   if (typeof value !== 'object' || value === null) return false;
   const f = value as Fields;
@@ -89,6 +98,8 @@ function found(value: unknown): value is Found {
     typeof f.title === 'string' &&
     (f.username === undefined || typeof f.username === 'string') &&
     (f.favorite === undefined || f.favorite === true) &&
+    (f.card === undefined || f.card === true) &&
+    lastFour(f.last4) &&
     Array.isArray(f.fields) &&
     f.fields.every((c) => (COPYABLE as readonly unknown[]).includes(c))
   );
@@ -119,23 +130,75 @@ export async function matches(
     a.ok === true &&
     typeof a.site === 'string' &&
     Array.isArray(a.items) &&
-    a.items.every(matched)
+    a.items.every(matched) &&
+    (a.cards === undefined || (Array.isArray(a.cards) && a.cards.every(found)))
   ) {
-    return { site: a.site, items: a.items };
+    return {
+      site: a.site,
+      items: a.items,
+      ...(a.cards === undefined ? {} : { cards: a.cards }),
+    };
   }
   return refused(a);
 }
 
-/** Fills a matching item into the tab: `true` once done, or why it was refused. */
+/**
+ * Fills a matching login, or the card `token` confirms, into the tab: `true` once done, the card's
+ * fields whose value the page does not take, or why it was refused.
+ */
 export async function fill(
   runtime: PopupRuntime,
   tabId: number,
   itemId: string,
-): Promise<true | Refusal | undefined> {
-  const a = await ask(runtime, { type: 'fill', tabId, itemId });
+  token?: string,
+): Promise<true | readonly CardField[] | Refusal | undefined> {
+  const a = await ask(runtime, {
+    type: 'fill',
+    tabId,
+    itemId,
+    ...(token === undefined ? {} : { token }),
+  });
   if (!a) return undefined;
-  if (a.ok === true) return true;
+  if (a.ok !== true) return refused(a);
+  if (a.left === undefined) return true;
+  if (!Array.isArray(a.left)) return undefined;
+  const left: readonly unknown[] = a.left;
+  if (!left.every((f) => (CARD_FIELDS as readonly unknown[]).includes(f))) return undefined;
+  return left.length === 0 ? true : (left as readonly CardField[]);
+}
+
+/** What the user confirms before a card is filled (§6.4, D371), or why it cannot be. */
+export async function askCard(
+  runtime: PopupRuntime,
+  tabId: number,
+  itemId: string,
+): Promise<CardAsk | Refusal | undefined> {
+  const a = await ask(runtime, { type: 'card-ask', tabId, itemId });
+  if (!a) return undefined;
+  if (
+    a.ok === true &&
+    typeof a.site === 'string' &&
+    typeof a.token === 'string' &&
+    lastFour(a.last4)
+  ) {
+    return {
+      site: a.site,
+      token: a.token,
+      ...(a.last4 === undefined ? {} : { last4: a.last4 }),
+    };
+  }
   return refused(a);
+}
+
+/**
+ * Keeps a connection to the session host, which drops a card's confirmation when it ends with the
+ * popup (§6.4, D371). It carries nothing. Returns the way to end it.
+ */
+export function holdCards(runtime: PopupRuntime): () => void {
+  const port = runtime.connect();
+  return () => {
+    port.disconnect();
+  };
 }
 
 /**

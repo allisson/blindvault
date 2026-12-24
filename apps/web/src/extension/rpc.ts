@@ -3,12 +3,21 @@
 // checked by type and range. An unknown `v`, `type` or key is refused, never acted on. It is browser
 // IPC within the extension, so it carries no AAD or signature (D283).
 
+import { type CardField } from './inject';
 import { HEX_32, PASSKEY_KEYS, type PasskeyRequest, parsePasskeyRequest } from './passkey-options';
 
 export const RPC_VERSION = 1;
 
-/** What the popup can copy from a Login item (§6.3). */
-export const COPYABLE = ['username', 'password', 'totp'] as const;
+/** A card's fields that a fill writes and the popup copies: never its PIN (§6.4, D371). */
+export const CARD_FIELDS = [
+  'number',
+  'cardholder',
+  'expiry',
+  'cvv',
+] as const satisfies readonly CardField[];
+
+/** What the popup can copy from a Login item or a card (§6.3, §6.4). */
+export const COPYABLE = ['username', 'password', 'totp', ...CARD_FIELDS] as const;
 export type Copyable = (typeof COPYABLE)[number];
 
 /** A search query's longest length, in UTF-16 code units. */
@@ -33,6 +42,16 @@ export type Request =
   | {
       readonly v: 1;
       readonly type: 'fill';
+      readonly id: number;
+      readonly tabId: number;
+      readonly itemId: string;
+      /** A card's confirmation, from `card-ask`, for one fill (§6.4, D371). */
+      readonly token?: string;
+    }
+  /** The first step of a card's fill: what the user confirms (§6.4, D371). */
+  | {
+      readonly v: 1;
+      readonly type: 'card-ask';
       readonly id: number;
       readonly tabId: number;
       readonly itemId: string;
@@ -86,6 +105,7 @@ export const HOST_TYPES = [
   'copy-written',
   'lock',
   'matches',
+  'card-ask',
   'fill',
   'command-fill',
   'new-item',
@@ -105,6 +125,7 @@ const TYPES: ReadonlySet<string> = new Set<RequestType | 'passkey-answer'>([
   'copy-written',
   'lock',
   'matches',
+  'card-ask',
   'fill',
   'command-fill',
   'new-item',
@@ -127,7 +148,8 @@ const KEYS: Readonly<Record<RequestType | 'passkey-answer', readonly string[]>> 
   'copy-written': [],
   lock: [],
   matches: ['tabId'],
-  fill: ['tabId', 'itemId'],
+  'card-ask': ['tabId', 'itemId'],
+  fill: ['tabId', 'itemId', 'token'],
   'command-fill': ['tabId'],
   'new-item': ['tabId'],
   'open-host': [],
@@ -197,11 +219,16 @@ export function parseRequest(value: unknown, accepted: readonly RequestType[]): 
       if (!tabIdOf(tabId)) return invalid;
       return { kind: 'request', request: { v: 1, type: t, id, tabId } };
     }
+    case 'card-ask':
     case 'fill': {
-      const { tabId, itemId } = value;
+      const { tabId, itemId, token } = value;
       if (!tabIdOf(tabId)) return invalid;
       if (typeof itemId !== 'string' || !ITEM_ID.test(itemId)) return invalid;
-      return { kind: 'request', request: { v: 1, type: t, id, tabId, itemId } };
+      if (t === 'card-ask' || token === undefined) {
+        return { kind: 'request', request: { v: 1, type: t, id, tabId, itemId } };
+      }
+      if (typeof token !== 'string' || !HEX_32.test(token)) return invalid;
+      return { kind: 'request', request: { v: 1, type: t, id, tabId, itemId, token } };
     }
     case 'passkey-create':
     case 'passkey-get': {
@@ -254,6 +281,10 @@ export interface Found {
   readonly username?: string;
   /** Present on a favorite (D361). */
   readonly favorite?: true;
+  /** Present on a card (D371). */
+  readonly card?: true;
+  /** The last four digits of a card's number, when it has 12 or more. */
+  readonly last4?: string;
   /** What the item has to copy. */
   readonly fields: readonly Copyable[];
 }
@@ -267,6 +298,15 @@ export interface Matched extends Found {
 export interface PageMatches {
   readonly site: string;
   readonly items: readonly Matched[];
+  /** The vault's cards, when the page declares fields for one (§6.4, D371). */
+  readonly cards?: readonly Found[];
+}
+
+/** The answer to `card-ask`: what the user confirms, and the token of that one fill (§6.4). */
+export interface CardAsk {
+  readonly site: string;
+  readonly last4?: string;
+  readonly token: string;
 }
 
 export type Refusal =
@@ -310,6 +350,14 @@ export type Answer =
     }
   | { readonly v: 1; readonly id: number; readonly ok: true; readonly items: readonly Found[] }
   | ({ readonly v: 1; readonly id: number; readonly ok: true } & PageMatches)
+  | ({ readonly v: 1; readonly id: number; readonly ok: true } & CardAsk)
+  /** A card's fill, with the declared fields whose value did not fit. */
+  | {
+      readonly v: 1;
+      readonly id: number;
+      readonly ok: true;
+      readonly left: readonly CardField[];
+    }
   | {
       readonly v: 1;
       readonly id: number;
@@ -420,6 +468,7 @@ export const HOST_SENDERS: Readonly<Record<HostType, readonly string[]>> = {
   copy: [POPUP_PAGE],
   'copy-written': [POPUP_PAGE],
   matches: [POPUP_PAGE],
+  'card-ask': [POPUP_PAGE],
   fill: [POPUP_PAGE],
   lock: [POPUP_PAGE, CONFIRM_PAGE, ...WORKER_PAGES],
   'command-fill': WORKER_PAGES,

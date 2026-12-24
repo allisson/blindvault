@@ -76,7 +76,7 @@ test('the popup’s + opens a Login with the page’s origin and host name, whic
   const login = await d.open(`${site.origin}/login`);
 
   const popup = await d.openBehind(d.page('popup.html'), login);
-  await waitFor(d, popup, text('No login found.'));
+  await waitFor(d, popup, text('Nothing found.'));
   expect(await d.run(popup, send, { v: 1, type: 'status', id: 1 })).toEqual({
     v: 1,
     id: 1,
