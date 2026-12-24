@@ -9,7 +9,13 @@ const OTHER = 'https://ads.example';
 function frame(
   frameId: number,
   origin: string,
-  fields: { password?: boolean; focusedPassword?: boolean; focusedText?: boolean } = {},
+  fields: {
+    password?: boolean;
+    focusedPassword?: boolean;
+    code?: boolean;
+    focusedCode?: boolean;
+    focusedText?: boolean;
+  } = {},
 ): FrameResult<unknown> {
   return {
     frameId,
@@ -17,6 +23,8 @@ function frame(
       origin,
       password: fields.password ?? false,
       focusedPassword: fields.focusedPassword ?? false,
+      code: fields.code ?? false,
+      focusedCode: fields.focusedCode ?? false,
       focusedText: fields.focusedText ?? false,
     },
   };
@@ -58,6 +66,25 @@ describe('chooseFrame (extension.md §6.1 step 6, D287)', () => {
     expect(chooseFrame([frame(0, SITE, { focusedText: true })], SITE)).toBe(0);
     const frames = [frame(0, SITE, { focusedText: true }), frame(2, SITE, { password: true })];
     expect(chooseFrame(frames, SITE)).toBe(2);
+  });
+
+  it('takes a declared code field after a password field, and before a focused text field (D371)', () => {
+    const code = [frame(0, SITE, { focusedText: true }), frame(2, SITE, { code: true })];
+    expect(chooseFrame(code, SITE)).toBe(2);
+    expect(chooseFrame([...code, frame(3, SITE, { password: true })], SITE)).toBe(3);
+    const focused = [
+      frame(0, SITE, { code: true }),
+      frame(2, SITE, { code: true, focusedCode: true }),
+    ];
+    expect(chooseFrame(focused, SITE)).toBe(2);
+    expect(
+      chooseFrame([frame(2, SITE, { code: true }), frame(0, SITE, { code: true })], SITE),
+    ).toBe(0);
+  });
+
+  it('never takes a code field of another origin (D371)', () => {
+    const frames = [frame(0, SITE), frame(4, OTHER, { code: true, focusedCode: true })];
+    expect(chooseFrame(frames, SITE)).toBeUndefined();
   });
 
   it('ignores a result that is not a probe’s', () => {

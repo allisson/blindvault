@@ -16,13 +16,19 @@ const ADS = 'https://ads.test';
 
 test.use({ extensionPackage: withHosts([`${SITE}/*`, `${ADS}/*`]) });
 
-async function newLogin(host: Page, title: string, website: string): Promise<void> {
+async function newLogin(host: Page, title: string, website: string, totp?: string): Promise<void> {
   await host.getByRole('button', { name: 'New item', exact: true }).click();
   await host.getByRole('button', { name: 'Login', exact: true }).click();
   await host.getByTestId('item-title').fill(title);
   await host.getByTestId('input-Username').fill('ana.lima');
   await host.getByTestId('input-Password').fill(SECRET);
   await host.getByTestId('input-Website').fill(website);
+  if (totp !== undefined) {
+    await host.getByTestId('add-field').click();
+    await host.getByTestId('add-field-totp').click();
+    await host.getByTestId('custom-label').fill('2FA');
+    await host.getByTestId('input-2FA').fill(totp);
+  }
   await host.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(host.getByRole('heading', { name: title })).toBeVisible();
 }
@@ -31,8 +37,15 @@ async function newLogin(host: Page, title: string, website: string): Promise<voi
 async function site(context: BrowserContext): Promise<Page> {
   await context.route(/^https:\/\/(site|ads)\.test\//, (route) => {
     const url = route.request().url();
+    if (url === `${SITE}/code`) {
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><form><input name="otp" autocomplete="one-time-code"></form>
+               <iframe src="${ADS}/code"></iframe>`,
+      });
+    }
     const body = url.startsWith(ADS)
-      ? '<input name="trap" type="password" autofocus>'
+      ? '<input name="trap" type="password" autofocus><input name="otp" autocomplete="one-time-code">'
       : `<script>
            window.seen = [];
            addEventListener('submit', (e) => { seen.push('submit'); e.preventDefault(); }, true);
@@ -129,6 +142,48 @@ test('fills the matching item into the top frame, never the cross-origin iframe,
   await expect(ad?.locator('[name=trap]') ?? page.locator('none')).toHaveValue('');
   expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
   await expect(page).toHaveURL(`${SITE}/login`);
+});
+
+test('fills the code alone on a sign-in’s second step, from the popup and the shortcut (D371)', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  test.setTimeout(120_000);
+  const host = await context.newPage();
+  await host.goto(`chrome-extension://${extensionId}/index.html`);
+  await createVault(host, PASSWORD);
+  await newLogin(host, 'Site', `${SITE}/login`, 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+  await newLogin(host, 'Elsewhere', 'https://other.test', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+  const page = await site(context);
+  await page.goto(`${SITE}/code`);
+  const ad = page.frames().find((f) => f.url().startsWith(ADS));
+  if (!ad) throw new Error('no iframe');
+  await ad.locator('[name=otp]').focus();
+  const popup = await popupPage(context, extensionId);
+  const tabId = await siteTab(popup);
+  const otp = page.locator('[name=otp]');
+
+  const elsewhere = await itemId(popup, 'Elsewhere');
+  await expect(
+    send(popup, { v: 1, type: 'fill', id: 2, tabId, itemId: elsewhere }),
+  ).resolves.toMatchObject({ ok: false, error: 'no-match' });
+  await expect(otp).toHaveValue('');
+
+  const siteItem = await itemId(popup, 'Site');
+  // The answer carries no code, only that the fill was done.
+  await expect(
+    send(popup, { v: 1, type: 'fill', id: 3, tabId, itemId: siteItem }),
+  ).resolves.toEqual({ v: 1, id: 3, ok: true });
+  await expect(otp).toHaveValue(/^\d{6}$/);
+  await expect(ad.locator('[name=otp]')).toHaveValue('');
+
+  await otp.fill('');
+  await expect(send(worker, { v: 1, type: 'command-fill', id: 0, tabId })).resolves.toMatchObject({
+    result: 'filled',
+  });
+  await expect(otp).toHaveValue(/^\d{6}$/);
+  await expect(ad.locator('[name=trap]')).toHaveValue('');
 });
 
 test('the shortcut fills the one matching item, and the popup is asked otherwise', async ({
