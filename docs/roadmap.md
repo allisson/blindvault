@@ -696,21 +696,42 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ---
 
+## Phase 14 — Fill more
+
+**Goal:** the user fills one-time codes, cards and identities, in the extension and the Android app, on their own gesture, with the rules of password filling intact and no format change (D371). Ships in v1.6.0 under the compatibility of D342.
+
+### Tasks
+
+- [x] Record the scope, the rules and what stays out in the overview (D371), CRYPTO-INV-036, `extension.md` §6.4, `android.md` §8, `threat-model.md` A9, and the term Fill in `GLOSSARY.md`
+- [ ] Spike on the A54: the hints, attributes and domains Chrome gives the autofill service for a code, a card, an identity and a card in a cross-origin frame, recorded in `android.md` §8 with no value kept
+- [ ] One-time codes in the extension and the Android app, tests first, with their negative tests
+- [ ] Cards in the extension and the Android app, with the confirmation, tests first, with their negative tests
+- [ ] Identities in the extension and the Android app, tests first, with their negative tests
+- [ ] Store listing, its permission texts and `README.md` say what is filled; audit of the new screens in both themes; then release v1.6.0
+
+### Filling Gate
+
+- [ ] CRYPTO-INV-036 has its negative tests, and CRYPTO-INV-026 and CRYPTO-INV-029 cover codes: another origin, an invisible field, `http:`, a field with no declaration, a navigation before the write, and the PIN
+- [ ] No format changes: the frozen backups still restore
+- [ ] axe, the keyboard and the screen reader cover the popup's and the Android window's new states, in both themes
+- [ ] The extension still ships with no required host permission
+- [ ] The owner approves the release after a hands-on test in Chrome, Firefox and the A54, on at least one real site for each type, with no purchase completed
+
+---
+
 ## Next
 
 Candidates for a phase, in order of preference (D370). None is a commitment: one becomes a phase only when it gets its tasks and its gate here. Their design, where one is fixed, and what is not planned are in the overview, section 20 "Planned and out-of-scope work".
 
-1. **Fill more:** TOTP codes, cards and identities, in the extension and the Android app, on a user gesture as passwords are.
-   - Before it starts: which fields of a page take a card or an identity, and under what match, decided in `extension.md` and `android.md`.
-2. **Save logins:** the extension and the Android app offer to save a new login or a changed password.
+1. **Save logins:** the extension and the Android app offer to save a new login or a changed password.
    - Before it starts: a decision and a `threat-model.md` entry, since the app would read what the user types on a site. In the extension it also needs access to sites, today an optional permission asked for in Settings › Passkeys.
-3. **Credential Exchange:** the Android app receives logins and passkeys straight from another manager, the only way 1Password exports passkeys (D326).
+2. **Credential Exchange:** the Android app receives logins and passkeys straight from another manager, the only way 1Password exports passkeys (D326).
    - Before it starts: a spike on the A54.
-4. **Remove a lost device by changing the keys:** device revocation and Master Key rotation as one piece of work, so that a lost device no longer means re-founding the vault (D28), pairing every device again and losing the history.
+3. **Remove a lost device by changing the keys:** device revocation and Master Key rotation as one piece of work, so that a lost device no longer means re-founding the vault (D28), pairing every device again and losing the history.
    - Before it starts: its design, and the external review below reassessed.
-5. **Backup to a chosen folder:** the app writes the `.bvault` to a folder the user picks, which Drive, Dropbox or another client may already sync. Where the browser has no such API, the download stays.
+4. **Backup to a chosen folder:** the app writes the `.bvault` to a folder the user picks, which Drive, Dropbox or another client may already sync. Where the browser has no such API, the download stays.
    - Before it starts: which browsers keep the permission between sessions, measured.
-6. **Secrets out of memory:** an unlocked vault keeps only the open item's secrets decrypted (D277).
+5. **Secrets out of memory:** an unlocked vault keeps only the open item's secrets decrypted (D277).
    - Before it starts: a measurement, since search, Password health and filling read the items in memory.
 
 **External review**, outside the order: BlindVault has had no independent security review (D339). Issue #167 stays open for one, with `review-brief.md` as its guide.

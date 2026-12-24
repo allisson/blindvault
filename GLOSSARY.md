@@ -459,7 +459,7 @@ _Avoid_: local-network-only mode, offline mode
 ## Filling
 
 **Fill**:
-Writing a login item's user name and password into the sign-in fields of a web page or an Android app, only on the user's own gesture and never submitting the form.
+Writing values of a login, card or identity item into the matching fields of a web page or an Android app, only on the user's own gesture and never submitting the form. A login's values, its one-time code included, go only where it is a matching item; a card or an identity goes where the user chooses.
 _pt-BR_: preencher
 _Avoid_: autofill (for the action), auto-login, inject
 

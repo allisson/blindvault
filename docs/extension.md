@@ -131,14 +131,16 @@ timer.
   Each type is taken only from the page the table gives as its sender; another page of the
   extension gets an error answer (D287).
 - **No secret to the popup** beyond what the user asked to see or copy: the match list carries
-  titles, user names and item IDs, never a password.
+  titles, user names, item IDs and a card's last four digits, never a password, a code, a whole card
+  number, a CVV or a PIN.
 
 | From | `type` | Answer |
 | --- | --- | --- |
 | popup | `status` | locked or unlocked, read-only, passkeys on or off |
-| popup | `matches` `{tabId}` | the host of that tab's page, with no path or query (D369), and the matching items of its top frame (§5), each with the URL that matched, or `page` when the page cannot match or the browser gives no URL (D287) |
-| popup | `fill` `{tabId, itemId}` | done, or `locked`, `not-found`, `page`, `no-match`, `no-field`, `no-target` (no sign-in field) or `moved` (§6, D287) |
-| popup | `search` `{query}` | at most 50 Login items outside the trash whose title, user name or URL holds every term: title, user name, item ID (D286) |
+| popup | `matches` `{tabId}` | the host of that tab's page, with no path or query (D369), the matching items of its top frame (§5), each with the URL that matched, and, when that page declares fields for them, the cards and identities (§6.4, D371), or `page` when the page cannot match or the browser gives no URL (D287) |
+| popup | `card-ask` `{tabId, itemId}` | the page's host, the number's last four digits and a random token for one fill, or the errors of `fill` (§6.4, D371) |
+| popup | `fill` `{tabId, itemId, token?}` | done, with the names of the declared fields whose value did not fit (§6.4), or `locked`, `not-found`, `page`, `no-match`, `no-field`, `no-target` (no sign-in field) or `moved` (§6, D287) |
+| popup | `search` `{query}` | at most 50 Login, Card and Identity items outside the trash whose title, or a login's user name or URL, holds every term: title, item ID, and the user name or the card's last four digits (D286, D371) |
 | popup | `copy` `{itemId, field}` | the value, for the popup to write to the clipboard (§6.3) |
 | popup | `copy-written` | done; carries nothing: the popup wrote the copy, and the clear's timer starts again, or the clear runs at once when the vault locked in between (§6.3, D333) |
 | popup, confirmation window, service worker | `lock` | done |
@@ -238,10 +240,17 @@ reviewed change, never a fetch at run time.
      is filled (D305); open shadow roots are searched, closed ones cannot be;
    - the password field is the focused one, else the first usable one whose `autocomplete` is not
      `new-password`, so a sign-up page has none;
+   - the code's field is the focused one with `autocomplete="one-time-code"`, else the first usable
+     one with it. With none, and no usable password field in any frame of the top frame's origin, it
+     is the focused field when it declares digits: `type="number"`, `inputmode="numeric"`, or a
+     `maxlength` equal to the code's length. A field declared `username` or `email`, or of type
+     `email`, is never the code's (D371);
+   - a code longer than the field's `maxlength` is not written, so a page with one box per digit gets
+     none: the popup copies it;
    - the user name's field is the one with `autocomplete="username"`, else the last text, email or
      telephone field before the password field, within the password field's form when it has one;
-     with no password field, it is the focused text, email or telephone field, and the password is
-     not written.
+     with no password field, it is the focused text, email or telephone field, unless that is the
+     code's, and the password is not written.
 8. The popup closes. The fill counts as activity for auto-lock.
 
 The values travel only from the session host to the injected function in the extension's isolated
@@ -266,7 +275,8 @@ instead, so the app's lock shortcut (D197) keeps its meaning there (D286).
 
 ### 6.3 Copying and the clipboard
 
-The popup copies a user name, a password or the current TOTP code with `navigator.clipboard
+The popup copies a user name, a password, the current TOTP code, or a field of a card or an identity
+(§6.4) with `navigator.clipboard
 .writeText`, since the popup has the focus; the `copy` answer starts the clear's timer in the
 session host, and `copy-written`, sent once the write succeeded, starts it again from the write;
 when the vault locked between the answer and the write, the lock's clear came first, and
@@ -280,6 +290,59 @@ Chrome creates an offscreen document with reason `CLIPBOARD`, writing an empty s
 receives no secret. Both rely on `clipboardWrite` (D286). A lock clears the clipboard the same way
 when the session host can still send the request; closing the session host may leave it, and the
 UI states, as on the web, that clearing is not guaranteed.
+
+### 6.4 Codes, cards and identities (D371)
+
+**Codes.** A fill of a matching login (§6.1) writes the user name, the password and the current code of
+the item's first TOTP field, each where the page has its field. A frame with a declared code field is a
+target as one with a password field is, after it in step 6's order. The code is computed at the write
+and never waits for the next one. The shortcut (§6.2) fills it too.
+
+**Which pages.** A card or an identity matches no URL. It may be filled on any page of §5.1, into the
+same frames as a login: never one whose origin differs from the top frame's.
+
+**Which fields.** Only a usable field (§6.1) whose `autocomplete` names the value, as its last token or
+before `webauthn`; `section-*`, `shipping`, `billing`, `home`, `work` and `mobile` before it are
+ignored. Nothing is guessed from a name, an ID or a label.
+
+| Item | Role | `autocomplete` |
+| --- | --- | --- |
+| Card | `number` | `cc-number` |
+| Card | `cardholder` | `cc-name` |
+| Card | `expiry` | `cc-exp`, `cc-exp-month`, `cc-exp-year` |
+| Card | `cvv` | `cc-csc` |
+| Card | `pin` | never |
+| Identity | `firstName`, `lastName` | `given-name`, `family-name`; both, with a space, in `name` |
+| Identity | `email` | `email` |
+| Identity | `phone` | `tel` |
+| Identity | `birthDate` | `bday` |
+| Identity | `address` | `street-address`; `address-line1` when the address is a single line |
+
+Each value goes into one field: the focused one, else the first in the focused field's form, else the
+first of the frame.
+
+**Values.** Adapted only to what the field declares:
+
+- the card's number and CVV are written as digits, without spaces or hyphens;
+- `cc-exp` takes `MM/YY`, or `MM/YYYY` when its `placeholder` ends in four year letters or its
+  `maxlength` is 7, or `YYYY-MM` when its type is `month`; `cc-exp-month` takes two digits;
+  `cc-exp-year` takes four, or two when its `maxlength` is 2;
+- `bday` takes `YYYY-MM-DD`; the phone is written as the vault holds it;
+- a `<select>` takes the one option whose value or text equals the value, a month or a year compared as
+  a number, and a year by its last two digits when the option has two;
+- a value longer than the field's `maxlength`, or with no such option, is not written. The popup names
+  the fields left empty.
+
+**Popup.** `matches` probes the page (§6.1 step 5). When it declares a field of the table, the popup
+lists the vault's cards or identities below the matching logins, the favorites first. The search box
+finds them on any page. Each has copy buttons for its fields, except the PIN, which only the app shows.
+A card shows its number's last four digits, none when it has fewer than 12.
+
+**Confirmation.** Fill on an identity fills it. Fill on a card asks `card-ask`, and the popup shows the
+page's host and the last four digits, with Fill and Cancel. The session host keeps the tab, the item and
+the origin it answered with under the token, for one fill, dropped at a lock and when the popup closes.
+A `fill` of a card without its token is refused, and one whose tab now has another origin answers
+`moved`. The step has no setting that turns it off.
 
 ## 7. Stored passkeys (D268)
 
@@ -578,10 +641,10 @@ Firefox 161): the Firefox extension has no operating-system lock (§3.2, D311).
 
 ## 11. Out of v1
 
-Saving a login when a form is submitted; filling cards and identities; filling a TOTP code (copying
-it from the popup stays); an icon in the page's fields; conditional mediation; Safari; importing
-passkeys from other managers (D268). Saving and filling more are candidates in the roadmap's "Next"
-(D370).
+Saving a login when a form is submitted, a candidate in the roadmap's "Next" (D370); an icon in the
+page's fields; conditional mediation; Safari; importing passkeys from other managers (D268); a card in
+a payment provider's frame; fields that do not declare their meaning; a code split over one box per
+digit (D371). Codes, cards and identities, out of v1, are specified in §6.4 (D371).
 
 ## 12. Tests
 
@@ -613,6 +676,11 @@ Negative tests, each named in `security-invariants.md` (CRYPTO-INV-026 for filli
 - **Filling.** A cross-origin iframe with a focused password field is not a target; a transparent
   or zero-size field is not usable (D305); a navigation between probe and fill writes nothing; a fill never submits; a `matches` or `fill` message from
   a content script is ignored; a `fill` for an item that does not match the tab is refused.
+- **Codes, cards and identities** (CRYPTO-INV-026, CRYPTO-INV-036). A code for a login that does not
+  match is refused; a code never goes into a user name's field; a page on `http:`, a cross-origin
+  payment frame, a transparent field and a field with no declaration get nothing; the PIN is never
+  written, listed or copied; a card's `fill` with no token, a used one, another item's or tab's, or one
+  from before a lock is refused; a navigation between the confirmation and the fill writes nothing.
 - **RPC.** Unknown `v`, `type` or key refused; a message without the extension's sender refused.
 - **Locks.** Browser without focus for the hidden-app time locks; the OS lock locks; browsing does
   not reset auto-lock, nor does a passkey request or a window loading its details; closing the

@@ -154,6 +154,9 @@ encrypted backups and synchronized records (§3).
 | Tells that the extension is installed | Accepted | With passkeys on, the page can see the replaced `navigator.credentials` methods and the extension's window messages; nothing of the vault crosses (D305) | `extension.md` §7.2 |
 | Reads every page the user visits through the extension | Limited | Without passkeys the extension has only `activeTab`, granted per gesture; `<all_urls>` is asked only when passkeys are turned on, and removed when they are turned off (D283) | `extension.md` §2, §7.1 |
 | Gets another site's passkey or password through an Android browser | Protected | The origin comes from an allowlisted privileged browser, through Credential Manager or the `webDomain` of the autofill structure on `https:`, never from the page; the `rpId` and the logins are checked against it as in the extension; autofill fills only the fields of the focused field's domain, never a cross-origin frame (D269, D301, D304, CRYPTO-INV-029) | `android.md` §7.3, §7.5, §7.6, §8 |
+| Poses as a shop to get a card or an identity filled | Limited | A card or an identity holds no URL, so nothing matches it to a site. The user picks the item, and a card asks for a second step that names the site and cannot be turned off; the user who confirms on a false site gives it the card, as by typing it (D371, CRYPTO-INV-036) | `extension.md` §6.4, `android.md` §8 |
+| Takes a card through a hidden or foreign frame of an honest shop | Protected | Nothing is written into a frame of another origin; the popup copies the card's fields instead (D371, CRYPTO-INV-026, 036) | `extension.md` §6.4 |
+| Asks for more of a card or an identity than the user sees | Limited | Only visible fields that declare the value are written, and never the PIN; a field covered by another element, or pushed off the screen, counts as visible (D305, D371) | `extension.md` §6.1, §6.4 |
 
 ### A10. Other app on the Android device
 

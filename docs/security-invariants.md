@@ -48,3 +48,4 @@ negative cases for some rows; they are inputs for the tests, not tests.
 
 When a test lands, replace **pending** with its path and test name, for example
 `packages/crypto/src/aad.test.ts › rejects a ciphertext under another vaultId`.
+| CRYPTO-INV-036 | A card or an identity filled only after the user's pick and, for a card, a confirmation naming the site or app; only into declared fields; never a cross-origin frame; the PIN never | 14 (Filling Gate) | — | **pending** (`extension.md` §6.4, `android.md` §8) |
