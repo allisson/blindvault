@@ -35,8 +35,10 @@ Nothing else is sent. The app's Content Security Policy refuses any other connec
 ## What the extension reads in a page
 
 - **Filling.** Only after the user's gesture (the toolbar button or the keyboard shortcut), the
-  extension reads the address of the current tab to find the matching logins, and writes the chosen
-  login into the page's fields. It never submits a form.
+  extension reads the address of the current tab to find the matching logins, and which fields the
+  page has, to offer a payment card or an identity where it asks for one. It writes the chosen item
+  into the page's fields: a login with its one-time code, a card after the user confirms the site, or
+  an identity. It never submits a form.
 - **Stored passkeys.** Only when the user turns them on in Settings › Passkeys, which asks the
   browser for access to all sites, the extension answers the sites' passkey requests, each after
   the user confirms it in its own window.

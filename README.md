@@ -96,10 +96,11 @@ Recovery Phrase opens your `.bvault` backup on a brand-new device.
 **Three ways in**
 
 - **The web app**, installed from the browser.
-- **A browser extension** for Chrome 127+ and Firefox 149+ that fills logins from its popup or a
-  keyboard shortcut.
-- **An Android app**, for Android 14 and later, that offers your logins and passkeys to other apps
-  and browsers through Credential Manager and autofill, and unlocks with biometrics.
+- **A browser extension** for Chrome 127+ and Firefox 149+ that fills logins and their 2-step
+  codes from its popup or a keyboard shortcut, and cards and identities from its popup.
+- **An Android app**, for Android 14 and later, that offers your logins, 2-step codes, cards,
+  identities and passkeys to other apps and browsers through Credential Manager and autofill, and
+  unlocks with biometrics.
 - The extension and the Android app are devices of the vault like any other: pair them, and they
   sync with the rest.
 - Get the extension packages and the Android app from
@@ -108,6 +109,15 @@ Recovery Phrase opens your `.bvault` backup on a brand-new device.
   [Chrome Web Store](https://chromewebstore.google.com/detail/blindvault/pfijidcgiaclpchdbnaoafblplgebjfa)
   or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/blindvault/). The packages they
   serve are the release's, which `docs/build.md` shows how to check.
+
+**Filling, only when you ask**
+
+- A login and its code are filled only on the site or app they belong to.
+- Cards and identities go only into fields the page or app declares for them. Before a card
+  is filled, you confirm the site or app and the card's last four digits. Its PIN is never filled.
+- A card or an identity never goes into a frame of another site. Many shops take the card in one:
+  copy its fields there.
+- No form is ever submitted for you.
 
 **Passkeys, both ways**
 
@@ -118,7 +128,7 @@ Recovery Phrase opens your `.bvault` backup on a brand-new device.
 **Your 2-step codes too**
 
 - Add a site's setup key to its login, and the vault shows the current six-digit code, ready to
-  copy, like an authenticator app.
+  copy or fill, like an authenticator app.
 - The codes sync to every device, go into your backups, and come along when you import.
 
 **A vault, not only a password manager**
