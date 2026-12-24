@@ -35,8 +35,10 @@ async function open(page: Page, body: string): Promise<void> {
 }
 
 const run = (frame: Frame | Page, order: InPageOrder) => frame.evaluate(inPage, order);
-const fill = (frame: Frame | Page, values: { username?: string; password?: string }) =>
-  run(frame, { kind: 'fill', origin: SITE, ...values });
+const fill = (
+  frame: Frame | Page,
+  values: { username?: string; password?: string; code?: string },
+) => run(frame, { kind: 'fill', origin: SITE, ...values });
 const value = (page: Page, selector: string) => page.locator(selector).inputValue();
 const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
 
@@ -53,6 +55,8 @@ test('fills the user name before the password field and the password, and never 
     origin: SITE,
     password: true,
     focusedPassword: false,
+    code: false,
+    focusedCode: false,
     focusedText: false,
   });
   await expect(fill(page, { username: 'ana@example.com', password: 'hunter2' })).resolves.toBe(
@@ -195,7 +199,124 @@ test('never targets a cross-origin iframe, even with its password field focused'
     origin: SITE,
     password: false,
     focusedPassword: false,
+    code: false,
+    focusedCode: false,
     focusedText: false,
   });
   await expect(fill(page, { password: 'p' })).resolves.toBe('no-target');
+});
+
+test('fills a declared code field alone, focused or not, and never submits (D371)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<form><input name="other" type="text"><input name="otp" autocomplete="one-time-code"></form>`,
+  );
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({
+    code: true,
+    focusedCode: false,
+  });
+  const values = { username: 'ana', password: 'p', code: '012345' };
+  await expect(fill(page, values)).resolves.toBe('filled');
+  expect(await value(page, '[name=otp]')).toBe('012345');
+  expect(await value(page, '[name=other]')).toBe('');
+  expect(await seen(page)).toEqual(['input:otp', 'change:otp']);
+});
+
+test('fills the user name, the password and the code of one form (D371)', async ({ page }) => {
+  await open(
+    page,
+    `<form><input name="user"><input name="otp" autocomplete="one-time-code">
+     <input name="pass" type="password"></form>`,
+  );
+  await fill(page, { username: 'ana', password: 'p', code: '012345' });
+  expect(await value(page, '[name=user]')).toBe('ana');
+  expect(await value(page, '[name=pass]')).toBe('p');
+  expect(await value(page, '[name=otp]')).toBe('012345');
+});
+
+test('never writes the password or the user name into a declared code field (D371)', async ({
+  page,
+}) => {
+  await open(page, `<input name="otp" type="password" autocomplete="one-time-code">`);
+  await page.locator('[name=otp]').focus();
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({
+    password: false,
+    focusedPassword: false,
+    focusedCode: true,
+  });
+  await expect(fill(page, { username: 'ana', password: 'p' })).resolves.toBe('no-target');
+  expect(await value(page, '[name=otp]')).toBe('');
+  await expect(fill(page, { username: 'ana', password: 'p', code: '012345' })).resolves.toBe(
+    'filled',
+  );
+  expect(await value(page, '[name=otp]')).toBe('012345');
+});
+
+for (const [declares, attributes] of [
+  ['a number', 'type="number"'],
+  ['a numeric keyboard', 'type="text" inputmode="numeric"'],
+  ['the code’s length', 'type="tel" maxlength="6"'],
+] as const) {
+  test(`fills the focused field that declares ${declares} with the code (D371)`, async ({
+    page,
+  }) => {
+    await open(page, `<input name="otp" ${attributes}>`);
+    await expect(fill(page, { username: 'ana', code: '012345' })).resolves.toBe('no-target');
+    await page.locator('[name=otp]').focus();
+    await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({ focusedText: true });
+    await expect(fill(page, { username: 'ana', code: '012345' })).resolves.toBe('filled');
+    expect(await value(page, '[name=otp]')).toBe('012345');
+  });
+}
+
+for (const [field, attributes, username] of [
+  ['a plain text field', 'type="text"', 'ana'],
+  ['an email field', 'type="email" inputmode="numeric"', 'ana@example.com'],
+  ['a declared user name', 'inputmode="numeric" autocomplete="username"', 'ana'],
+  ['a longer numeric field', 'inputmode="numeric" maxlength="14"', 'ana'],
+  [
+    'a numeric field, for a user name of digits',
+    'type="tel" inputmode="numeric"',
+    '111.444.777-35',
+  ],
+] as const) {
+  test(`never writes the code into ${field}, which takes the user name (D371)`, async ({
+    page,
+  }) => {
+    await open(page, `<input name="user" ${attributes}>`);
+    await page.locator('[name=user]').focus();
+    await expect(fill(page, { username, code: '012345' })).resolves.toBe('filled');
+    expect(await value(page, '[name=user]')).toBe(username);
+  });
+}
+
+test('writes no code into one box per digit, a transparent field or an undeclared one (D371)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<input name="d1" maxlength="1" autocomplete="one-time-code"><input name="d2" maxlength="1">`,
+  );
+  await page.locator('[name=d1]').focus();
+  await expect(fill(page, { username: 'ana', code: '012345' })).resolves.toBe('no-target');
+  expect(await value(page, '[name=d1]')).toBe('');
+  await page.setContent(
+    `<input name="t" autocomplete="one-time-code" style="opacity:0"><input name="n" inputmode="numeric">`,
+  );
+  await expect(fill(page, { code: '012345' })).resolves.toBe('no-target');
+  // A password field asks for the password: a numeric field beside it is not guessed to be the code's.
+  await page.setContent(`<input name="p" type="password"><input name="n" inputmode="numeric">`);
+  await page.locator('[name=n]').focus();
+  await fill(page, { password: 'p', code: '012345' });
+  expect(await value(page, '[name=n]')).toBe('');
+});
+
+test('writes no code when the page’s origin is no longer the expected one (D371)', async ({
+  page,
+}) => {
+  await open(page, `<input name="otp" autocomplete="one-time-code">`);
+  await expect(run(page, { kind: 'fill', origin: ADS, code: '012345' })).resolves.toBe('moved');
+  expect(await value(page, '[name=otp]')).toBe('');
 });

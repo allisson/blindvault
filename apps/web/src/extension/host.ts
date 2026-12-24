@@ -182,13 +182,21 @@ async function pageOf(tabs: TabsPort | undefined, tabId: number): Promise<URL | 
   return (url === undefined ? null : fillablePage(url)) ?? undefined;
 }
 
-/** What a fill writes: the user name and the password the item has, never another field. */
-function valuesOf(fields: readonly Field[]): Values {
+/** The current code of the item's first TOTP field, for a copy or a fill (D371). */
+async function codeOf(field: Field | undefined, now: number): Promise<string | undefined> {
+  const value = field?.value;
+  return typeof value === 'object' && 'secret' in value ? totpCode(value, now) : undefined;
+}
+
+/** What a fill writes: the user name, the password and the current code the item has (D371). */
+async function valuesOf(fields: readonly Field[], now: number): Promise<Values> {
   const username = text(fields.find((f) => f.role === 'username'));
   const password = text(fields.find((f) => f.role === 'password'));
+  const code = await codeOf(copyable(fields, 'totp'), now);
   return {
     ...(username === undefined ? {} : { username }),
     ...(password === undefined ? {} : { password }),
+    ...(code === undefined ? {} : { code }),
   };
 }
 
@@ -201,14 +209,15 @@ async function fillItem(
   tabs: TabsPort | undefined,
   tabId: number,
   itemId: string,
+  now: number,
 ): Promise<FillOutcome> {
   const view = s.items().find((v) => hex(v.id) === itemId);
   if (!view || !login(view)) return 'not-found';
   const page = await pageOf(tabs, tabId);
   if (!tabs || !page) return 'page';
   if (matchingUrl(view.item, page.href) === null) return 'no-match';
-  const values = valuesOf(view.item.fields);
-  if (values.username === undefined && values.password === undefined) return 'no-field';
+  const values = await valuesOf(view.item.fields, now);
+  if (Object.keys(values).length === 0) return 'no-field';
   return fillTab(tabs, tabId, page.origin, values);
 }
 
@@ -233,12 +242,7 @@ export async function answer(request: Request, deps: HostDeps): Promise<Answer> 
       if (!view || !login(view)) return refusal(id, 'not-found');
       const field = copyable(view.item.fields, request.field);
       if (!field) return refusal(id, 'no-field');
-      const value =
-        typeof field.value === 'string'
-          ? field.value
-          : 'secret' in field.value
-            ? await totpCode(field.value, deps.now())
-            : undefined;
+      const value = typeof field.value === 'string' ? field.value : await codeOf(field, deps.now());
       if (value === undefined) return refusal(id, 'no-field');
       const clearSeconds = s.preferences.clipboardClearSeconds;
       deps.copied(clearSeconds);
@@ -264,7 +268,7 @@ export async function answer(request: Request, deps: HostDeps): Promise<Answer> 
     }
     case 'fill': {
       if (!s) return refusal(id, 'locked');
-      const outcome = await fillItem(s, deps.tabs, request.tabId, request.itemId);
+      const outcome = await fillItem(s, deps.tabs, request.tabId, request.itemId, deps.now());
       return outcome === 'filled' ? { v: 1, id, ok: true } : refusal(id, outcome);
     }
     case 'command-fill': {
@@ -274,7 +278,7 @@ export async function answer(request: Request, deps: HostDeps): Promise<Answer> 
       const [only] = matched;
       const outcome =
         s && only && matched.length === 1
-          ? await fillItem(s, deps.tabs, request.tabId, only.itemId)
+          ? await fillItem(s, deps.tabs, request.tabId, only.itemId, deps.now())
           : 'popup';
       return { v: 1, id, ok: true, result: outcome === 'filled' ? 'filled' : 'popup' };
     }

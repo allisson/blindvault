@@ -126,7 +126,7 @@ const en = {
     shortcut: 'fills the page without this window when exactly one login matches it',
     noPage: 'This page cannot be filled: only https pages, and http on localhost, can.',
     noMatch: 'No login matches this page.',
-    noTarget: 'This page has no sign-in field to fill.',
+    noTarget: 'This page has no field this login can fill.',
     moved: 'The page changed before the fill. Try again.',
   },
   confirm: {
@@ -1831,7 +1831,7 @@ const ptBR: Messages = {
     shortcut: 'preenche a página sem esta janela quando só um login corresponde a ela',
     noPage: 'Esta página não pode ser preenchida: só páginas https, e http em localhost, podem.',
     noMatch: 'Nenhum login corresponde a esta página.',
-    noTarget: 'Esta página não tem campo de login para preencher.',
+    noTarget: 'Esta página não tem campo que este login possa preencher.',
     moved: 'A página mudou antes do preenchimento. Tente de novo.',
   },
   confirm: {

@@ -1,4 +1,4 @@
-// Filling a tab from the session host (extension.md §6.1, D283, D287). The session host reads the
+// Filling a tab from the session host (extension.md §6.1, D283, D287, D371). The session host reads the
 // tab's URL from the browser, never from a message; probes every frame the browser lets it reach;
 // picks the target frame among those of the top frame's origin; and fills it, the injected function
 // checking the origin again at the write.
@@ -32,6 +32,8 @@ function probeResult(value: unknown): value is ProbeResult {
     typeof p.origin === 'string' &&
     typeof p.password === 'boolean' &&
     typeof p.focusedPassword === 'boolean' &&
+    typeof p.code === 'boolean' &&
+    typeof p.focusedCode === 'boolean' &&
     typeof p.focusedText === 'boolean'
   );
 }
@@ -39,7 +41,8 @@ function probeResult(value: unknown): value is ProbeResult {
 /**
  * The frame to fill (§6.1 step 6, D287), among the frames of `origin`, the top frame's: the one whose
  * password field has the focus, else the top frame with a password field, else the first frame with
- * one, else the one whose text field has the focus, for a user name alone. A frame of another
+ * one, else a frame with a declared code field, in the same order (D371), else the one whose text
+ * field has the focus, for a user name or a code alone. A frame of another
  * origin is never a target.
  */
 export function chooseFrame(
@@ -53,6 +56,9 @@ export function chooseFrame(
     same.find((f) => f.result.focusedPassword) ??
     same.find((f) => f.frameId === TOP_FRAME && f.result.password) ??
     same.find((f) => f.result.password) ??
+    same.find((f) => f.result.focusedCode) ??
+    same.find((f) => f.frameId === TOP_FRAME && f.result.code) ??
+    same.find((f) => f.result.code) ??
     same.find((f) => f.result.focusedText)
   )?.frameId;
 }
@@ -60,6 +66,7 @@ export function chooseFrame(
 export interface Values {
   readonly username?: string;
   readonly password?: string;
+  readonly code?: string;
 }
 
 /** Fills `values` into the tab whose top frame has `origin`. */

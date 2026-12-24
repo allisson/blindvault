@@ -139,7 +139,7 @@ timer.
 | popup | `status` | locked or unlocked, read-only, passkeys on or off |
 | popup | `matches` `{tabId}` | the host of that tab's page, with no path or query (D369), the matching items of its top frame (§5), each with the URL that matched, and, when that page declares fields for them, the cards and identities (§6.4, D371), or `page` when the page cannot match or the browser gives no URL (D287) |
 | popup | `card-ask` `{tabId, itemId}` | the page's host, the number's last four digits and a random token for one fill, or the errors of `fill` (§6.4, D371) |
-| popup | `fill` `{tabId, itemId, token?}` | done, with the names of the declared fields whose value did not fit (§6.4), or `locked`, `not-found`, `page`, `no-match`, `no-field`, `no-target` (no sign-in field) or `moved` (§6, D287) |
+| popup | `fill` `{tabId, itemId, token?}` | done, with the names of the declared fields whose value did not fit (§6.4), or `locked`, `not-found`, `page`, `no-match`, `no-field`, `no-target` (no field to fill) or `moved` (§6, D287) |
 | popup | `search` `{query}` | at most 50 Login, Card and Identity items outside the trash whose title, or a login's user name or URL, holds every term: title, item ID, and the user name or the card's last four digits (D286, D371) |
 | popup | `copy` `{itemId, field}` | the value, for the popup to write to the clipboard (§6.3) |
 | popup | `copy-written` | done; carries nothing: the popup wrote the copy, and the clear's timer starts again, or the clear runs at once when the vault locked in between (§6.3, D333) |
@@ -219,14 +219,15 @@ reviewed change, never a fetch at run time.
 4. On a click on an item, the popup sends `fill`.
 5. The session host runs `scripting.executeScript({target: {tabId, allFrames: true}, func:
    probe})` in the isolated world. `probe` returns `location.origin`, whether the frame has a
-   usable password field, whether that field has the focus, and whether the focus is on a text,
-   email or telephone field. The browser injects only into frames whose origin `activeTab` grants,
+   usable password field, whether it has a usable field declared `one-time-code` (D371), whether
+   either has the focus, and whether the focus is on a text, email, telephone or number field. The browser injects only into frames whose origin `activeTab` grants,
    the top frame's.
 6. The target frame is the one whose password field has the focus, else the top frame when it has a
    usable password field, else the first same-origin frame that has one in the order the browser
-   lists them, else, for a sign-in that asks the user name alone first, the frame whose text, email
-   or telephone field has the focus (D287). A frame whose origin differs from the top frame's is
-   never a target. No target: the popup says the page has no sign-in field.
+   lists them, else, in the same order, one with a field declared `one-time-code` (D371), else, for a
+   page that asks the user name or the code alone, the frame whose text, email, telephone or number
+   field has the focus (D287). A frame whose origin differs from the top frame's is
+   never a target. No target: the popup says the page has no field the login can fill.
 7. The session host runs `scripting.executeScript({target: {tabId, frameIds: [frameId]}, func:
    fill, args: [expectedOrigin, username, password]})`, in the isolated world. `fill` returns
    without writing unless `location.origin === expectedOrigin`, which covers a navigation between
@@ -242,9 +243,12 @@ reviewed change, never a fetch at run time.
      `new-password`, so a sign-up page has none;
    - the code's field is the focused one with `autocomplete="one-time-code"`, else the first usable
      one with it. With none, and no usable password field in any frame of the top frame's origin, it
-     is the focused field when it declares digits: `type="number"`, `inputmode="numeric"`, or a
-     `maxlength` equal to the code's length. A field declared `username` or `email`, or of type
-     `email`, is never the code's (D371);
+     is the focused field when it declares digits: a `maxlength` equal to the code's length, or, with
+     no `maxlength`, `type="number"` or `inputmode="numeric"`, unless the item's user name is itself
+     made of digits and their punctuation, such as a CPF, which such a field may ask for. A field
+     declared `username` or `email`, or of type `email`, is never the code's (D371);
+   - a field declared `one-time-code` never takes the password or the user name, whatever its type
+     (D371);
    - a code longer than the field's `maxlength` is not written, so a page with one box per digit gets
      none: the popup copies it;
    - the user name's field is the one with `autocomplete="username"`, else the last text, email or
@@ -295,8 +299,8 @@ UI states, as on the web, that clearing is not guaranteed.
 
 **Codes.** A fill of a matching login (§6.1) writes the user name, the password and the current code of
 the item's first TOTP field, each where the page has its field. A frame with a declared code field is a
-target as one with a password field is, after it in step 6's order. The code is computed at the write
-and never waits for the next one. The shortcut (§6.2) fills it too.
+target as one with a password field is, after it in step 6's order. The code is computed when the fill
+starts and never waits for the next one. The shortcut (§6.2) fills it too.
 
 **Which pages.** A card or an identity matches no URL. It may be filled on any page of §5.1, into the
 same frames as a login: never one whose origin differs from the top frame's.

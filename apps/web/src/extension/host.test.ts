@@ -88,7 +88,14 @@ function tabsAt(url: string | undefined, fillResult: unknown = 'filled') {
       return Promise.resolve([
         {
           frameId: 0,
-          result: { origin, password: true, focusedPassword: false, focusedText: false },
+          result: {
+            origin,
+            password: true,
+            focusedPassword: false,
+            code: false,
+            focusedCode: false,
+            focusedText: false,
+          },
         },
       ]);
     },
@@ -300,7 +307,7 @@ describe('answer, filling (extension.md §6, D287)', () => {
     ).resolves.toMatchObject({ ok: false, error: 'page' });
   });
 
-  it('fills the user name and the password into the tab, with its top frame’s origin', async () => {
+  it('fills the user name, the password and the current code into the tab, with its top frame’s origin', async () => {
     const tabs = tabsAt('https://mail.example.com/login');
     await expect(
       answer(req({ type: 'fill', tabId: 3, itemId: hexOf(1) } as never), deps(app(), tabs.port)),
@@ -312,8 +319,36 @@ describe('answer, filling (extension.md §6, D287)', () => {
         origin: 'https://mail.example.com',
         username: 'ana@example.com',
         password: 'hunter2',
+        code: expect.stringMatching(/^\d{6}$/) as unknown,
       },
     ]);
+  });
+
+  it('fills an item that holds only a code, the same code the copy gives (D371)', async () => {
+    const only = login(8, 'Code', [
+      { type: 'url', role: 'url', value: 'https://mail.example.com' },
+      { type: 'totp', value: TOTP },
+      { type: 'totp', value: { ...TOTP, digits: 8 } },
+    ]);
+    const tabs = tabsAt('https://mail.example.com/2fa');
+    const d = deps(app(true, [only]), tabs.port);
+    await expect(
+      answer(req({ type: 'fill', tabId: 3, itemId: hexOf(8) } as never), d),
+    ).resolves.toMatchObject({ ok: true });
+    const copied = await answer(req({ type: 'copy', itemId: hexOf(8), field: 'totp' } as never), d);
+    expect(tabs.orders[1]).toEqual({
+      kind: 'fill',
+      origin: 'https://mail.example.com',
+      code: (copied as { value?: string }).value,
+    });
+  });
+
+  it('computes no code for an item that does not match the tab (D371)', async () => {
+    const tabs = tabsAt('https://bank.example/');
+    await expect(
+      answer(req({ type: 'fill', tabId: 3, itemId: hexOf(1) } as never), deps(app(), tabs.port)),
+    ).resolves.toMatchObject({ ok: false, error: 'no-match' });
+    expect(tabs.orders).toEqual([]);
   });
 
   it('refuses to fill an item that does not match the tab, writing nothing', async () => {

@@ -292,7 +292,7 @@ export function Popup({
                 {page.items.map((item) => (
                   <Row key={item.itemId} item={item}>
                     <CopyButtons item={item} columns={columns(page.items)} copyField={copyField} />
-                    {item.fields.some((f) => f !== 'totp') ? (
+                    {item.fields.length > 0 ? (
                       <Button
                         small="always"
                         className="ms-2 shrink-0"
