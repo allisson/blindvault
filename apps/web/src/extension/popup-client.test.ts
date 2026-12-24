@@ -182,6 +182,27 @@ describe('the popup’s messages (extension.md §4, D286)', () => {
     }
   });
 
+  it('reads the identities of a page, and the fields a fill left, refusing malformed ones (D371)', async () => {
+    const identity = {
+      itemId: 'e'.repeat(32),
+      title: 'Personal',
+      identity: true,
+      fields: ['email', 'address'],
+    };
+    const answers = (identities: unknown) =>
+      runtime((m) => ok(m, { site: 'shop.example', items: [], identities })).r;
+    await expect(matches(answers([identity]), 1)).resolves.toEqual({
+      site: 'shop.example',
+      items: [],
+      identities: [identity],
+    });
+    for (const bad of ['x', [{ ...identity, identity: 1 }], [{ ...identity, fields: ['cpf'] }]]) {
+      await expect(matches(answers(bad), 1)).resolves.toBeUndefined();
+    }
+    const left = runtime((m) => ok(m, { left: ['address'] }));
+    await expect(fill(left.r, 1, 'e'.repeat(32))).resolves.toEqual(['address']);
+  });
+
   it('asks a card’s confirmation, then fills with its token, naming what did not fit (D371)', async () => {
     const token = 'd'.repeat(32);
     const asked = runtime((m) => ok(m, { site: 'shop.example', last4: '4242', token }));

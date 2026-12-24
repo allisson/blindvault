@@ -3,7 +3,7 @@
 // checked by type and range. An unknown `v`, `type` or key is refused, never acted on. It is browser
 // IPC within the extension, so it carries no AAD or signature (D283).
 
-import { type CardField } from './inject';
+import { type CardField, type IdentityField } from './inject';
 import { HEX_32, PASSKEY_KEYS, type PasskeyRequest, parsePasskeyRequest } from './passkey-options';
 
 export const RPC_VERSION = 1;
@@ -16,8 +16,24 @@ export const CARD_FIELDS = [
   'cvv',
 ] as const satisfies readonly CardField[];
 
-/** What the popup can copy from a Login item or a card (§6.3, §6.4). */
-export const COPYABLE = ['username', 'password', 'totp', ...CARD_FIELDS] as const;
+/** An identity's fields that a fill writes and the popup copies (§6.4, D371). */
+export const IDENTITY_FIELDS = [
+  'firstName',
+  'lastName',
+  'email',
+  'phone',
+  'birthDate',
+  'address',
+] as const satisfies readonly IdentityField[];
+
+/** What the popup can copy from a Login item, a card or an identity (§6.3, §6.4). */
+export const COPYABLE = [
+  'username',
+  'password',
+  'totp',
+  ...CARD_FIELDS,
+  ...IDENTITY_FIELDS,
+] as const;
 export type Copyable = (typeof COPYABLE)[number];
 
 /** A search query's longest length, in UTF-16 code units. */
@@ -283,6 +299,8 @@ export interface Found {
   readonly favorite?: true;
   /** Present on a card (D371). */
   readonly card?: true;
+  /** Present on an identity (D371). */
+  readonly identity?: true;
   /** The last four digits of a card's number, when it has 12 or more. */
   readonly last4?: string;
   /** What the item has to copy. */
@@ -300,6 +318,8 @@ export interface PageMatches {
   readonly items: readonly Matched[];
   /** The vault's cards, when the page declares fields for one (§6.4, D371). */
   readonly cards?: readonly Found[];
+  /** The vault's identities, when the page declares fields for one (§6.4, D371). */
+  readonly identities?: readonly Found[];
 }
 
 /** The answer to `card-ask`: what the user confirms, and the token of that one fill (§6.4). */
@@ -351,12 +371,12 @@ export type Answer =
   | { readonly v: 1; readonly id: number; readonly ok: true; readonly items: readonly Found[] }
   | ({ readonly v: 1; readonly id: number; readonly ok: true } & PageMatches)
   | ({ readonly v: 1; readonly id: number; readonly ok: true } & CardAsk)
-  /** A card's fill, with the declared fields whose value did not fit. */
+  /** A card's or an identity's fill, with the declared fields whose value did not fit. */
   | {
       readonly v: 1;
       readonly id: number;
       readonly ok: true;
-      readonly left: readonly CardField[];
+      readonly left: readonly (CardField | IdentityField)[];
     }
   | {
       readonly v: 1;

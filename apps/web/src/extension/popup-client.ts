@@ -2,7 +2,7 @@
 // key and never unlocks: it asks the session host, and the service worker for `open-host`. Answers
 // are checked as strictly as requests, and an answer that does not fit is treated as none.
 
-import { type CardField } from './inject';
+import { type CardField, type IdentityField } from './inject';
 import {
   CARD_FIELDS,
   COPYABLE,
@@ -10,6 +10,7 @@ import {
   type Copyable,
   type Found,
   HOST_PAGE,
+  IDENTITY_FIELDS,
   type Matched,
   type PageMatches,
   POPUP_TYPES,
@@ -99,6 +100,7 @@ function found(value: unknown): value is Found {
     (f.username === undefined || typeof f.username === 'string') &&
     (f.favorite === undefined || f.favorite === true) &&
     (f.card === undefined || f.card === true) &&
+    (f.identity === undefined || f.identity === true) &&
     lastFour(f.last4) &&
     Array.isArray(f.fields) &&
     f.fields.every((c) => (COPYABLE as readonly unknown[]).includes(c))
@@ -119,6 +121,11 @@ function matched(value: unknown): value is Matched {
   return found(value) && typeof (value as unknown as Fields).url === 'string';
 }
 
+/** The cards or the identities of an answer, or none. */
+function foundList(value: unknown): value is readonly Found[] | undefined {
+  return value === undefined || (Array.isArray(value) && value.every(found));
+}
+
 /** The tab's page and the Login items that match it (§6.1), or why none can. */
 export async function matches(
   runtime: PopupRuntime,
@@ -131,27 +138,29 @@ export async function matches(
     typeof a.site === 'string' &&
     Array.isArray(a.items) &&
     a.items.every(matched) &&
-    (a.cards === undefined || (Array.isArray(a.cards) && a.cards.every(found)))
+    foundList(a.cards) &&
+    foundList(a.identities)
   ) {
     return {
       site: a.site,
       items: a.items,
       ...(a.cards === undefined ? {} : { cards: a.cards }),
+      ...(a.identities === undefined ? {} : { identities: a.identities }),
     };
   }
   return refused(a);
 }
 
 /**
- * Fills a matching login, or the card `token` confirms, into the tab: `true` once done, the card's
- * fields whose value the page does not take, or why it was refused.
+ * Fills a matching login, an identity, or the card `token` confirms, into the tab: `true` once done,
+ * the fields whose value the page does not take, or why it was refused.
  */
 export async function fill(
   runtime: PopupRuntime,
   tabId: number,
   itemId: string,
   token?: string,
-): Promise<true | readonly CardField[] | Refusal | undefined> {
+): Promise<true | readonly (CardField | IdentityField)[] | Refusal | undefined> {
   const a = await ask(runtime, {
     type: 'fill',
     tabId,
@@ -163,8 +172,9 @@ export async function fill(
   if (a.left === undefined) return true;
   if (!Array.isArray(a.left)) return undefined;
   const left: readonly unknown[] = a.left;
-  if (!left.every((f) => (CARD_FIELDS as readonly unknown[]).includes(f))) return undefined;
-  return left.length === 0 ? true : (left as readonly CardField[]);
+  const fields: readonly unknown[] = [...CARD_FIELDS, ...IDENTITY_FIELDS];
+  if (!left.every((f) => fields.includes(f))) return undefined;
+  return left.length === 0 ? true : (left as readonly (CardField | IdentityField)[]);
 }
 
 /** What the user confirms before a card is filled (§6.4, D371), or why it cannot be. */

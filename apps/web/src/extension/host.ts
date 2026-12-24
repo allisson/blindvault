@@ -15,8 +15,8 @@ import {
 
 import { hex } from '../app/ids';
 import { normalizeForSearch } from '../app/search';
-import { type TabsPort, type Values, declaresCard, fillCardTab, fillTab } from './fill';
-import { type CardValues } from './inject';
+import { type TabsPort, type Values, declares, fillDeclaredTab, fillTab } from './fill';
+import { type CardValues, type IdentityValues } from './inject';
 import { windowToken } from './passkey-browser';
 import { type PasskeyHost } from './passkey-host';
 import {
@@ -28,6 +28,7 @@ import {
   HOST_SENDERS,
   HOST_TYPES,
   type HostType,
+  IDENTITY_FIELDS,
   type Matched,
   POPUP_PAGE,
   type Request,
@@ -75,8 +76,11 @@ export interface NewItemPage {
   readonly title: string;
 }
 
-/** The one card the user is confirming (§6.4, D371): used once, dropped at a lock and when the popup closes. */
-export interface CardSlot {
+/** What the popup is showing (§6.4, D371): dropped at a lock and when the popup closes. */
+export interface PopupSlot {
+  /** The page `matches` last answered for: an identity goes to that origin alone. */
+  shown?: { readonly tabId: number; readonly origin: string } | undefined;
+  /** The one card the user is confirming: used once. */
   asked?:
     | {
         readonly token: string;
@@ -89,6 +93,7 @@ export interface CardSlot {
 
 const LOGIN = 'login';
 const CARD = 'card';
+const IDENTITY = 'identity';
 
 /**
  * The types that are the user's interaction, each taken only from its sender (`HOST_SENDERS`), so
@@ -142,6 +147,7 @@ function text(field: Field | undefined): string | undefined {
 const COPIES = new Map<string, readonly Copyable[]>([
   [LOGIN, ['username', 'password', 'totp']],
   [CARD, CARD_FIELDS],
+  [IDENTITY, IDENTITY_FIELDS],
 ]);
 
 function copyable(fields: readonly Field[], what: Copyable): Field | undefined {
@@ -159,24 +165,25 @@ export function searchLogins(items: readonly ItemView[], query: string): Found[]
 }
 
 /**
- * What the popup's search finds: `searchLogins` and, once something is typed, the cards whose title
- * holds every term (§6.4, D371). No card's value is searched.
+ * What the popup's search finds: `searchLogins` and, once something is typed, the cards and
+ * identities whose title holds every term (§6.4, D371). None of their values is searched.
  */
 export function searchItems(items: readonly ItemView[], query: string): Found[] {
   return searchOf(items, query, query.trim() !== '');
 }
 
-function searchOf(items: readonly ItemView[], query: string, cards: boolean): Found[] {
+function searchOf(items: readonly ItemView[], query: string, others: boolean): Found[] {
   const terms = normalizeForSearch(query)
     .split(/\s+/u)
     .filter((t) => t !== '');
   const found: Found[] = [];
   for (const view of items) {
-    if (!login(view) && !(cards && of(view, CARD))) continue;
+    if (!login(view) && !(others && (of(view, CARD) || of(view, IDENTITY)))) continue;
     const { title, fields } = view.item;
     const username = text(fields.find((f) => f.role === 'username'));
     const urls = fields.filter((f) => f.type === 'url').map(text);
-    const haystack = normalizeForSearch([title, username, ...urls].filter(Boolean).join('\n'));
+    const searched = login(view) ? [title, username, ...urls] : [title];
+    const haystack = normalizeForSearch(searched.filter(Boolean).join('\n'));
     if (!terms.every((t) => haystack.includes(t))) continue;
     found.push(foundOf(view));
   }
@@ -197,7 +204,8 @@ function lastFour(fields: readonly Field[]): string | undefined {
 function foundOf(view: Readable): Found {
   const { title, fields, templateId } = view.item;
   const isCard = templateId === CARD;
-  const username = isCard ? undefined : text(fields.find((f) => f.role === 'username'));
+  const username =
+    templateId === LOGIN ? text(fields.find((f) => f.role === 'username')) : undefined;
   const last4 = isCard ? lastFour(fields) : undefined;
   return {
     itemId: hex(view.id),
@@ -205,6 +213,7 @@ function foundOf(view: Readable): Found {
     ...(username === undefined ? {} : { username }),
     ...(isFavorite(view.item) ? { favorite: true as const } : {}),
     ...(isCard ? { card: true as const } : {}),
+    ...(templateId === IDENTITY ? { identity: true as const } : {}),
     ...(last4 === undefined ? {} : { last4 }),
     fields: (COPIES.get(templateId) ?? []).filter((c) => copyable(fields, c) !== undefined),
   };
@@ -213,6 +222,11 @@ function foundOf(view: Readable): Found {
 /** The vault's cards outside the trash, favorites first (§6.4, `android.md` §8, D371). */
 export function foundCards(items: readonly ItemView[]): Found[] {
   return byTitle(items.filter((view) => of(view, CARD)).map(foundOf), true);
+}
+
+/** The vault's identities outside the trash, favorites first (§6.4, D371). */
+export function foundIdentities(items: readonly ItemView[]): Found[] {
+  return byTitle(items.filter((view) => of(view, IDENTITY)).map(foundOf), true);
 }
 
 /** In title order, `favoritesFirst` before the cut, so a large vault never drops one (D361). */
@@ -271,12 +285,18 @@ export function cardValues(fields: readonly Field[]): CardValues {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
 }
 
+/** What an identity's fill writes, each value as the vault holds it (§6.4, D371). */
+export function identityValues(fields: readonly Field[]): IdentityValues {
+  const values = IDENTITY_FIELDS.map((role) => [role, text(fields.find((f) => f.role === role))]);
+  return Object.fromEntries(values.filter(([, value]) => value !== undefined)) as IdentityValues;
+}
+
 /** The first step of a card's fill: nothing is written before the user confirms it (§6.4). */
 async function askCard(
   request: Request & { type: 'card-ask' },
   s: VaultSession,
   deps: HostDeps,
-  slot: CardSlot,
+  slot: PopupSlot,
 ): Promise<Answer> {
   const { id, tabId, itemId } = request;
   slot.asked = undefined;
@@ -298,7 +318,7 @@ async function fillCard(
   view: Readable,
   s: VaultSession,
   deps: HostDeps,
-  slot: CardSlot,
+  slot: PopupSlot,
 ): Promise<Answer> {
   const { id, tabId, itemId, token } = request;
   const { asked } = slot;
@@ -309,7 +329,28 @@ async function fillCard(
   const page = await pageOf(deps.tabs, tabId);
   if (session(deps.app) !== s) return refusal(id, 'locked');
   if (!deps.tabs || page?.origin !== asked.origin) return refusal(id, 'moved');
-  const left = await fillCardTab(deps.tabs, tabId, asked.origin, cardValues(view.item.fields));
+  const values = cardValues(view.item.fields);
+  const left = await fillDeclaredTab(deps.tabs, tabId, asked.origin, { kind: 'card', values });
+  return typeof left === 'string' ? refusal(id, left) : { v: 1, id, ok: true, left };
+}
+
+/** Fills an identity the popup listed, only while the tab is still on the origin it showed (§6.4). */
+async function fillIdentity(
+  request: Request & { type: 'fill' },
+  view: Readable,
+  s: VaultSession,
+  deps: HostDeps,
+  slot: PopupSlot,
+): Promise<Answer> {
+  const { id, tabId } = request;
+  const { shown } = slot;
+  if (shown?.tabId !== tabId) return refusal(id, 'invalid');
+  const values = identityValues(view.item.fields);
+  if (Object.keys(values).length === 0) return refusal(id, 'no-field');
+  const page = await pageOf(deps.tabs, tabId);
+  if (session(deps.app) !== s) return refusal(id, 'locked');
+  if (!deps.tabs || page?.origin !== shown.origin) return refusal(id, 'moved');
+  const left = await fillDeclaredTab(deps.tabs, tabId, shown.origin, { kind: 'identity', values });
   return typeof left === 'string' ? refusal(id, left) : { v: 1, id, ok: true, left };
 }
 
@@ -338,7 +379,7 @@ async function fillItem(
 export async function answer(
   request: Request,
   deps: HostDeps,
-  slot: CardSlot = {},
+  slot: PopupSlot = {},
 ): Promise<Answer> {
   const { id } = request;
   const s = session(deps.app);
@@ -356,7 +397,9 @@ export async function answer(
     case 'copy': {
       if (!s) return refusal(id, 'locked');
       const view = s.items().find((v) => hex(v.id) === request.itemId);
-      if (!of(view, LOGIN) && !of(view, CARD)) return refusal(id, 'not-found');
+      if (!of(view, LOGIN) && !of(view, CARD) && !of(view, IDENTITY)) {
+        return refusal(id, 'not-found');
+      }
       if (!COPIES.get(view.item.templateId)?.includes(request.field))
         return refusal(id, 'no-field');
       const field = copyable(view.item.fields, request.field);
@@ -377,29 +420,35 @@ export async function answer(
       return { v: 1, id, ok: true };
     case 'matches': {
       if (!s) return refusal(id, 'locked');
+      slot.shown = undefined;
       const page = await pageOf(deps.tabs, request.tabId);
       if (!page) return refusal(id, 'page');
       const all = s.items();
       const cards = foundCards(all);
-      const declares =
-        deps.tabs !== undefined &&
-        cards.length > 0 &&
-        (await declaresCard(deps.tabs, request.tabId, page.origin));
+      const identities = foundIdentities(all);
+      const declared =
+        deps.tabs !== undefined && cards.length + identities.length > 0
+          ? await declares(deps.tabs, request.tabId, page.origin)
+          : undefined;
+      if (session(deps.app) !== s) return refusal(id, 'locked');
+      slot.shown = { tabId: request.tabId, origin: page.origin };
       return {
         v: 1,
         id,
         ok: true,
         site: page.host,
         items: matchingLogins(all, page.href),
-        ...(declares ? { cards } : {}),
+        ...(cards.length > 0 && declared?.has('card') ? { cards } : {}),
+        ...(identities.length > 0 && declared?.has('identity') ? { identities } : {}),
       };
     }
     case 'card-ask':
       return s ? askCard(request, s, deps, slot) : refusal(id, 'locked');
     case 'fill': {
       if (!s) return refusal(id, 'locked');
-      const card = s.items().find((v) => hex(v.id) === request.itemId);
-      if (of(card, CARD)) return fillCard(request, card, s, deps, slot);
+      const view = s.items().find((v) => hex(v.id) === request.itemId);
+      if (of(view, CARD)) return fillCard(request, view, s, deps, slot);
+      if (of(view, IDENTITY)) return fillIdentity(request, view, s, deps, slot);
       const outcome = await fillItem(s, deps.tabs, request.tabId, request.itemId, deps.now());
       return outcome === 'filled' ? { v: 1, id, ok: true } : refusal(id, outcome);
     }
@@ -495,12 +544,13 @@ export function hostRuntime(): HostRuntime | undefined {
 
 /** Answers the popup and the service worker, and tells the popup when the vault locks. */
 export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
-  const slot: CardSlot = {};
+  const slot: PopupSlot = {};
   runtime.onConnect.addListener((port) => {
-    // The popup holds a connection while it is open: a card it was confirming ends with it (§6.4).
+    // The popup holds a connection while it is open: what it showed and asked ends with it (§6.4).
     if (!port.sender || !fromPage(port.sender, runtime, [POPUP_PAGE])) return;
     port.onDisconnect.addListener(() => {
       slot.asked = undefined;
+      slot.shown = undefined;
     });
   });
   runtime.onMessage.addListener((message, sender, respond) => {
@@ -534,7 +584,10 @@ export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
   let unlocked = session(deps.app) !== undefined;
   deps.app.subscribe(() => {
     const now = session(deps.app) !== undefined;
-    if (!now) slot.asked = undefined;
+    if (!now) {
+      slot.asked = undefined;
+      slot.shown = undefined;
+    }
     if (unlocked && !now) {
       // No popup open: no receiver, and nothing to close.
       runtime.sendMessage({ v: 1, type: 'locked', id: nextId() }).catch(() => undefined);

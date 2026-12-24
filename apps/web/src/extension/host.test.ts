@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { type TabsPort } from './fill';
 import {
-  type CardSlot,
+  type PopupSlot,
   type HostApp,
   type HostRuntime,
   answer,
@@ -79,7 +79,12 @@ function app(unlocked = true, items: readonly ItemView[] = ITEMS, writable = tru
 }
 
 /** A tab showing `url`, whose top frame has a password field; `fillResult` is the fill's answer. */
-function tabsAt(url: string | undefined, fillResult: unknown = 'filled', card = false) {
+function tabsAt(
+  url: string | undefined,
+  fillResult: unknown = 'filled',
+  card = false,
+  identity = false,
+) {
   const orders: InPageOrder[] = [];
   const port: TabsPort = {
     url: () => Promise.resolve(url),
@@ -99,6 +104,8 @@ function tabsAt(url: string | undefined, fillResult: unknown = 'filled', card = 
             focusedText: false,
             card,
             focusedCard: false,
+            identity,
+            focusedIdentity: false,
           },
         },
       ]);
@@ -1084,7 +1091,7 @@ describe('cards (extension.md §6.4, D371, CRYPTO-INV-036)', () => {
 
   it('asks with the page’s host and the last four digits, writing nothing', async () => {
     const tabs = tabsAt(SHOP, DONE, true);
-    const slot: CardSlot = {};
+    const slot: PopupSlot = {};
     const answered = await answer(ask(), deps(app(true, CARDS), tabs.port), slot);
     expect(answered).toEqual({
       v: 1,
@@ -1100,7 +1107,7 @@ describe('cards (extension.md §6.4, D371, CRYPTO-INV-036)', () => {
   it('fills a confirmed card once, as digits and with no PIN, and names what did not fit', async () => {
     const tabs = tabsAt(SHOP, { wrote: true, left: ['expiry'] }, true);
     const d = deps(app(true, CARDS), tabs.port);
-    const slot: CardSlot = {};
+    const slot: PopupSlot = {};
     const token = tokenOf(await answer(ask(), d, slot));
     await expect(answer(fillCard(token), d, slot)).resolves.toEqual({
       v: 1,
@@ -1132,7 +1139,7 @@ describe('cards (extension.md §6.4, D371, CRYPTO-INV-036)', () => {
   ])('refuses a fill with %s, and drops the confirmation', async (_name, request) => {
     const tabs = tabsAt(SHOP, DONE, true);
     const d = deps(app(true, CARDS), tabs.port);
-    const slot: CardSlot = {};
+    const slot: PopupSlot = {};
     const token = tokenOf(await answer(ask(), d, slot));
     await expect(answer(request(token), d, slot)).resolves.toMatchObject({ error: 'invalid' });
     await expect(answer(fillCard(token), d, slot)).resolves.toMatchObject({ error: 'invalid' });
@@ -1141,7 +1148,7 @@ describe('cards (extension.md §6.4, D371, CRYPTO-INV-036)', () => {
 
   it('keeps the last confirmation alone', async () => {
     const d = deps(app(true, CARDS), tabsAt(SHOP, DONE, true).port);
-    const slot: CardSlot = {};
+    const slot: PopupSlot = {};
     const first = tokenOf(await answer(ask(), d, slot));
     await answer(ask(22), d, slot);
     await expect(answer(fillCard(first), d, slot)).resolves.toMatchObject({ error: 'invalid' });
@@ -1150,7 +1157,7 @@ describe('cards (extension.md §6.4, D371, CRYPTO-INV-036)', () => {
   it.each([['https://evil.example/'], ['http://shop.example/'], [undefined]])(
     'writes nothing when the tab went to %s since the confirmation',
     async (url) => {
-      const slot: CardSlot = {};
+      const slot: PopupSlot = {};
       const a = app(true, CARDS);
       const token = tokenOf(await answer(ask(), deps(a, tabsAt(SHOP, DONE, true).port), slot));
       const tabs = tabsAt(url, DONE, true);
@@ -1174,7 +1181,7 @@ describe('cards (extension.md §6.4, D371, CRYPTO-INV-036)', () => {
 
   it('gives no token when the vault locks while the tab is read', async () => {
     const a = app(true, CARDS);
-    const slot: CardSlot = {};
+    const slot: PopupSlot = {};
     const port: TabsPort = {
       url: () => {
         a.status = { kind: 'locked' };
@@ -1264,5 +1271,216 @@ describe('cards (extension.md §6.4, D371, CRYPTO-INV-036)', () => {
     for (const url of [WORKER, CONFIRM]) {
       await expect(call(message, url)).resolves.toMatchObject({ error: 'invalid' });
     }
+  });
+});
+
+const ANA: ItemView = {
+  id: id(40),
+  hlc: {} as never,
+  inTrash: false,
+  item: {
+    templateId: 'identity',
+    templateVersion: 1,
+    title: 'Personal',
+    fields: [
+      { type: 'text', role: 'firstName', value: 'Ana' },
+      { type: 'text', role: 'lastName', value: 'Lima' },
+      { type: 'date', role: 'birthDate', value: '1990-05-17' },
+      { type: 'email', role: 'email', value: 'ana@example.com' },
+      { type: 'phone', role: 'phone', value: '+55 11 91234-5678' },
+      { type: 'long-text', role: 'address', value: 'Rua A, 1\nSão Paulo' },
+      { type: 'secret', label: 'CPF', value: '123.456.789-09' } as unknown as Field,
+      { type: 'url', label: 'Site', value: 'https://ana.example' } as unknown as Field,
+    ],
+    tags: [],
+  },
+};
+const identity = (
+  n: number,
+  title: string,
+  extra: Partial<NonNullable<ItemView['item']>>,
+): ItemView => ({
+  ...ANA,
+  id: id(n),
+  item: { ...ANA.item, title, ...extra } as NonNullable<ItemView['item']>,
+});
+const WORK = identity(41, 'Work', {
+  tags: ['★'],
+  fields: [{ type: 'email', role: 'email', value: 'ana@work.example' }],
+});
+const EMPTY = identity(42, 'Empty', { fields: [] });
+const OLD_IDENTITY: ItemView = { ...ANA, id: id(43), inTrash: true };
+const IDENTITIES = [...CARDS, ANA, WORK, EMPTY, OLD_IDENTITY];
+const SIGN_UP = 'https://shop.example/sign-up';
+
+describe('identities (extension.md §6.4, D371, CRYPTO-INV-036)', () => {
+  const DONE = { wrote: true, left: [] };
+  const show = (tabId = 3) => req({ type: 'matches', tabId } as never);
+  const fillIt = (n = 40, tabId = 3) => req({ type: 'fill', tabId, itemId: hexOf(n) } as never);
+  const signUp = (result: unknown = DONE) => tabsAt(SIGN_UP, result, false, true);
+
+  it('finds identities by their title in a search, never by a value, and lists none unasked', () => {
+    expect(searchItems(IDENTITIES, 'personal')).toEqual([
+      {
+        itemId: hexOf(40),
+        title: 'Personal',
+        identity: true,
+        fields: ['firstName', 'lastName', 'email', 'phone', 'birthDate', 'address'],
+      },
+    ]);
+    for (const value of ['lima', 'ana@example', '91234', '1990', 'paulo', '789', 'ana.example']) {
+      expect(searchItems([ANA], value)).toEqual([]);
+    }
+    expect(searchItems(IDENTITIES, '').some((f) => f.identity)).toBe(false);
+    expect(searchLogins(IDENTITIES, 'personal')).toEqual([]);
+  });
+
+  it('lists the identities on a page that declares fields for them, favorites first, with no value', async () => {
+    const answered = await answer(show(), deps(app(true, IDENTITIES), signUp().port));
+    expect(answered).toMatchObject({ ok: true, site: 'shop.example', items: [] });
+    expect(answered).not.toHaveProperty('cards');
+    const { identities } = answered as unknown as { identities: { title: string }[] };
+    expect(identities.map((i) => i.title)).toEqual(['Work', 'Empty', 'Personal']);
+    for (const value of ['Lima', 'example.com', '91234', '1990', 'Paulo', '789']) {
+      expect(JSON.stringify(answered)).not.toContain(value);
+    }
+  });
+
+  it('lists no identity on a page that declares none of their fields, nor when the vault locks meanwhile', async () => {
+    const plain = deps(app(true, IDENTITIES), tabsAt(SIGN_UP, DONE, true).port);
+    await expect(answer(show(), plain)).resolves.not.toHaveProperty('identities');
+    const a = app(true, IDENTITIES);
+    const { port } = signUp();
+    const locking: TabsPort = {
+      ...port,
+      run: (...args) => {
+        a.status = { kind: 'locked' };
+        return port.run(...args);
+      },
+    };
+    const slot: PopupSlot = {};
+    await expect(answer(show(), deps(a, locking), slot)).resolves.toMatchObject({
+      error: 'locked',
+    });
+    expect(slot.shown).toBeUndefined();
+  });
+
+  it('copies an identity’s fields as held, and none of its other fields', async () => {
+    const d = deps(app(true, IDENTITIES));
+    for (const [field, value] of [
+      ['firstName', 'Ana'],
+      ['lastName', 'Lima'],
+      ['email', 'ana@example.com'],
+      ['phone', '+55 11 91234-5678'],
+      ['birthDate', '1990-05-17'],
+      ['address', 'Rua A, 1\nSão Paulo'],
+    ]) {
+      await expect(
+        answer(req({ type: 'copy', itemId: hexOf(40), field } as never), d),
+      ).resolves.toMatchObject({ ok: true, value });
+    }
+    for (const [n, field, error] of [
+      [40, 'number', 'no-field'],
+      [41, 'phone', 'no-field'],
+      [43, 'email', 'not-found'],
+    ] as const) {
+      await expect(
+        answer(req({ type: 'copy', itemId: hexOf(n), field } as never), d),
+      ).resolves.toMatchObject({ ok: false, error });
+    }
+  });
+
+  it('fills an identity in one step, and names what did not fit', async () => {
+    const tabs = signUp({ wrote: true, left: ['address'] });
+    const d = deps(app(true, IDENTITIES), tabs.port);
+    const slot: PopupSlot = {};
+    await answer(show(), d, slot);
+    await expect(answer(fillIt(), d, slot)).resolves.toEqual({
+      v: 1,
+      id: 7,
+      ok: true,
+      left: ['address'],
+    });
+    expect(tabs.orders.at(-1)).toEqual({
+      kind: 'fill-identity',
+      origin: 'https://shop.example',
+      firstName: 'Ana',
+      lastName: 'Lima',
+      email: 'ana@example.com',
+      phone: '+55 11 91234-5678',
+      birthDate: '1990-05-17',
+      address: 'Rua A, 1\nSão Paulo',
+    });
+  });
+
+  it.each([['https://evil.example/'], ['http://shop.example/'], [undefined]])(
+    'writes nothing when the tab went to %s since the popup showed the site',
+    async (url) => {
+      const a = app(true, IDENTITIES);
+      const slot: PopupSlot = {};
+      await answer(show(), deps(a, signUp().port), slot);
+      const tabs = tabsAt(url, DONE, false, true);
+      await expect(answer(fillIt(), deps(a, tabs.port), slot)).resolves.toMatchObject({
+        error: 'moved',
+      });
+      expect(tabs.orders).toEqual([]);
+    },
+  );
+
+  it('refuses an identity the popup showed for no page, for another tab, trashed or empty', async () => {
+    const tabs = signUp();
+    const d = deps(app(true, IDENTITIES), tabs.port);
+    await expect(answer(fillIt(), d)).resolves.toMatchObject({ error: 'invalid' });
+    const slot: PopupSlot = {};
+    await answer(show(), d, slot);
+    const probes = tabs.orders.length;
+    await expect(answer(fillIt(40, 4), d, slot)).resolves.toMatchObject({ error: 'invalid' });
+    await expect(answer(fillIt(43), d, slot)).resolves.toMatchObject({ error: 'not-found' });
+    await expect(answer(fillIt(42), d, slot)).resolves.toMatchObject({ error: 'no-field' });
+    // A page that cannot be filled takes the place of the one shown before.
+    await answer(show(), deps(app(true, IDENTITIES), tabsAt('http://shop.example/').port), slot);
+    await expect(answer(fillIt(), d, slot)).resolves.toMatchObject({ error: 'invalid' });
+    expect(tabs.orders).toHaveLength(probes);
+  });
+
+  it('never fills an identity from the shortcut', async () => {
+    const tabs = signUp();
+    await expect(
+      answer(req({ type: 'command-fill', tabId: 3 } as never), deps(app(true, [ANA]), tabs.port)),
+    ).resolves.toMatchObject({ result: 'popup' });
+    expect(tabs.orders).toEqual([]);
+  });
+
+  it('forgets the page shown at a lock, and when the popup closes', async () => {
+    const listeners = new Set<() => void>();
+    const a = Object.assign(app(true, IDENTITIES), {
+      subscribe: (l: () => void) => {
+        listeners.add(l);
+        return () => listeners.delete(l);
+      },
+    });
+    const { status } = a;
+    const tabs = signUp();
+    const rt = runtime();
+    serveHost(rt.r, deps(a, tabs.port));
+    const call = async (message: object) => {
+      const { respond } = rt.send({ v: 1, id: 7, ...message }, POPUP);
+      await vi.waitFor(() => {
+        expect(respond).toHaveBeenCalled();
+      });
+      return respond.mock.calls[0]?.[0] as unknown;
+    };
+    const fillAna = () => call({ type: 'fill', tabId: 3, itemId: hexOf(40) });
+    const close = rt.connect(POPUP);
+    await call({ type: 'matches', tabId: 3 });
+    await expect(fillAna()).resolves.toMatchObject({ ok: true });
+    close();
+    await expect(fillAna()).resolves.toMatchObject({ error: 'invalid' });
+    await call({ type: 'matches', tabId: 3 });
+    for (const next of [{ kind: 'locked' }, status]) {
+      a.status = next;
+      for (const l of listeners) l();
+    }
+    await expect(fillAna()).resolves.toMatchObject({ error: 'invalid' });
   });
 });

@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   type FrameResult,
   type TabsPort,
-  chooseCardFrame,
+  chooseDeclaredFrame,
   chooseFrame,
-  declaresCard,
-  fillCardTab,
+  declares,
+  fillDeclaredTab,
   fillTab,
 } from './fill';
 import { type InPageOrder } from './inject';
@@ -25,6 +25,8 @@ function frame(
     focusedText?: boolean;
     card?: boolean;
     focusedCard?: boolean;
+    identity?: boolean;
+    focusedIdentity?: boolean;
   } = {},
 ): FrameResult<unknown> {
   return {
@@ -38,6 +40,8 @@ function frame(
       focusedText: fields.focusedText ?? false,
       card: fields.card ?? false,
       focusedCard: fields.focusedCard ?? false,
+      identity: fields.identity ?? false,
+      focusedIdentity: fields.focusedIdentity ?? false,
     },
   };
 }
@@ -161,36 +165,39 @@ describe('the frame of a card (extension.md §6.4, D371)', () => {
       frame(3, SITE, { card: true }),
       frame(4, SITE, { card: true, focusedCard: true }),
     ];
-    expect(chooseCardFrame([top, third, focused], SITE)).toBe(4);
-    expect(chooseCardFrame([third, top], SITE)).toBe(0);
-    expect(chooseCardFrame([frame(0, SITE), third], SITE)).toBe(3);
+    expect(chooseDeclaredFrame([top, third, focused], SITE, 'card')).toBe(4);
+    expect(chooseDeclaredFrame([third, top], SITE, 'card')).toBe(0);
+    expect(chooseDeclaredFrame([frame(0, SITE), third], SITE, 'card')).toBe(3);
   });
 
   it('never takes a frame of another origin, nor one that declares no field of a card', () => {
     const payment = frame(4, OTHER, { card: true, focusedCard: true });
     const login = frame(0, SITE, { password: true, focusedPassword: true, focusedText: true });
-    expect(chooseCardFrame([login, payment], SITE)).toBeUndefined();
+    expect(chooseDeclaredFrame([login, payment], SITE, 'card')).toBeUndefined();
   });
 
   it('says whether the page declares a card’s field, and a refused script as none', async () => {
     await expect(
-      declaresCard(tabs([frame(0, SITE, { card: true })], null).port, 9, SITE),
-    ).resolves.toBe(true);
+      declares(tabs([frame(0, SITE, { card: true })], null).port, 9, SITE),
+    ).resolves.toEqual(new Set(['card']));
     await expect(
-      declaresCard(tabs([frame(2, OTHER, { card: true })], null).port, 9, SITE),
-    ).resolves.toBe(false);
+      declares(tabs([frame(2, OTHER, { card: true, identity: true })], null).port, 9, SITE),
+    ).resolves.toEqual(new Set());
     const refused: TabsPort = {
       url: () => Promise.resolve(undefined),
       run: () => Promise.reject(new Error('Cannot access contents of the page')),
     };
-    await expect(declaresCard(refused, 9, SITE)).resolves.toBe(false);
+    await expect(declares(refused, 9, SITE)).resolves.toEqual(new Set());
   });
 
   it('fills the chosen frame with the confirmed origin, and names what did not fit', async () => {
     const probed = [frame(0, SITE, { card: true })];
     const { port, orders } = tabs(probed, { wrote: true, left: ['expiry'] });
     await expect(
-      fillCardTab(port, 9, SITE, { number: '4242', expiry: '2028-08' }),
+      fillDeclaredTab(port, 9, SITE, {
+        kind: 'card',
+        values: { number: '4242', expiry: '2028-08' },
+      }),
     ).resolves.toEqual(['expiry']);
     expect(orders[1]).toEqual({
       frames: [0],
@@ -205,11 +212,48 @@ describe('the frame of a card (extension.md §6.4, D371)', () => {
       ['filled', 'no-target'],
     ] as const) {
       await expect(
-        fillCardTab(tabs(probed, result).port, 9, SITE, { number: '4242' }),
+        fillDeclaredTab(tabs(probed, result).port, 9, SITE, {
+          kind: 'card',
+          values: { number: '4242' },
+        }),
       ).resolves.toEqual(outcome);
     }
     const none = tabs([frame(0, SITE, { password: true })], null);
-    await expect(fillCardTab(none.port, 9, SITE, { number: '4242' })).resolves.toBe('no-target');
+    await expect(
+      fillDeclaredTab(none.port, 9, SITE, { kind: 'card', values: { number: '4242' } }),
+    ).resolves.toBe('no-target');
     expect(none.orders).toHaveLength(1);
+  });
+});
+
+describe('the frame of an identity (extension.md §6.4, D371)', () => {
+  it('takes the focused one, else the top one, else the first, never one of another origin', () => {
+    const top = frame(0, SITE, { identity: true });
+    const inner = frame(3, SITE, { identity: true });
+    const focused = frame(4, SITE, { identity: true, focusedIdentity: true });
+    const ad = frame(5, OTHER, { identity: true, focusedIdentity: true });
+    expect(chooseDeclaredFrame([ad, top, inner, focused], SITE, 'identity')).toBe(4);
+    expect(chooseDeclaredFrame([ad, inner, top], SITE, 'identity')).toBe(0);
+    expect(chooseDeclaredFrame([frame(0, SITE, { card: true }), inner], SITE, 'identity')).toBe(3);
+    expect(
+      chooseDeclaredFrame([frame(0, SITE, { card: true }), ad], SITE, 'identity'),
+    ).toBeUndefined();
+  });
+
+  it('fills the chosen frame with the origin shown, and takes only an identity’s fields as left', async () => {
+    const probed = [frame(0, SITE, { card: true }), frame(3, SITE, { identity: true })];
+    await expect(declares(tabs(probed, null).port, 9, SITE)).resolves.toEqual(
+      new Set(['card', 'identity']),
+    );
+    const what = { kind: 'identity', values: { email: 'ana@example.com' } } as const;
+    const { port, orders } = tabs(probed, { wrote: true, left: ['email'] });
+    await expect(fillDeclaredTab(port, 9, SITE, what)).resolves.toEqual(['email']);
+    expect(orders[1]).toEqual({
+      frames: [3],
+      order: { kind: 'fill-identity', origin: SITE, email: 'ana@example.com' },
+    });
+    const odd = tabs(probed, { wrote: true, left: ['number'] });
+    await expect(fillDeclaredTab(odd.port, 9, SITE, what)).resolves.toBe('no-target');
+    await expect(fillDeclaredTab(tabs(probed, 'moved').port, 9, SITE, what)).resolves.toBe('moved');
   });
 });
