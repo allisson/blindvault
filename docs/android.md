@@ -432,8 +432,8 @@ with "Autofill using another service" chosen in its settings.
 - The window lists the matching logins (§7.6), and the user's tap on one answers the dataset with the
   user name and the password for the fields found. The app that asked submits its form, or not;
   BlindVault never does.
-- **Out of v1.** `onSaveRequest` (saving a login typed in another app), cards, identities and TOTP
-  codes; the compatibility mode for browsers without native autofill (§12).
+- **Out of v1.** `onSaveRequest` (saving a login typed in another app); the compatibility mode for
+  browsers without native autofill (§12).
 
 **Fields** (D304):
 
@@ -465,6 +465,26 @@ Android appends to the intent is not read. A `password` result answers `RESULT_O
 `getPackageInfo` failed and no dataset was answered until the package was visible. The app holds
 `QUERY_ALL_PACKAGES` and reads only the package that asks; a `<queries>` for browsers would leave out
 the apps of §7.4.
+
+**Codes, cards and identities** (D371). Specified here as far as decided; the spike below fixes the
+fields and the messages before the code.
+
+- **Spike first.** On the A54, a debug build records which hints, HTML attributes and domains Chrome
+  gives the service for test pages with a code, a card and an identity, and with a card in a
+  cross-origin frame. It records no value and never ships. A type Chrome does not declare leaves the
+  phase on Android, recorded in a decision.
+- **Fields.** Only one that declares its meaning, by hint or HTML `autocomplete`. The `autocomplete`
+  names are those of `extension.md` §6.4. A code takes the hint `2faAppOTPCode`, never `smsOTPCode` or
+  `emailOTPCode`; a card, the `creditCard*` hints; an identity, the `person*Name`, `emailAddress`,
+  `phoneNumber` and `streetAddress` hints. The PIN is never filled. Values are adapted as in
+  `extension.md` §6.4.
+- **Who gets them.** A code follows §7.6: the site's matching logins, or an app bound to the login's
+  host. A card or an identity may go to an allowlisted browser's site on `https`, or to any app with
+  exactly one signer, and the window names the site, or the app and its package.
+- **Card.** After the tap on a card, a second step names the site, or the app and its package, and the
+  number's last four digits. It cannot be turned off.
+- **Frames.** A card never goes into a frame of another domain than the page's. If the structure does
+  not tell the two apart, the question goes back to the owner before any code.
 
 ## 9. Bridge (D290)
 
@@ -562,11 +582,10 @@ toward the caller that asked.
 
 ## 12. Out of v1
 
-Saving a password, through Credential Manager or `onSaveRequest`; cards, identities and TOTP codes in
-autofill; autofill's compatibility mode; the single-tap biometric of Android 15
+Saving a password, through Credential Manager or `onSaveRequest`, a candidate in the roadmap's "Next"
+(D370); autofill's compatibility mode; the single-tap biometric of Android 15
 (`BiometricPromptData`); conditional (inline) suggestions of passkeys; devices below API 34; a tablet
-layout beyond the app's own responsive one. Saving and filling more are candidates in the roadmap's
-"Next" (D370).
+layout beyond the app's own responsive one. Codes, cards and identities, out of v1, are in §8 (D371).
 
 ## 13. Tests
 
@@ -598,8 +617,8 @@ layout beyond the app's own responsive one. Saving and filling more are candidat
   and BlindVault's own fields offered nothing (D304); an app that is not bound, a throwaway debug app asking a password and a passkey of
   `webauthn.io`, refused (D303).
 
-Negative tests, each named in `security-invariants.md` under CRYPTO-INV-028 (Keystore KEK) and
-CRYPTO-INV-029 (provider and autofill).
+Negative tests, each named in `security-invariants.md` under CRYPTO-INV-028 (Keystore KEK),
+CRYPTO-INV-029 (provider and autofill) and CRYPTO-INV-036 (cards and identities).
 
 ## 14. Threat model
 
