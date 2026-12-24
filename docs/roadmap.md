@@ -712,14 +712,14 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Identities in the Android app, tests first, with their negative tests
 - [x] Store listing, its permission texts, `PRIVACY.md` and `README.md` say what is filled
 - [x] Audit of the new screens in both themes: the popup's in Chrome and Firefox, the Android window's on the A54
-- [ ] Release v1.6.0
+- [x] Release v1.6.0
 
 ### Filling Gate
 
-- [ ] CRYPTO-INV-036 has its negative tests, and CRYPTO-INV-026 and CRYPTO-INV-029 cover codes: another origin, an invisible field, `http:`, a field with no declaration, a navigation before the write, and the PIN
-- [ ] No format changes: the frozen backups still restore
+- [x] CRYPTO-INV-036 has its negative tests, and CRYPTO-INV-026 and CRYPTO-INV-029 cover codes: another origin, an invisible field, `http:`, a field with no declaration, a navigation before the write, and the PIN
+- [x] No format changes: the frozen backups still restore
 - [x] axe, the keyboard and the screen reader (the accessibility tree, D241) cover the popup's and the Android window's new states, in both themes
-- [ ] The extension still ships with no required host permission
+- [x] The extension still ships with no required host permission
 - [ ] The owner approves the release after a hands-on test in Chrome, Firefox and the A54, on at least one real site for each type, with no purchase completed
 
 ---
