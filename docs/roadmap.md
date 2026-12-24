@@ -696,6 +696,21 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ---
 
-## After v1
+## Next
 
-Device revocation via `keyEpoch`, master key rotation, the Android app as a destination of a FIDO Credential Exchange transfer (D326), cloud storage plugins, and sharing between people. Details in the overview, section 20 "Planned and out-of-scope work".
+Candidates for a phase, in order of preference (D370). None is a commitment: one becomes a phase only when it gets its tasks and its gate here. Their design, where one is fixed, and what is not planned are in the overview, section 20 "Planned and out-of-scope work".
+
+1. **Fill more:** TOTP codes, cards and identities, in the extension and the Android app, on a user gesture as passwords are.
+   - Before it starts: which fields of a page take a card or an identity, and under what match, decided in `extension.md` and `android.md`.
+2. **Save logins:** the extension and the Android app offer to save a new login or a changed password.
+   - Before it starts: a decision and a `threat-model.md` entry, since the app would read what the user types on a site. In the extension it also needs access to sites, today an optional permission asked for in Settings › Passkeys.
+3. **Credential Exchange:** the Android app receives logins and passkeys straight from another manager, the only way 1Password exports passkeys (D326).
+   - Before it starts: a spike on the A54.
+4. **Remove a lost device by changing the keys:** device revocation and Master Key rotation as one piece of work, so that a lost device no longer means re-founding the vault (D28), pairing every device again and losing the history.
+   - Before it starts: its design, and the external review below reassessed.
+5. **Backup to a chosen folder:** the app writes the `.bvault` to a folder the user picks, which Drive, Dropbox or another client may already sync. Where the browser has no such API, the download stays.
+   - Before it starts: which browsers keep the permission between sessions, measured.
+6. **Secrets out of memory:** an unlocked vault keeps only the open item's secrets decrypted (D277).
+   - Before it starts: a measurement, since search, Password health and filling read the items in memory.
+
+**External review**, outside the order: BlindVault has had no independent security review (D339). Issue #167 stays open for one, with `review-brief.md` as its guide.

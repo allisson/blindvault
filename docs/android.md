@@ -565,7 +565,8 @@ toward the caller that asked.
 Saving a password, through Credential Manager or `onSaveRequest`; cards, identities and TOTP codes in
 autofill; autofill's compatibility mode; the single-tap biometric of Android 15
 (`BiometricPromptData`); conditional (inline) suggestions of passkeys; devices below API 34; a tablet
-layout beyond the app's own responsive one.
+layout beyond the app's own responsive one. Saving and filling more are candidates in the roadmap's
+"Next" (D370).
 
 ## 13. Tests
 

@@ -37,8 +37,8 @@ Rules for using it:
 ## Current phase
 
 None. Phase 13 — Recovery and everyday use (D361) passed its Everyday Use Gate with v1.5.0; its
-screens stay frozen in `docs/prototypes/phase-13/`. The rest of the "After v1" work has no
-phase yet; it starts when the roadmap gives it one, with its tasks and gate. Update this line when a gate passes or a phase starts.
+screens stay frozen in `docs/prototypes/phase-13/`. The candidates in the roadmap's "Next"
+(D370) have no phase yet; one starts when the roadmap gives it its tasks and gate. Update this line when a gate passes or a phase starts.
 
 ## Repository layout
 

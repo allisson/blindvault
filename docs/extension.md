@@ -580,7 +580,8 @@ Firefox 161): the Firefox extension has no operating-system lock (§3.2, D311).
 
 Saving a login when a form is submitted; filling cards and identities; filling a TOTP code (copying
 it from the popup stays); an icon in the page's fields; conditional mediation; Safari; importing
-passkeys from other managers (D268).
+passkeys from other managers (D268). Saving and filling more are candidates in the roadmap's "Next"
+(D370).
 
 ## 12. Tests
 
