@@ -1,6 +1,6 @@
 // The autofill service (android.md §8, D304): it holds no session, so it cannot know what the vault holds. For a
-// structure with a user name or password field, it answers one BlindVault dataset whose authentication opens
-// ProviderActivity, which unlocks, lists the logins and fills the fields on the user's tap. Who asks and which
+// structure with a login's or a card's fields, it answers one BlindVault dataset whose authentication opens
+// ProviderActivity, which unlocks, lists the logins or cards and fills the fields on the user's tap. Who asks and which
 // fields stay here, under a random token the intent's data carries; the structure Android appends to that intent
 // is never read. Nothing is read from the vault, logged or stored here.
 package io.github.allisson.blindvault
@@ -54,7 +54,10 @@ private fun presentations(context: Context): Presentations =
 fun filledDataset(context: Context, pending: PendingAutofill<AutofillId>, values: Map<FillField, String>): Dataset {
     val dataset = Dataset.Builder(presentations(context))
     for ((field, id) in pending.fields) {
-        values[field]?.let { dataset.setField(id, Field.Builder().setValue(AutofillValue.forText(it)).build()) }
+        val text = values[field] ?: continue
+        // A list takes the index of the option the shell checked is there once.
+        val value = pending.card[field]?.options?.let { AutofillValue.forList(it.indexOf(text)) } ?: AutofillValue.forText(text)
+        dataset.setField(id, Field.Builder().setValue(value).build())
     }
     return dataset.build()
 }
@@ -75,6 +78,9 @@ private fun nodeOf(node: AssistStructure.ViewNode): StructureNode<AutofillId> {
         children = (0 until node.childCount).map { nodeOf(node.getChildAt(it)) },
         form = html?.tag.equals("form", ignoreCase = true),
         maxLength = (attribute("maxlength")?.toIntOrNull() ?: node.maxTextLength).takeIf { it >= 0 },
+        options = if (node.autofillType == View.AUTOFILL_TYPE_LIST) node.autofillOptions?.map { it.toString() } ?: emptyList() else null,
+        placeholder = node.hint ?: attribute("label"),
+        visible = node.visibility == View.VISIBLE,
     )
 }
 
@@ -95,7 +101,7 @@ class FillService : AutofillService() {
         ) { origin -> CallingAppInfo(packageName, signing!!, origin).getOrigin(Allowlist.browsers(this)) }
         if (!servesCaller(caller)) return callback.onSuccess(null)
 
-        val token = autofillRequests.put(PendingAutofill(caller, found.fields))
+        val token = autofillRequests.put(PendingAutofill(caller, found.fields, found.card))
         val intent = PendingIntent.getActivity(
             this,
             requestCodes.incrementAndGet(),

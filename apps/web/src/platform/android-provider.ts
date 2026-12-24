@@ -64,7 +64,9 @@ export type ProviderRequest =
     }
   | { readonly kind: 'password'; readonly caller: Caller }
   /** An autofill request: the fields the shell found (§8, D371). */
-  | { readonly kind: 'fill'; readonly caller: Caller; readonly fields: readonly FillField[] };
+  | { readonly kind: 'fill'; readonly caller: Caller; readonly fields: readonly FillField[] }
+  /** A card's autofill request: the fields, each with what it takes (§8, D371). */
+  | { readonly kind: 'card'; readonly caller: Caller; readonly fields: readonly CardAsked[] };
 
 const FILL_FIELDS = ['userName', 'password', 'code'] as const;
 export type FillField = (typeof FILL_FIELDS)[number];
@@ -72,15 +74,42 @@ export type FillField = (typeof FILL_FIELDS)[number];
 /** An autofill request's values, for its fields only (§7.7, D371). */
 export type FillResult = { readonly kind: 'fill' } & Partial<Readonly<Record<FillField, string>>>;
 
+/** A card's fields the shell may ask for, each with the formats it may declare (§7.7, D371). */
+const CARD_FORMATS = {
+  number: [],
+  cardholder: [],
+  expiry: ['MM/YY', 'MM/YYYY', 'YYYY-MM'],
+  expiryMonth: ['MM'],
+  expiryYear: ['YY', 'YYYY'],
+  cvv: [],
+} as const;
+export type CardAskedField = keyof typeof CARD_FORMATS;
+const OPTIONS_MAX = 200;
+const OPTION_LENGTH_MAX = 200;
+
+/** A card's field of the page or app, with what it takes (§7.7). */
+export interface CardAsked {
+  readonly field: CardAskedField;
+  readonly format?: string;
+  readonly maxLength?: number;
+  /** A list's options, one of which is the answer. */
+  readonly options?: readonly string[];
+}
+
+/** A card request's values, for its fields only (§7.7, D371). */
+export type CardResult = { readonly kind: 'card' } & Partial<
+  Readonly<Record<CardAskedField, string>>
+>;
+
 export interface PasswordResult {
   readonly kind: 'password';
   readonly userName: string;
   readonly password: string;
 }
 
-/** How the window ends a request: the extension's results, a password, a fill's values, or the user's cancellation. */
+/** How the window ends a request: the extension's results, a password, a login's or a card's values, or the user's cancellation. */
 export type ProviderOutcome =
-  PasskeyResult | PasswordResult | FillResult | { readonly kind: 'cancelled' };
+  PasskeyResult | PasswordResult | FillResult | CardResult | { readonly kind: 'cancelled' };
 
 type WithoutClientData<T> = T extends { readonly clientDataJSON: string }
   ? Omit<T, 'clientDataJSON'>
@@ -208,6 +237,30 @@ export function apkKeyHashOrigin(certSha256: string): string {
   return `android:apk-key-hash:${toBase64url(bytes)}`;
 }
 
+/** One of a card request's fields, or `undefined` when a key is missing, unknown or out of range. */
+function cardAsked(value: unknown): CardAsked | undefined {
+  if (!plain(value) || typeof value.field !== 'string') return undefined;
+  if (!Object.hasOwn(CARD_FORMATS, value.field)) return undefined;
+  const field = value.field as CardAskedField;
+  const { format, maxLength, options } = value;
+  const formats: readonly unknown[] = CARD_FORMATS[field];
+  const keys = ['field', 'format', 'maxLength', 'options'].filter((k) => Object.hasOwn(value, k));
+  if (!hasKeys(value, keys)) return undefined;
+  if (formats.length === 0 ? 'format' in value : !formats.includes(format)) return undefined;
+  if ('maxLength' in value && !(Number.isSafeInteger(maxLength) && Number(maxLength) >= 0)) {
+    return undefined;
+  }
+  if ('options' in value) {
+    if (!Array.isArray(options) || options.length === 0 || options.length > OPTIONS_MAX) {
+      return undefined;
+    }
+    if (!options.every((o) => typeof o === 'string' && o.length <= OPTION_LENGTH_MAX)) {
+      return undefined;
+    }
+  }
+  return value as unknown as CardAsked;
+}
+
 /**
  * The answer to `provider-request`, or `undefined` when any key is missing, unknown or out of range:
  * the window then ends the request with `NotAllowedError`.
@@ -229,6 +282,16 @@ export function parseProviderRequest(answer: ShellAnswer): ProviderRequest | und
     // Each one known, none twice, at least one.
     if (known.length === 0 || known.length !== asked.length) return undefined;
     return { kind: 'fill', caller, fields: known };
+  }
+  if (kind === 'card') {
+    if (!hasKeys(fields, ['kind', 'caller', 'fields']) || !Array.isArray(fields.fields)) {
+      return undefined;
+    }
+    const asked = (fields.fields as unknown[]).map(cardAsked).filter((f) => f !== undefined);
+    // Each one well formed, none twice, at least one.
+    if (asked.length === 0 || asked.length !== fields.fields.length) return undefined;
+    if (new Set(asked.map((f) => f.field)).size !== asked.length) return undefined;
+    return { kind: 'card', caller, fields: asked };
   }
   if (kind !== 'create' && kind !== 'get') return undefined;
   const browser = caller.kind === 'browser';

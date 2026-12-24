@@ -210,6 +210,11 @@ function foundOf(view: Readable): Found {
   };
 }
 
+/** The vault's cards outside the trash, favorites first (§6.4, `android.md` §8, D371). */
+export function foundCards(items: readonly ItemView[]): Found[] {
+  return byTitle(items.filter((view) => of(view, CARD)).map(foundOf), true);
+}
+
 /** In title order, `favoritesFirst` before the cut, so a large vault never drops one (D361). */
 function byTitle<T extends Found>(found: T[], favoritesFirst = false): T[] {
   const collator = new Intl.Collator();
@@ -255,7 +260,7 @@ export async function valuesOf(fields: readonly Field[], now: number): Promise<V
 }
 
 /** What a card's fill writes: never the PIN (§6.4, D371). */
-function cardValues(fields: readonly Field[]): CardValues {
+export function cardValues(fields: readonly Field[]): CardValues {
   const of = (role: string) => text(fields.find((f) => f.role === role));
   const values = {
     number: digits(of('number')),
@@ -375,7 +380,7 @@ export async function answer(
       const page = await pageOf(deps.tabs, request.tabId);
       if (!page) return refusal(id, 'page');
       const all = s.items();
-      const cards = all.filter((view) => of(view, CARD)).map(foundOf);
+      const cards = foundCards(all);
       const declares =
         deps.tabs !== undefined &&
         cards.length > 0 &&
@@ -386,7 +391,7 @@ export async function answer(
         ok: true,
         site: page.host,
         items: matchingLogins(all, page.href),
-        ...(declares ? { cards: byTitle(cards, true) } : {}),
+        ...(declares ? { cards } : {}),
       };
     }
     case 'card-ask':

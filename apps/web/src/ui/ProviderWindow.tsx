@@ -1,12 +1,28 @@
-import { type ReactNode, useSyncExternalStore } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from 'react';
 
 import { type VaultController } from '../app/controller';
-import { type ProviderFlow, type ProviderState, type Unbound } from '../app/provider-flow';
+import {
+  type AskedCard,
+  type ProviderFlow,
+  type ProviderState,
+  type Unbound,
+} from '../app/provider-flow';
+import { type Caller } from '../platform/android-provider';
 import { useMessages } from '../i18n/context';
-import { type Messages, format } from '../i18n/messages';
+import { type Messages, format, roleName } from '../i18n/messages';
 import { Brand, Button, Card, Field, Notice, TARGET } from './components';
 import { ConfirmRequest, FACTS, Row } from './Confirm';
 import { Unlock } from './Start';
+
+/** A login or a card of the window's lists. */
+const ENTRY = `${TARGET} flex w-full flex-col items-start rounded-control bg-raised p-2 text-start text-copy disabled:opacity-50`;
 
 /** Why an app's domain does not bind it (§7.4, D303). */
 function why(m: Messages, unbound: Unbound): string | undefined {
@@ -36,6 +52,8 @@ export function ProviderWindow({
   const m = useMessages();
   const state = useSyncExternalStore(flow.subscribe, flow.getState);
   const status = useSyncExternalStore(controller.subscribe, controller.getStatus);
+  /** The card last tapped: the focus returns to it from the confirmation. */
+  const tapped = useRef<string>(undefined);
   const browser = (
     <Button
       variant="secondary"
@@ -120,7 +138,164 @@ export function ProviderWindow({
           {cancel}
         </Password>
       );
+    case 'card':
+      return state.asked ? (
+        <ConfirmCard caller={state.caller} asked={state.asked} flow={flow}>
+          {cancel}
+        </ConfirmCard>
+      ) : (
+        <Cards state={state} flow={flow} tapped={tapped}>
+          {browser}
+          {cancel}
+        </Cards>
+      );
   }
+}
+
+/** The provider window's frame: the brand, then who asks under `title`. */
+function Asking({
+  title,
+  caller,
+  heading,
+  children,
+}: {
+  readonly title: string;
+  readonly caller: Caller;
+  readonly heading?: Ref<HTMLHeadingElement>;
+  readonly children: ReactNode;
+}) {
+  const m = useMessages();
+  return (
+    <main data-testid="provider" className="flex min-h-dvh flex-col gap-3 bg-surface p-4 text-fg">
+      <header>
+        <Brand />
+      </header>
+      <h1 ref={heading} tabIndex={-1} className="text-title break-words outline-none">
+        {title}
+      </h1>
+      <dl className={FACTS}>
+        {caller.kind === 'app' ? (
+          <Row label={m.confirm.app}>{caller.packageName}</Row>
+        ) : (
+          <Row label={m.confirm.site}>{caller.origin}</Row>
+        )}
+      </dl>
+      {children}
+    </main>
+  );
+}
+
+/** A card's autofill request (§8, D371): the cards that can fill the form, the focus on the one just `tapped`. */
+function Cards({
+  state,
+  flow,
+  tapped,
+  children,
+}: {
+  readonly state: Extract<ProviderState, { kind: 'card' }>;
+  readonly flow: ProviderFlow;
+  readonly tapped: RefObject<string | undefined>;
+  readonly children: ReactNode;
+}) {
+  const m = useMessages();
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>(`[data-card="${tapped.current ?? ''}"]`)?.focus();
+  }, [tapped]);
+  return (
+    <Asking title={m.confirm.cardsTitle} caller={state.caller}>
+      {state.cards.length === 0 ? (
+        <p className="text-copy">{m.confirm.noCards}</p>
+      ) : (
+        <ul ref={list} className="flex flex-col gap-1">
+          {state.cards.map((c) => (
+            <li key={c.itemId}>
+              <button
+                type="button"
+                className={ENTRY}
+                data-card={c.itemId}
+                onClick={() => {
+                  tapped.current = c.itemId;
+                  flow.askCard(c.itemId);
+                }}
+              >
+                <span className="font-medium break-words">{c.title}</span>
+                {c.last4 === undefined ? null : (
+                  <span className="text-xs text-muted">
+                    {format(m.popup.ending, { digits: c.last4 })}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {children}
+    </Asking>
+  );
+}
+
+/** The step no setting turns off: who gets the card, its last four digits and what stays empty (§8, D371). */
+function ConfirmCard({
+  caller,
+  asked,
+  flow,
+  children,
+}: {
+  readonly caller: Caller;
+  readonly asked: AskedCard;
+  readonly flow: ProviderFlow;
+  readonly children: ReactNode;
+}) {
+  const m = useMessages();
+  const { card, left } = asked;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+  const app = caller.kind === 'app';
+  return (
+    <Asking
+      title={format(m.popup.cardTitle, {
+        site: app ? caller.packageName : new URL(caller.origin).host,
+      })}
+      caller={caller}
+      heading={heading}
+    >
+      <p className="flex flex-col text-copy" data-testid="provider-card">
+        <span className="font-medium break-words">{card.title}</span>
+        {card.last4 === undefined ? null : (
+          <span className="text-sm text-muted">
+            {format(m.popup.ending, { digits: card.last4 })}
+          </span>
+        )}
+      </p>
+      <p className="text-sm text-muted">{app ? m.confirm.cardIntroApp : m.popup.cardIntro}</p>
+      {left.length === 0 ? null : (
+        <Notice>
+          {format(m.confirm.cardLeft, {
+            fields: left.map((role) => roleName(m, 'card', role)).join(', '),
+          })}
+        </Notice>
+      )}
+      <Button
+        onClick={() => {
+          flow.confirmCard();
+        }}
+      >
+        {m.popup.fill}
+      </Button>
+      <Button
+        variant="secondary"
+        onClick={() => {
+          flow.askCard(undefined);
+        }}
+      >
+        {m.confirm.otherCard}
+      </Button>
+      {children}
+    </Asking>
+  );
 }
 
 /**
@@ -188,7 +363,7 @@ function Password({
               <button
                 type="button"
                 disabled={state.busy}
-                className={`${TARGET} flex w-full flex-col items-start rounded-control bg-raised p-2 text-start text-copy disabled:opacity-50`}
+                className={ENTRY}
                 onClick={() => {
                   void flow.pick(l.itemId);
                 }}

@@ -28,6 +28,9 @@ enum class RequestKind(val wire: String) {
 
     /** An autofill request's fields, from a Login item (§8, D371). */
     FILL("fill"),
+
+    /** An autofill request's fields, from a Card item: it may go to any app, so it never carries a login's (§8, D371). */
+    CARD("card"),
 }
 
 /** A value an autofill request may ask for (§7.7, D371). */
@@ -35,7 +38,18 @@ enum class FillField(val wire: String) {
     USER_NAME("userName"),
     PASSWORD("password"),
     CODE("code"),
+
+    // A card's, asked with a `CardShape`: never its PIN.
+    NUMBER("number"),
+    CARDHOLDER("cardholder"),
+    EXPIRY("expiry"),
+    EXPIRY_MONTH("expiryMonth"),
+    EXPIRY_YEAR("expiryYear"),
+    CVV("cvv"),
 }
+
+/** What a card's field takes (§7.7, D371): the format of an expiry, the most characters, a list's options. */
+data class CardShape(val format: String?, val maxLength: Int?, val options: List<String>?)
 
 /** The public-key DOM exceptions the window may ask for (§7.1 "Ending"). */
 enum class DomError(val wire: String) {
@@ -100,11 +114,16 @@ class ProviderRequest(
     val clientDataHash: ByteArray?,
     /** The fields of an autofill request, at least one; empty for any other. */
     val fields: Set<FillField> = emptySet(),
+    /** A card request's fields, each with what it takes; empty for any other. */
+    val card: Map<FillField, CardShape> = emptyMap(),
 )
 
-/** An autofill request for the window (§8, D371), `null` when the caller is refused or there is no field. */
-fun fillRequestOf(caller: Caller, fields: Set<FillField>): ProviderRequest? =
-    if (caller === Caller.Refused || fields.isEmpty()) null else ProviderRequest(RequestKind.FILL, caller, null, null, fields)
+/** An autofill request for the window (§8, D371), a card's when `card` has fields; `null` when the caller is refused or there is no field. */
+fun fillRequestOf(caller: Caller, fields: Set<FillField>, card: Map<FillField, CardShape> = emptyMap()): ProviderRequest? = when {
+    caller === Caller.Refused || fields.isEmpty() -> null
+    card.isEmpty() -> ProviderRequest(RequestKind.FILL, caller, null, null, fields)
+    else -> ProviderRequest(RequestKind.CARD, caller, null, null, card = card)
+}
 
 /**
  * The request for the window, `null` when the caller is refused, the options JSON of a passkey request is
@@ -113,7 +132,7 @@ fun fillRequestOf(caller: Caller, fields: Set<FillField>): ProviderRequest? =
  * hash. A password request has neither options JSON nor hash: both are ignored, whoever asks (§7.7).
  */
 fun providerRequestOf(kind: RequestKind, caller: Caller, requestJson: String?, clientDataHash: ByteArray?): ProviderRequest? {
-    if (caller === Caller.Refused || kind == RequestKind.FILL) return null
+    if (caller === Caller.Refused || kind == RequestKind.FILL || kind == RequestKind.CARD) return null
     if (kind == RequestKind.PASSWORD) return ProviderRequest(kind, caller, null, null)
     if (requestJson == null || requestJson.toByteArray(Charsets.UTF_8).size > REQUEST_JSON_MAX) return null
     val hash = if (caller is Caller.Browser) {
@@ -138,6 +157,16 @@ fun providerRequestFields(request: ProviderRequest): JSONObject {
         .put("caller", caller)
     request.requestJson?.let { fields.put("requestJson", it) }
     request.clientDataHash?.let { fields.put("clientDataHash", base64url(it)) }
+    if (request.card.isNotEmpty()) {
+        val card = request.card.map { (field, shape) ->
+            JSONObject().put("field", field.wire).also { json ->
+                shape.format?.let { json.put("format", it) }
+                shape.maxLength?.let { json.put("maxLength", it) }
+                shape.options?.let { json.put("options", JSONArray(it)) }
+            }
+        }
+        fields.put("fields", JSONArray(card))
+    }
     if (request.fields.isNotEmpty()) fields.put("fields", JSONArray(request.fields.map { it.wire }))
     return fields
 }
@@ -231,7 +260,7 @@ fun browsersOnly(allowlist: String): String {
  * site, so only a browser's origin may pick one, as in autofill (§8, D309); the whole list for a passkey.
  */
 fun allowlistFor(kind: RequestKind, all: String, browsers: String): String =
-    if (kind == RequestKind.PASSWORD || kind == RequestKind.FILL) browsers else all
+    if (kind == RequestKind.GET || kind == RequestKind.CREATE) all else browsers
 
 /**
  * The `rpId` a passkey request's `requestJson` names: `rpId` for a get, `rp.id` for a create; `null` without one,
@@ -242,7 +271,7 @@ fun requestRpId(kind: RequestKind, requestJson: String?): String? {
     val rpId = when (kind) {
         RequestKind.GET -> json.opt("rpId")
         RequestKind.CREATE -> json.optJSONObject("rp")?.opt("id")
-        RequestKind.PASSWORD, RequestKind.FILL -> null
+        RequestKind.PASSWORD, RequestKind.FILL, RequestKind.CARD -> null
     }
     return (rpId as? String)?.takeIf { it.isNotEmpty() }
 }
@@ -250,10 +279,11 @@ fun requestRpId(kind: RequestKind, requestJson: String?): String? {
 /**
  * Whether an app's credential may go out (§7.4, AND-1): for a passkey, the `rpId` its request names is one of
  * the domains this request got `bound` for; for a password or a fill, whose result names no domain, any of them. A
- * browser's origin is the site's: nothing to check.
+ * browser's origin is the site's: nothing to check. A card holds no URL to bind: the user picks it for the app the
+ * window names (§8, D371).
  */
 private fun appBound(kind: RequestKind, caller: Caller, bound: Set<String>, requestJson: String?): Boolean {
-    if (caller !is Caller.App) return true
+    if (caller !is Caller.App || kind == RequestKind.CARD) return true
     if (kind == RequestKind.PASSWORD || kind == RequestKind.FILL) return bound.isNotEmpty()
     val rpId = requestRpId(kind, requestJson) ?: return false
     return rpId.lowercase() in bound
@@ -330,7 +360,7 @@ private fun clientDataOf(clientDataJson: String, type: String, app: Caller.App, 
  * for the `rpId` its `requestJson` names, when bound, and a password only once a domain is bound. A passkey
  * result is signed for the request's `rpId`, a `created` result's attestation object is the `none` one over its
  * `authenticatorData`, and an app's `clientDataJSON` has the request's type, challenge and the app's origin (D336). A `password` result belongs to a password request, which takes no `created`,
- * `asserted` or `error`. A `fill` result belongs to an autofill request and has values for its `fields` only (D371).
+ * `asserted` or `error`. A `fill` result belongs to an autofill request and has values for its `fields` only, and a `card` result to a card's, each value as its `card` shape takes it (D371).
  * `null` for anything else; the activity then answers `invalid` and ends with a
  * cancellation.
  */
@@ -341,6 +371,7 @@ fun parseCallerAnswer(
     bound: Set<String>,
     requestJson: String?,
     fields: Set<FillField> = emptySet(),
+    card: Map<FillField, CardShape> = emptyMap(),
 ): CallerAnswer? {
     if (caller === Caller.Refused) return null
     val keys = result.keys().asSequence().toSet()
@@ -395,8 +426,18 @@ fun parseCallerAnswer(
                 },
             )
         }
+        "card" -> {
+            if (kind != RequestKind.CARD) return null
+            val asked = card.filterKeys { it.wire in keys }
+            if (asked.isEmpty() || keys != asked.keys.map { it.wire }.toSet() + "kind") return null
+            CallerAnswer.Fill(
+                asked.mapValues { (field, shape) ->
+                    credentialText(result, field.wire)?.takeIf { cardValueFits(field, shape, it) } ?: return null
+                },
+            )
+        }
         "error" -> {
-            if (kind == RequestKind.PASSWORD || kind == RequestKind.FILL || keys != setOf("kind", "name")) return null
+            if ((kind != RequestKind.GET && kind != RequestKind.CREATE) || keys != setOf("kind", "name")) return null
             when (result.opt("name") as? String) {
                 DomError.NOT_ALLOWED.wire -> CallerAnswer.Dom(DomError.NOT_ALLOWED)
                 // A create only: a get has no excluded credential to name.
@@ -408,6 +449,16 @@ fun parseCallerAnswer(
         "browser" -> if (keys == setOf("kind")) CallerAnswer.UseAnother else null
         else -> null
     }
+}
+
+private val DIGITS = Regex("[0-9]+")
+
+/** Whether a card's value is one its field takes (§7.7): a list's own option, or a text of its form and length. */
+private fun cardValueFits(field: FillField, shape: CardShape, value: String): Boolean {
+    if (shape.options != null) return shape.options.count { it == value } == 1
+    if (shape.maxLength != null && value.length > shape.maxLength) return false
+    if (shape.format != null) return Regex(shape.format.replace(Regex("[MY]"), "[0-9]")).matches(value)
+    return field == FillField.CARDHOLDER || DIGITS.matches(value)
 }
 
 /** The text of a user name or password: 1 to 16384 characters. */

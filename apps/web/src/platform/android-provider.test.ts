@@ -285,6 +285,47 @@ describe('parseProviderRequest: a fill (android.md §8, D371)', () => {
   });
 });
 
+describe('parseProviderRequest: a card (android.md §8, D371, CRYPTO-INV-036)', () => {
+  const card = (fields: unknown, extra = {}) =>
+    parseProviderRequest(answer({ kind: 'card', caller: BROWSER, fields, ...extra }));
+
+  it('takes the fields the shell found, with what each takes', () => {
+    const fields = [
+      { field: 'number', maxLength: 19 },
+      { field: 'expiry', format: 'MM/YYYY' },
+      { field: 'expiryMonth', format: 'MM', options: ['Month', '01'] },
+    ];
+    expect(card(fields)).toEqual({ kind: 'card', caller: BROWSER, fields });
+  });
+
+  it('refuses an unknown, repeated or malformed field, and any other key', () => {
+    for (const bad of [
+      undefined,
+      [],
+      'number',
+      ['number'],
+      [{ field: 'pin' }],
+      [{ field: 'password' }],
+      [{ field: 'toString' }],
+      [{ field: 'number' }, { field: 'number' }],
+      [{ field: 'number' }, { field: 'pin' }],
+      [{ field: 'number', value: '1' }],
+      [{ field: 'number', format: 'MM' }],
+      [{ field: 'expiry' }],
+      [{ field: 'expiry', format: 'YY' }],
+      [{ field: 'cvv', maxLength: -1 }],
+      [{ field: 'cvv', maxLength: '4' }],
+      [{ field: 'cvv', options: [] }],
+      [{ field: 'cvv', options: [1] }],
+      [{ field: 'cvv', options: ['x'.repeat(201)] }],
+      [{ field: 'cvv', options: Array.from({ length: 201 }, String) }],
+    ]) {
+      expect(card(bad)).toBeUndefined();
+    }
+    expect(card([{ field: 'number' }], { requestJson: '{}' })).toBeUndefined();
+  });
+});
+
 describe('bindableDomain (android.md §7.4, D303)', () => {
   it('takes a lowercase host name under a registrable domain, nothing else', () => {
     for (const ok of ['example.com', 'login.example.co.uk', 'a-b.example.com']) {
