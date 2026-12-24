@@ -466,13 +466,12 @@ Android appends to the intent is not read. A `password` result answers `RESULT_O
 `QUERY_ALL_PACKAGES` and reads only the package that asks; a `<queries>` for browsers would leave out
 the apps of §7.4.
 
-**Codes, cards and identities** (D371). Specified here as far as decided; the spike below fixes the
-fields and the messages before the code.
+**Codes, cards and identities** (D371). Specified here as far as decided; the messages
+to the window are fixed before the code.
 
-- **Spike first.** On the A54, a debug build records which hints, HTML attributes and domains Chrome
-  gives the service for test pages with a code, a card and an identity, and with a card in a
-  cross-origin frame. It records no value and never ships. A type Chrome does not declare leaves the
-  phase on Android, recorded in a decision.
+- **Spike, done.** On the A54 (Android 16, Chrome 159), 2026-12-24: a throwaway service, never part of
+  this app, read test pages served on `http://localhost` and recorded no value. Every type stays in the
+  phase. "What Chrome declares", below, has the result.
 - **Fields.** Only one that declares its meaning, by hint or HTML `autocomplete`. The `autocomplete`
   names are those of `extension.md` §6.4. A code takes the hint `2faAppOTPCode`, never `smsOTPCode` or
   `emailOTPCode`; a card, the `creditCard*` hints; an identity, the `person*Name`, `emailAddress`,
@@ -483,8 +482,27 @@ fields and the messages before the code.
   exactly one signer, and the window names the site, or the app and its package.
 - **Card.** After the tap on a card, a second step names the site, or the app and its package, and the
   number's last four digits. It cannot be turned off.
-- **Frames.** A card never goes into a frame of another domain than the page's. If the structure does
-  not tell the two apart, the question goes back to the owner before any code.
+- **Frames.** A code, a card or an identity never goes into a frame of another domain than the page's.
+  The structure tells the two apart: on a site, the focused field's domain and scheme must equal those of
+  the `form` node above it, and only fields of that domain are filled. Without a `form` node that sets a
+  domain, nothing is filled.
+
+**What Chrome declares** (the spike):
+
+| What | In the structure |
+| --- | --- |
+| `autocomplete` | in `autofillHints`, one entry per token, as the page wrote it: `[section-a, billing, cc-number]`. There is no HTML attribute `autocomplete` |
+| Code, card, identity | each name tried arrives: `one-time-code`; `cc-name`, `cc-number`, `cc-exp`, `cc-exp-month`, `cc-exp-year`, `cc-csc`; `name`, `given-name`, `family-name`, `email`, `tel`, `street-address`, `postal-code`, `address-level2`, `bday`, `organization` |
+| A field with no `autocomplete` | `autofillHints` is `null`. The attributes `ua-autofill-hints` and `computed-autofill-hints` hold Chrome's own guess (`CREDIT_CARD_NUMBER`); they are never read, since nothing is guessed |
+| `maxlength` | the HTML attribute `maxlength`, `-1` when the page sets none; `getMaxTextLength()` is always `-1` |
+| `placeholder` | in the attribute `label`, on a field without a `<label>` |
+| `<select>` | the autofill type is a list, with its options |
+| Form | one `form` node, with the page's domain, and its fields as children, those of its frames included |
+| Field in a frame | the frame's own domain, on the field: another site, a subdomain, and a frame inside a frame all differ from the `form` node's. A frame of the page's own domain equals it, also inside another site's frame |
+| Field in a `sandbox` frame | the domain is the text `null`, which equals no page's |
+
+A domain carries no port, so a frame on another port of the page's host is not told apart. Not measured:
+a page on `https`, inputs outside any `<form>`, and other browsers.
 
 ## 9. Bridge (D290)
 
