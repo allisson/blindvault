@@ -78,7 +78,7 @@ class ProviderTest {
 
     /** The `requestJson` of a passkey request for `rpId`, as Credential Manager passes it; none for a password. */
     private fun requestJson(kind: RequestKind, rpId: String? = "example.com"): String? = when (kind) {
-        RequestKind.PASSWORD, RequestKind.FILL, RequestKind.CARD -> null
+        RequestKind.PASSWORD, RequestKind.FILL, RequestKind.CARD, RequestKind.IDENTITY -> null
         RequestKind.GET -> JSONObject().put("challenge", "AA").also { if (rpId != null) it.put("rpId", rpId) }.toString()
         RequestKind.CREATE -> JSONObject().put("challenge", "AA").put("rp", JSONObject().also { if (rpId != null) it.put("id", rpId) }).toString()
     }
@@ -362,17 +362,17 @@ class ProviderTest {
     // A card's autofill request (§8, D371, CRYPTO-INV-036)
 
     private val shapes = mapOf(
-        FillField.NUMBER to CardShape(null, 16, null),
-        FillField.CARDHOLDER to CardShape(null, null, null),
-        FillField.EXPIRY to CardShape("MM/YY", null, null),
-        FillField.EXPIRY_MONTH to CardShape("MM", null, listOf("Month", "1", "2", "2")),
-        FillField.CVV to CardShape(null, 4, null),
+        FillField.NUMBER to FieldShape(null, 16, null),
+        FillField.CARDHOLDER to FieldShape(null, null, null),
+        FillField.EXPIRY to FieldShape("MM/YY", null, null),
+        FillField.EXPIRY_MONTH to FieldShape("MM", null, listOf("Month", "1", "2", "2")),
+        FillField.CVV to FieldShape(null, 4, null),
     )
 
     private fun card(vararg values: Pair<String, Any>) = JSONObject().put("kind", "card").also { for ((k, v) in values) it.put(k, v) }
 
     private fun parseCard(
-        result: JSONObject, card: Map<FillField, CardShape> = shapes, caller: Caller = browser, kind: RequestKind = RequestKind.CARD,
+        result: JSONObject, card: Map<FillField, FieldShape> = shapes, caller: Caller = browser, kind: RequestKind = RequestKind.CARD,
     ) = parseCallerAnswer(result, kind, caller, emptySet(), null, allFields, card)
 
     @Test
@@ -420,6 +420,65 @@ class ProviderTest {
     fun aCardNeedsNoBindingAndNeverGoesToARefusedCaller() {
         assertNotNull(parseCard(card("cvv" to "123"), caller = app))
         assertNull(parseCard(card("cvv" to "123"), caller = Caller.Refused))
+    }
+
+    // An identity's autofill request (§8, D371, CRYPTO-INV-036)
+
+    private val identityShapes = mapOf(
+        FillField.NAME to FieldShape(null, 10, null),
+        FillField.BIRTH_DATE to FieldShape(null, null, null),
+        FillField.ADDRESS to FieldShape(null, null, null, multiline = true),
+        FillField.ADDRESS_LINE1 to FieldShape(null, null, null),
+        FillField.PHONE to FieldShape(null, null, listOf("1", "2", "2")),
+    )
+
+    private fun identity(vararg values: Pair<String, Any>) = JSONObject().put("kind", "identity").also { for ((k, v) in values) it.put(k, v) }
+
+    private fun parseIdentity(result: JSONObject, caller: Caller = browser, kind: RequestKind = RequestKind.IDENTITY) =
+        parseCallerAnswer(result, kind, caller, emptySet(), null, allFields, identityShapes)
+
+    @Test
+    fun anIdentityRequestNamesWhatEachFieldTakes() {
+        val asked = fillRequestOf(app, identityShapes.keys, identityShapes)!!
+        assertEquals(RequestKind.IDENTITY, asked.kind)
+        val fields = providerRequestFields(asked)
+        assertEquals(setOf("kind", "caller", "fields"), fields.keys().asSequence().toSet())
+        assertEquals("identity", fields.getString("kind"))
+        val list = fields.getJSONArray("fields")
+        assertEquals(listOf("name", "birthDate", "address", "addressLine1", "phone"), (0 until 5).map { list.getJSONObject(it).getString("field") })
+        assertEquals(true, list.getJSONObject(2).get("multiline"))
+        for (i in listOf(0, 1, 3, 4)) assertEquals(false, list.getJSONObject(i).has("multiline"))
+        assertNull(fillRequestOf(Caller.Refused, identityShapes.keys, identityShapes))
+        assertNull(fillRequestOf(app, setOf(FillField.NAME, FillField.CVV), identityShapes))
+        assertNull(providerRequestOf(RequestKind.IDENTITY, browser, "{}", hash))
+    }
+
+    @Test
+    fun anIdentityResultHasOnlyValuesItsFieldsTake() {
+        val answer = parseIdentity(identity("name" to "Ana Braga", "address" to "Rua A, 1\nRecife", "phone" to "1")) as CallerAnswer.Fill
+        assertEquals(mapOf(FillField.NAME to "Ana Braga", FillField.ADDRESS to "Rua A, 1\nRecife", FillField.PHONE to "1"), answer.values)
+        assertNotNull(parseIdentity(identity("birthDate" to "1990-05-04", "addressLine1" to "Rua A, 1")))
+        for (bad in listOf(
+            identity(), identity("name" to ""), identity("name" to "Ana Braga B"), identity("name" to "Ana\nB"), identity("name" to 7),
+            identity("addressLine1" to "Rua A\nRecife"), identity("addressLine1" to "Rua A\rRecife"), identity("birthDate" to "04/05/1990"),
+            identity("phone" to "2"), identity("phone" to "3"), identity("email" to "a@b.c"), identity("name" to "Ana", "email" to "a@b.c"),
+            identity("name" to "Ana", "pin" to "1234"),
+        )) assertNull("$bad", parseIdentity(bad))
+    }
+
+    @Test
+    fun anIdentityAnswersOnlyItsOwnRequest() {
+        val result = identity("name" to "Ana")
+        for (kind in RequestKind.entries - RequestKind.IDENTITY) assertNull("$kind", parseIdentity(result, kind = kind))
+        for (other in listOf(card("name" to "Ana"), card("cvv" to "123"), fill("password" to "p"), password())) assertNull("$other", parseIdentity(other))
+        assertNull(parseCard(identity("cvv" to "123")))
+        assertEquals(CallerAnswer.Cancelled, parseIdentity(JSONObject().put("kind", "cancelled")))
+    }
+
+    @Test
+    fun anIdentityNeedsNoBindingAndNeverGoesToARefusedCaller() {
+        assertNotNull(parseIdentity(identity("name" to "Ana"), caller = app))
+        assertNull(parseIdentity(identity("name" to "Ana"), caller = Caller.Refused))
     }
 
     // An autofill request (§8, D371)
@@ -864,9 +923,10 @@ class ProviderTest {
 
     @Test
     fun theWireNamesAreThoseOfTheDocument() {
-        assertEquals(listOf("get", "create", "password", "fill", "card"), RequestKind.entries.map { it.wire })
+        assertEquals(listOf("get", "create", "password", "fill", "card", "identity"), RequestKind.entries.map { it.wire })
         assertEquals(
-            listOf("userName", "password", "code", "number", "cardholder", "expiry", "expiryMonth", "expiryYear", "cvv"),
+            listOf("userName", "password", "code", "number", "cardholder", "expiry", "expiryMonth", "expiryYear", "cvv", "name", "firstName", "lastName", "email", "phone",
+                "birthDate", "address", "addressLine1"),
             FillField.entries.map { it.wire },
         )
         assertEquals(listOf("NotAllowedError", "InvalidStateError"), DomError.entries.map { it.wire })

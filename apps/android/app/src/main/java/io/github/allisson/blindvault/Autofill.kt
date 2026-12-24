@@ -1,5 +1,5 @@
 // The autofill service's decisions that need no Android object (android.md §8, D304, D371): the user name, password and
-// code fields of a structure, or a card's, who asks, and the requests the shell keeps for the provider window under a random token.
+// code fields of a structure, or a card's or an identity's, who asks, and the requests the shell keeps for the provider window under a random token.
 // Pure Kotlin, so the JVM tests run it as the app does. Nothing here reads, logs or stores a field's value.
 package io.github.allisson.blindvault
 
@@ -10,7 +10,7 @@ class StructureNode<T>(
     val textInput: Boolean,
     val focused: Boolean,
     val hints: List<String>,
-    /** The HTML `type` attribute, lowercase, or `null`. */
+    /** The HTML `type` attribute, lowercase, `textarea` for one, or `null`. */
     val htmlType: String?,
     /** The HTML `autocomplete` attribute, or `null`. */
     val htmlAutocomplete: String?,
@@ -47,18 +47,19 @@ class FieldNode<T>(
     val visible: Boolean,
 )
 
-/** The fields to fill, at least one of them, a login's or a card's (those with what each takes), and the domain they share. */
+/** The fields to fill, at least one of them, of one kind, a card's and an identity's with what each takes, and the domain they share. */
 class FoundFields<T>(
     val fields: Map<FillField, T>,
     val webDomain: String?,
     val webScheme: String?,
-    val card: Map<FillField, CardShape> = emptyMap(),
+    val shapes: Map<FillField, FieldShape> = emptyMap(),
 )
 
 // android.text.InputType, copied: its constants are not on the JVM the tests run on.
 private const val TYPE_MASK_CLASS = 0x0000000f
 private const val TYPE_MASK_VARIATION = 0x00000ff0
 private const val TYPE_CLASS_TEXT = 0x00000001
+private const val TYPE_TEXT_FLAG_MULTI_LINE = 0x00020000
 private const val VARIATION_NORMAL = 0x00000000
 private const val VARIATION_EMAIL_ADDRESS = 0x00000020
 private const val VARIATION_PASSWORD = 0x00000080
@@ -93,6 +94,28 @@ private val CARD_HINTS = mapOf(
     "creditcardexpirationyear" to FillField.EXPIRY_YEAR,
     "creditcardsecuritycode" to FillField.CVV,
 )
+
+/** The same for an identity's values (§8 "Identity fields"). */
+private val IDENTITY_TOKENS = mapOf(
+    "name" to FillField.NAME,
+    "given-name" to FillField.FIRST_NAME,
+    "family-name" to FillField.LAST_NAME,
+    "email" to FillField.EMAIL,
+    "tel" to FillField.PHONE,
+    "bday" to FillField.BIRTH_DATE,
+    "street-address" to FillField.ADDRESS,
+    "address-line1" to FillField.ADDRESS_LINE1,
+)
+private val IDENTITY_HINTS = mapOf(
+    "personname" to FillField.NAME,
+    "persongivenname" to FillField.FIRST_NAME,
+    "personfamilyname" to FillField.LAST_NAME,
+    "emailaddress" to FillField.EMAIL,
+    "phonenumber" to FillField.PHONE,
+    "streetaddress" to FillField.ADDRESS,
+)
+private val TOKENS = CARD_TOKENS + IDENTITY_TOKENS
+private val HINTS = CARD_HINTS + IDENTITY_HINTS
 
 /** The bounds of a list's options, the page's own text (§7.7). */
 private const val OPTIONS_MAX = 200
@@ -151,30 +174,37 @@ private fun isTextOrEmail(field: FieldNode<*>): Boolean =
     if (field.htmlType != null) field.htmlType == "text" || field.htmlType == "email"
     else textClass(field) && field.inputType and TYPE_MASK_VARIATION in TEXT_VARIATIONS
 
-/** The card's value the field declares, by one Android hint or its last `autocomplete` token (§8 "Card fields"). */
-private fun cardMeaning(field: FieldNode<*>): FillField? {
+/** The card's or identity's value the field declares, by one Android hint or its last `autocomplete` token (§8). */
+private fun meaningOf(field: FieldNode<*>): FillField? {
     val tokens = declared(field)
-    return tokens.mapNotNull { CARD_HINTS[it] }.distinct().singleOrNull()
-        ?: CARD_TOKENS[(if (tokens.lastOrNull() == "webauthn") tokens.dropLast(1) else tokens).lastOrNull()]
+    return tokens.mapNotNull { HINTS[it] }.distinct().singleOrNull()
+        ?: TOKENS[(if (tokens.lastOrNull() == "webauthn") tokens.dropLast(1) else tokens).lastOrNull()]
 }
 
-/** The card's value the field declares and can take, never one of a frame of another domain nor one the user cannot see. */
-private fun cardField(field: FieldNode<*>): FillField? {
-    val meaning = cardMeaning(field)?.takeIf { field.inPage && field.visible } ?: return null
+/**
+ * The card's or identity's value the field declares and can take, never one of a frame of another domain nor one the
+ * user cannot see.
+ */
+private fun declaredValue(field: FieldNode<*>): FillField? {
+    val meaning = meaningOf(field)?.takeIf { field.inPage && field.visible } ?: return null
     if (field.options != null) {
         return meaning.takeIf { field.options.size in 1..OPTIONS_MAX && field.options.all { it.length <= OPTION_LENGTH_MAX } }
     }
+    val card = meaning.kind == RequestKind.CARD
     val takes = when (field.htmlType) {
-        null, "text", "tel", "password" -> true
-        "number" -> meaning != FillField.CARDHOLDER && meaning != FillField.EXPIRY
+        null, "text", "tel" -> true
+        "password" -> card
+        "number" -> card && meaning != FillField.CARDHOLDER && meaning != FillField.EXPIRY
         "month" -> meaning == FillField.EXPIRY
+        "email", "textarea" -> !card
+        "date" -> meaning == FillField.BIRTH_DATE
         else -> false
     }
     return meaning.takeIf { takes }
 }
 
 /** What the field takes, from what it declares (`extension.md` §6.4). */
-private fun shapeOf(field: FieldNode<*>, meaning: FillField): CardShape {
+private fun shapeOf(field: FieldNode<*>, meaning: FillField): FieldShape {
     val format = when (meaning) {
         FillField.EXPIRY -> {
             val letters = field.placeholder?.let { YEAR_LETTERS.find(it) }?.value?.trim()
@@ -185,27 +215,43 @@ private fun shapeOf(field: FieldNode<*>, meaning: FillField): CardShape {
         FillField.EXPIRY_YEAR -> if (field.maxLength == 2) "YY" else "YYYY"
         else -> null
     }
-    return CardShape(format, field.maxLength.takeIf { field.options == null }, field.options)
+    val lines = field.htmlType == "textarea" ||
+        (field.htmlType == null && textClass(field) && field.inputType and TYPE_TEXT_FLAG_MULTI_LINE != 0)
+    val multiline = meaning == FillField.ADDRESS && field.options == null && lines
+    return FieldShape(format, field.maxLength.takeIf { field.options == null }, field.options, multiline)
 }
 
 /**
- * The fields of one request (§8 "Fields"): a login's, or a card's when the focused field is one or there is no login's.
- * Only among those of the focused field's domain, or of the first candidate's when none is focused, so nothing goes into
- * a frame of another domain; `null` when there is none.
+ * Whether the fields are a form that asks who the user is, not a sign-in: no current password, and an identity's value
+ * other than the email. Its email is the identity's, never a login's user name (§8 "Fields").
+ */
+private fun asksIdentity(scope: List<FieldNode<*>>): Boolean =
+    scope.none { isPassword(it) } &&
+        scope.any { field -> declaredValue(field).let { it?.kind == RequestKind.IDENTITY && it != FillField.EMAIL } }
+
+/**
+ * The fields of one request (§8 "Fields"): a card's or an identity's when the focused field is one, else a login's,
+ * else a card's, else an identity's. Only among those of the focused field's domain, or of the first candidate's when
+ * none is focused, so nothing goes into a frame of another domain; `null` when there is none.
  */
 fun <T> findFields(fields: List<FieldNode<T>>): FoundFields<T>? {
     val anchor = fields.firstOrNull { it.focused }
         ?: fields.firstOrNull { it.options == null && (isPassword(it) || isHintedUserName(it) || isCode(it)) }
-        ?: fields.firstOrNull { cardField(it) != null }
+        ?: fields.firstOrNull { declaredValue(it) != null }
         ?: return null
     val scope = fields.filter { it.webDomain == anchor.webDomain && it.webScheme == anchor.webScheme }
-    return if (cardField(anchor) != null) findCard(scope, anchor) else findLogin(scope, anchor) ?: findCard(scope, anchor)
+    val identity = asksIdentity(scope)
+    val focused = declaredValue(anchor)?.takeIf { it != FillField.EMAIL || identity }
+    if (focused != null) return findDeclared(scope, anchor, focused.kind)
+    return findLogin(scope, anchor, identity)
+        ?: findDeclared(scope, anchor, RequestKind.CARD)
+        ?: findDeclared(scope, anchor, RequestKind.IDENTITY).takeIf { identity }
 }
 
-/** The card's fields of `scope`, one per value: the focused one, else the first. */
-private fun <T> findCard(scope: List<FieldNode<T>>, anchor: FieldNode<T>): FoundFields<T>? {
+/** The fields of `scope` for a card's or an identity's values, one per value: the focused one, else the first. */
+private fun <T> findDeclared(scope: List<FieldNode<T>>, anchor: FieldNode<T>, kind: RequestKind): FoundFields<T>? {
     val found = LinkedHashMap<FillField, FieldNode<T>>()
-    for (field in listOf(anchor) + scope) cardField(field)?.let { found.putIfAbsent(it, field) }
+    for (field in listOf(anchor) + scope) declaredValue(field)?.takeIf { it.kind == kind }?.let { found.putIfAbsent(it, field) }
     if (found.isEmpty()) return null
     return FoundFields(
         found.mapValues { it.value.id }, anchor.webDomain, anchor.webScheme, found.mapValues { shapeOf(it.value, it.key) },
@@ -214,12 +260,14 @@ private fun <T> findCard(scope: List<FieldNode<T>>, anchor: FieldNode<T>): Found
 
 /**
  * The user name, password and code fields of `scope`; `null` when there is neither a password field, a code field nor a
- * user name field named by a hint.
+ * user name field named by a hint. On a form that `asksIdentity`, an email field is no user name.
  */
-private fun <T> findLogin(all: List<FieldNode<T>>, anchor: FieldNode<T>): FoundFields<T>? {
+private fun <T> findLogin(all: List<FieldNode<T>>, anchor: FieldNode<T>, asksIdentity: Boolean): FoundFields<T>? {
     val scope = all.filter { it.options == null }
     val first = scope.indexOfFirst { isPassword(it) }
-    val hinted = scope.firstOrNull { !isPassword(it) && isHintedUserName(it) }
+    val hinted = scope.firstOrNull {
+        !isPassword(it) && isHintedUserName(it) && !(asksIdentity && declaredValue(it) == FillField.EMAIL)
+    }
     val userName = hinted ?: scope.take(maxOf(first, 0)).lastOrNull { isTextOrEmail(it) && !declaresOther(it) }
     val code = anchor.takeIf { it.options == null && isCode(it) } ?: scope.firstOrNull { isCode(it) }
     val found = buildMap {
@@ -264,8 +312,8 @@ fun autofillCallerOf(
     return Caller.Browser(asked, packageName)
 }
 
-/** An autofill request the window serves: who asks, the fields to fill and, for a card, what each takes. */
-class PendingAutofill<T>(val caller: Caller, val fields: Map<FillField, T>, val card: Map<FillField, CardShape> = emptyMap())
+/** An autofill request the window serves: who asks, the fields to fill and, for a card or an identity, what each takes. */
+class PendingAutofill<T>(val caller: Caller, val fields: Map<FillField, T>, val shapes: Map<FillField, FieldShape> = emptyMap())
 
 /**
  * The autofill requests waiting for the window, each under a random token of 32 bytes the authentication intent

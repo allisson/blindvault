@@ -188,8 +188,10 @@ const en = {
     cardsTitle: 'Fill a card',
     noCards: 'No card in the vault can fill this form.',
     cardIntroApp: 'The app gets the card’s data. Check that this is the app you mean.',
-    cardLeft: 'Stays empty: {fields}. The field does not take the value.',
+    staysEmpty: 'Stays empty: {fields}. The field does not take the value.',
     otherCard: 'Choose another card',
+    identitiesTitle: 'Fill an identity',
+    noIdentities: 'No identity in the vault can fill this form.',
     passwordUnbound:
       '{app} is not linked to this login’s addresses ({domains}). Pick another login, or cancel.',
     passwordNoDomain:
@@ -1919,8 +1921,10 @@ const ptBR: Messages = {
     cardsTitle: 'Preencher um cartão',
     noCards: 'Nenhum cartão do cofre pode preencher este formulário.',
     cardIntroApp: 'O app recebe os dados do cartão. Confira se é o app que você quer.',
-    cardLeft: 'Fica vazio: {fields}. O campo não aceita o valor.',
+    staysEmpty: 'Fica vazio: {fields}. O campo não aceita o valor.',
     otherCard: 'Escolher outro cartão',
+    identitiesTitle: 'Preencher uma identidade',
+    noIdentities: 'Nenhuma identidade do cofre pode preencher este formulário.',
     passwordUnbound:
       '{app} não está vinculado aos endereços deste login ({domains}). Escolha outro login ou cancele.',
     passwordNoDomain:

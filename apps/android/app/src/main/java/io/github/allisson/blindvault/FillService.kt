@@ -1,6 +1,6 @@
 // The autofill service (android.md §8, D304): it holds no session, so it cannot know what the vault holds. For a
-// structure with a login's or a card's fields, it answers one BlindVault dataset whose authentication opens
-// ProviderActivity, which unlocks, lists the logins or cards and fills the fields on the user's tap. Who asks and which
+// structure with a login's, a card's or an identity's fields, it answers one BlindVault dataset whose authentication opens
+// ProviderActivity, which unlocks, lists the items and fills the fields on the user's tap. Who asks and which
 // fields stay here, under a random token the intent's data carries; the structure Android appends to that intent
 // is never read. Nothing is read from the vault, logged or stored here.
 package io.github.allisson.blindvault
@@ -56,7 +56,7 @@ fun filledDataset(context: Context, pending: PendingAutofill<AutofillId>, values
     for ((field, id) in pending.fields) {
         val text = values[field] ?: continue
         // A list takes the index of the option the shell checked is there once.
-        val value = pending.card[field]?.options?.let { AutofillValue.forList(it.indexOf(text)) } ?: AutofillValue.forText(text)
+        val value = pending.shapes[field]?.options?.let { AutofillValue.forList(it.indexOf(text)) } ?: AutofillValue.forText(text)
         dataset.setField(id, Field.Builder().setValue(value).build())
     }
     return dataset.build()
@@ -70,7 +70,11 @@ private fun nodeOf(node: AssistStructure.ViewNode): StructureNode<AutofillId> {
         textInput = node.autofillType == View.AUTOFILL_TYPE_TEXT,
         focused = node.isFocused,
         hints = node.autofillHints?.toList() ?: emptyList(),
-        htmlType = if (html?.tag.equals("input", ignoreCase = true)) attribute("type")?.lowercase() ?: "text" else null,
+        htmlType = when (html?.tag?.lowercase()) {
+            "input" -> attribute("type")?.lowercase() ?: "text"
+            "textarea" -> "textarea"
+            else -> null
+        },
         htmlAutocomplete = attribute("autocomplete"),
         inputType = node.inputType,
         webDomain = node.webDomain,
@@ -101,7 +105,7 @@ class FillService : AutofillService() {
         ) { origin -> CallingAppInfo(packageName, signing!!, origin).getOrigin(Allowlist.browsers(this)) }
         if (!servesCaller(caller)) return callback.onSuccess(null)
 
-        val token = autofillRequests.put(PendingAutofill(caller, found.fields, found.card))
+        val token = autofillRequests.put(PendingAutofill(caller, found.fields, found.shapes))
         val intent = PendingIntent.getActivity(
             this,
             requestCodes.incrementAndGet(),

@@ -66,7 +66,17 @@ export type ProviderRequest =
   /** An autofill request: the fields the shell found (§8, D371). */
   | { readonly kind: 'fill'; readonly caller: Caller; readonly fields: readonly FillField[] }
   /** A card's autofill request: the fields, each with what it takes (§8, D371). */
-  | { readonly kind: 'card'; readonly caller: Caller; readonly fields: readonly CardAsked[] };
+  | {
+      readonly kind: 'card';
+      readonly caller: Caller;
+      readonly fields: readonly DeclaredAsked<CardAskedField>[];
+    }
+  /** An identity's, the same way (§8, D371). */
+  | {
+      readonly kind: 'identity';
+      readonly caller: Caller;
+      readonly fields: readonly DeclaredAsked<IdentityAskedField>[];
+    };
 
 const FILL_FIELDS = ['userName', 'password', 'code'] as const;
 export type FillField = (typeof FILL_FIELDS)[number];
@@ -84,21 +94,40 @@ const CARD_FORMATS = {
   cvv: [],
 } as const;
 export type CardAskedField = keyof typeof CARD_FORMATS;
+/** An identity's: none declares a format. */
+const IDENTITY_FORMATS = {
+  name: [],
+  firstName: [],
+  lastName: [],
+  email: [],
+  phone: [],
+  birthDate: [],
+  address: [],
+  addressLine1: [],
+} as const;
+export type IdentityAskedField = keyof typeof IDENTITY_FORMATS;
 const OPTIONS_MAX = 200;
 const OPTION_LENGTH_MAX = 200;
 
-/** A card's field of the page or app, with what it takes (§7.7). */
-export interface CardAsked {
-  readonly field: CardAskedField;
+/** A card's or an identity's field of the page or app, with what it takes (§7.7). */
+export interface DeclaredAsked<F extends string = CardAskedField | IdentityAskedField> {
+  readonly field: F;
   readonly format?: string;
   readonly maxLength?: number;
   /** A list's options, one of which is the answer. */
   readonly options?: readonly string[];
+  /** An address may have several lines. */
+  readonly multiline?: true;
 }
 
 /** A card request's values, for its fields only (§7.7, D371). */
 export type CardResult = { readonly kind: 'card' } & Partial<
   Readonly<Record<CardAskedField, string>>
+>;
+
+/** An identity request's values, for its fields only (§7.7, D371). */
+export type IdentityResult = { readonly kind: 'identity' } & Partial<
+  Readonly<Record<IdentityAskedField, string>>
 >;
 
 export interface PasswordResult {
@@ -107,9 +136,14 @@ export interface PasswordResult {
   readonly password: string;
 }
 
-/** How the window ends a request: the extension's results, a password, a login's or a card's values, or the user's cancellation. */
+/** How the window ends a request: the extension's results, a password, the values of a login, a card or an identity, or the user's cancellation. */
 export type ProviderOutcome =
-  PasskeyResult | PasswordResult | FillResult | CardResult | { readonly kind: 'cancelled' };
+  | PasskeyResult
+  | PasswordResult
+  | FillResult
+  | CardResult
+  | IdentityResult
+  | { readonly kind: 'cancelled' };
 
 type WithoutClientData<T> = T extends { readonly clientDataJSON: string }
   ? Omit<T, 'clientDataJSON'>
@@ -237,15 +271,25 @@ export function apkKeyHashOrigin(certSha256: string): string {
   return `android:apk-key-hash:${toBase64url(bytes)}`;
 }
 
-/** One of a card request's fields, or `undefined` when a key is missing, unknown or out of range. */
-function cardAsked(value: unknown): CardAsked | undefined {
+/**
+ * One of a card or identity request's fields, `known` with their formats, or `undefined` when a key is
+ * missing, unknown or out of range.
+ */
+function declaredAsked<F extends string>(
+  value: unknown,
+  known: Readonly<Record<F, readonly string[]>>,
+): DeclaredAsked<F> | undefined {
   if (!plain(value) || typeof value.field !== 'string') return undefined;
-  if (!Object.hasOwn(CARD_FORMATS, value.field)) return undefined;
-  const field = value.field as CardAskedField;
+  if (!Object.hasOwn(known, value.field)) return undefined;
   const { format, maxLength, options } = value;
-  const formats: readonly unknown[] = CARD_FORMATS[field];
-  const keys = ['field', 'format', 'maxLength', 'options'].filter((k) => Object.hasOwn(value, k));
+  const formats: readonly unknown[] = known[value.field as F];
+  const keys = ['field', 'format', 'maxLength', 'options', 'multiline'].filter((k) =>
+    Object.hasOwn(value, k),
+  );
   if (!hasKeys(value, keys)) return undefined;
+  if ('multiline' in value && !(value.multiline === true && value.field === 'address')) {
+    return undefined;
+  }
   if (formats.length === 0 ? 'format' in value : !formats.includes(format)) return undefined;
   if ('maxLength' in value && !(Number.isSafeInteger(maxLength) && Number(maxLength) >= 0)) {
     return undefined;
@@ -258,7 +302,18 @@ function cardAsked(value: unknown): CardAsked | undefined {
       return undefined;
     }
   }
-  return value as unknown as CardAsked;
+  return value as unknown as DeclaredAsked<F>;
+}
+
+/** The fields of a card or identity request: each one well formed, none twice, at least one. */
+function allAsked<F extends string>(
+  fields: unknown,
+  known: Readonly<Record<F, readonly string[]>>,
+): DeclaredAsked<F>[] | undefined {
+  if (!Array.isArray(fields)) return undefined;
+  const asked = fields.map((f) => declaredAsked(f, known)).filter((f) => f !== undefined);
+  if (asked.length === 0 || asked.length !== fields.length) return undefined;
+  return new Set(asked.map((f) => f.field)).size === asked.length ? asked : undefined;
 }
 
 /**
@@ -283,15 +338,14 @@ export function parseProviderRequest(answer: ShellAnswer): ProviderRequest | und
     if (known.length === 0 || known.length !== asked.length) return undefined;
     return { kind: 'fill', caller, fields: known };
   }
-  if (kind === 'card') {
-    if (!hasKeys(fields, ['kind', 'caller', 'fields']) || !Array.isArray(fields.fields)) {
-      return undefined;
+  if (kind === 'card' || kind === 'identity') {
+    if (!hasKeys(fields, ['kind', 'caller', 'fields'])) return undefined;
+    if (kind === 'card') {
+      const asked = allAsked(fields.fields, CARD_FORMATS);
+      return asked && { kind, caller, fields: asked };
     }
-    const asked = (fields.fields as unknown[]).map(cardAsked).filter((f) => f !== undefined);
-    // Each one well formed, none twice, at least one.
-    if (asked.length === 0 || asked.length !== fields.fields.length) return undefined;
-    if (new Set(asked.map((f) => f.field)).size !== asked.length) return undefined;
-    return { kind: 'card', caller, fields: asked };
+    const asked = allAsked(fields.fields, IDENTITY_FORMATS);
+    return asked && { kind, caller, fields: asked };
   }
   if (kind !== 'create' && kind !== 'get') return undefined;
   const browser = caller.kind === 'browser';

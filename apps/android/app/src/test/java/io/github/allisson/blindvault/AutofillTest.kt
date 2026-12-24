@@ -207,11 +207,11 @@ class AutofillTest {
         )
         assertEquals(
             mapOf(
-                FillField.NUMBER to CardShape(null, 19, null), FillField.CARDHOLDER to CardShape(null, null, null),
-                FillField.EXPIRY_MONTH to CardShape("MM", null, listOf("Month", "01", "02")),
-                FillField.EXPIRY_YEAR to CardShape("YY", 2, null), FillField.CVV to CardShape(null, 4, null),
+                FillField.NUMBER to FieldShape(null, 19, null), FillField.CARDHOLDER to FieldShape(null, null, null),
+                FillField.EXPIRY_MONTH to FieldShape("MM", null, listOf("Month", "01", "02")),
+                FillField.EXPIRY_YEAR to FieldShape("YY", 2, null), FillField.CVV to FieldShape(null, 4, null),
             ),
-            found.card,
+            found.shapes,
         )
         assertEquals("example.com", found.webDomain)
         // An app's own fields.
@@ -225,14 +225,14 @@ class AutofillTest {
     @Test
     fun theExpirysFormatIsWhatTheFieldDeclares() {
         fun format(type: String = "text", maxLength: Int? = null, placeholder: String? = null) =
-            find(page(input("e", "cc-exp", type = type, maxLength = maxLength, placeholder = placeholder)))!!.card[FillField.EXPIRY]!!.format
+            find(page(input("e", "cc-exp", type = type, maxLength = maxLength, placeholder = placeholder)))!!.shapes[FillField.EXPIRY]!!.format
         assertEquals("MM/YY", format())
         assertEquals("MM/YY", format(maxLength = 5))
         assertEquals("MM/YYYY", format(maxLength = 7))
         assertEquals("MM/YYYY", format(placeholder = "MM / AAAA "))
         assertEquals("MM/YY", format(maxLength = 7, placeholder = "mm/yy"))
         assertEquals("YYYY-MM", format(type = "month"))
-        assertEquals("YYYY", find(page(input("y", "cc-exp-year")))!!.card[FillField.EXPIRY_YEAR]!!.format)
+        assertEquals("YYYY", find(page(input("y", "cc-exp-year")))!!.shapes[FillField.EXPIRY_YEAR]!!.format)
     }
 
     @Test
@@ -245,10 +245,10 @@ class AutofillTest {
         )!!
         for (focused in listOf("u", "p", "x", "")) {
             assertEquals(focused, setOf(FillField.USER_NAME, FillField.PASSWORD), checkout(focused).fields.keys)
-            assertEquals(focused, emptyMap<FillField, CardShape>(), checkout(focused).card)
+            assertEquals(focused, emptyMap<FillField, FieldShape>(), checkout(focused).shapes)
         }
         assertEquals(setOf(FillField.NUMBER), checkout("n").fields.keys)
-        assertEquals(setOf(FillField.NUMBER), checkout("n").card.keys)
+        assertEquals(setOf(FillField.NUMBER), checkout("n").shapes.keys)
     }
 
     @Test
@@ -284,6 +284,112 @@ class AutofillTest {
         }
         assertNull(find(page(input("n", "cc-number", scheme = "http", focused = true))))
         assertNull(find(input("n", "cc-number", focused = true)))
+    }
+
+    // An identity's fields (D371, CRYPTO-INV-036)
+
+    @Test
+    fun anIdentitysDeclaredFieldsAreFoundWithWhatEachTakes() {
+        val found = find(
+            page(
+                input("n", "section-a", "shipping", "Name", maxLength = 40), input("g", "given-name"), input("f", "family-name"),
+                input("e", "email", type = "email"), input("t", "home", "tel", type = "tel"), input("b", "bday", type = "date"),
+                input("a", "street-address", type = "textarea"), input("l", "address-line1"),
+            ),
+        )!!
+        val plain = FieldShape(null, null, null)
+        assertEquals(
+            mapOf(
+                FillField.NAME to "n", FillField.FIRST_NAME to "g", FillField.LAST_NAME to "f", FillField.EMAIL to "e",
+                FillField.PHONE to "t", FillField.BIRTH_DATE to "b", FillField.ADDRESS to "a", FillField.ADDRESS_LINE1 to "l",
+            ),
+            found.fields,
+        )
+        assertEquals(found.fields.mapValues { plain } + (FillField.NAME to FieldShape(null, 40, null)) + (FillField.ADDRESS to plain.copy(multiline = true)), found.shapes)
+        // An app's own fields: several lines only when its input type says so.
+        val multiLine = text or 0x20000
+        val app = find(
+            node("n", hints = listOf("personName"), inputType = text), node("g", hints = listOf("personGivenName"), inputType = text),
+            node("f", hints = listOf("personFamilyName"), inputType = text), node("e", hints = listOf("emailAddress"), inputType = email),
+            node("t", hints = listOf("phoneNumber"), inputType = 0x03), node("a", hints = listOf("streetAddress"), inputType = multiLine),
+        )!!
+        assertEquals(
+            mapOf(
+                FillField.NAME to "n", FillField.FIRST_NAME to "g", FillField.LAST_NAME to "f", FillField.EMAIL to "e",
+                FillField.PHONE to "t", FillField.ADDRESS to "a",
+            ),
+            app.fields,
+        )
+        assertEquals(true, app.shapes[FillField.ADDRESS]!!.multiline)
+        for (one in listOf(node("a", hints = listOf("streetAddress"), inputType = text), page(input("a", "street-address")), page(select("a", "street-address", options = listOf("x"))))) {
+            assertEquals(false, find(one)!!.shapes[FillField.ADDRESS]!!.multiline)
+        }
+        assertEquals(false, find(page(input("l", "address-line1", type = "textarea")))!!.shapes[FillField.ADDRESS_LINE1]!!.multiline)
+    }
+
+    @Test
+    fun anEmailIsTheIdentitysOnlyOnAFormThatIsNoSignIn() {
+        val login = setOf(FillField.USER_NAME)
+        // Alone, or with a password: a sign-in, wherever the focus is.
+        assertEquals(login, find(page(input("e", "email", type = "email", focused = true)))!!.fields.keys)
+        assertEquals(login, find(node("e", hints = listOf("emailAddress"), inputType = email, focused = true))!!.fields.keys)
+        val both = find(page(input("e", "email", focused = true), input("n", "name"), input("p", type = "password")))!!
+        assertEquals(mapOf(FillField.USER_NAME to "e", FillField.PASSWORD to "p"), both.fields)
+        // With a name and no current password: a sign-up or a checkout.
+        for (focused in listOf("e", "n", "x", "")) {
+            val found = find(
+                page(
+                    input("x", focused = focused == "x"), input("e", "email", focused = focused == "e"), input("n", "name", focused = focused == "n"),
+                    input("new", "new-password", type = "password"),
+                ),
+            )!!
+            assertEquals(focused, mapOf(FillField.EMAIL to "e", FillField.NAME to "n"), found.fields)
+        }
+        // A user name by its own name stays a login's.
+        assertEquals(mapOf(FillField.USER_NAME to "u"), find(page(input("e", "email"), input("u", "username", focused = true), input("n", "name")))!!.fields)
+    }
+
+    @Test
+    fun aRequestIsForOneKindOfItem() {
+        fun checkout(focused: String) = find(
+            page(
+                input("t", "tel", focused = focused == "t"), input("n", "cc-number", focused = focused == "n"),
+                input("p", type = "password", focused = focused == "p"), input("x", focused = focused == "x"),
+            ),
+        )!!.fields.keys
+        assertEquals(setOf(FillField.PHONE), checkout("t"))
+        assertEquals(setOf(FillField.NUMBER), checkout("n"))
+        // The text field before the password is its user name (D304).
+        for (focused in listOf("p", "x", "")) assertEquals(focused, true, FillField.PASSWORD in checkout(focused) && FillField.PHONE !in checkout(focused))
+        assertEquals(setOf(FillField.NUMBER), find(page(input("t", "tel"), input("n", "cc-number"), input("x", focused = true)))!!.fields.keys)
+    }
+
+    @Test
+    fun anIdentityGoesOnlyIntoADeclaredVisibleFieldThatCanHoldIt() {
+        assertNull(find(page(input("name", placeholder = "Full name"), input("phone", type = "tel"))))
+        for (other in listOf("organization", "postal-code", "address-level2", "address-line2", "country", "additional-name", "bday-day", "tel-national", "nickname")) {
+            assertNull(other, find(page(input("o", other))))
+        }
+        for (hint in listOf("personMiddleName", "postalCode", "smsOTPCode")) assertNull(hint, find(node("o", hints = listOf(hint), inputType = text)))
+        assertNull(find(page(input("n", "name", "shipping"))))
+        assertNull(find(page(input("n", "name", visible = false))))
+        for (type in listOf("hidden", "checkbox", "password", "number", "date", "month")) assertNull(type, find(page(input("n", "name", type = type, focused = true)))?.fields?.get(FillField.NAME))
+        assertNull(find(page(select("n", "name", options = emptyList()))))
+        assertNull(find(node("n", hints = listOf("personName", "phoneNumber"), inputType = text)))
+        assertEquals("b", find(page(input("a", "tel", visible = false), input("b", "tel")))!!.fields[FillField.PHONE])
+        assertEquals("b", find(page(input("a", "tel"), input("b", "tel", focused = true)))!!.fields[FillField.PHONE])
+    }
+
+    @Test
+    fun anIdentityNeverGoesIntoAFrameOfAnotherDomain() {
+        for (domain in listOf("ads.example", "www.example.com", "null")) {
+            assertNull(domain, find(page(input("n", "name", domain = domain, focused = true))))
+            assertNull(domain, find(page(input("x", focused = true), input("n", "name", domain = domain))))
+            val own = find(page(input("n", "name", focused = true), input("t", "tel", domain = domain)))!!
+            assertEquals(domain, mapOf(FillField.NAME to "n"), own.fields)
+        }
+        assertNull(find(page(input("n", "name", scheme = "http", focused = true))))
+        assertNull(find(input("n", "name", focused = true)))
     }
 
     @Test
