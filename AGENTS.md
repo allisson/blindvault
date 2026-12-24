@@ -109,7 +109,7 @@ Never:
 - persist plaintext vault contents, keys or recovery material, including for debugging;
 - log keys, secrets, recovery phrases or decrypted item contents;
 - add telemetry, analytics or any network call that could carry vault data;
-- add a backend or relay server to simplify sync (an optional signaling relay is planned only after v1, see D12);
+- add a backend or relay server to simplify sync (the signaling relay is the only one: optional, off by default, chosen by the user, never given vault data, see D12 and D348);
 - silently change the key hierarchy, AAD layout, record format or `.bvault` format;
 - weaken or delete a security check or test to make another test pass;
 - transfer any key material before SAS confirmation during pairing.
