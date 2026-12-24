@@ -750,6 +750,22 @@ export function Notice({
   );
 }
 
+/**
+ * What an action answered: a `Notice` a screen reader announces and a long list does not hide. Kept
+ * mounted while it says nothing, since a live region added with its text may not be announced.
+ */
+export function LiveNotice({ children }: { readonly children: string | undefined }) {
+  const at = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (children !== undefined) at.current?.scrollIntoView({ block: 'nearest' });
+  }, [children]);
+  return (
+    <div ref={at} role="status" className={children === undefined ? 'sr-only' : ''}>
+      {children === undefined ? null : <Notice>{children}</Notice>}
+    </div>
+  );
+}
+
 /** An error that names what went wrong, in a box of the danger tone (D315). */
 export function Alert({ className = '', ...props }: ComponentProps<'div'>) {
   return (

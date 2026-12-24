@@ -47,6 +47,8 @@ export const ONLY: Readonly<Record<string, readonly string[]>> = Object.fromEntr
     'import',
     'item',
     'locking',
+    'provider-cards-none',
+    'provider-identities-none',
     'ready',
     'relay-card-off',
     'relay-card-on',

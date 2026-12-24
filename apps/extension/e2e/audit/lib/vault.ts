@@ -42,6 +42,23 @@ export async function createVault(d: Driver, host: Tab): Promise<void> {
   await waitGone(d, host, tid('ready'));
 }
 
+/** A new item of `template`, its `fields` by their labels in English. */
+export async function newItem(
+  d: Driver,
+  host: Tab,
+  template: string,
+  title: string,
+  fields: Readonly<Record<string, string>>,
+): Promise<void> {
+  await d.click(host, button('New item'));
+  await d.click(host, button(template));
+  await waitFor(d, host, tid('item-title'));
+  await d.fill(host, tid('item-title'), title);
+  for (const [name, value] of Object.entries(fields)) await d.fill(host, field(name), value);
+  await d.click(host, button('Save'));
+  await waitFor(d, host, `xpath=//h1[normalize-space(.)='${title}']`);
+}
+
 export async function newLogin(
   d: Driver,
   host: Tab,

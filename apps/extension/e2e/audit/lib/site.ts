@@ -40,6 +40,19 @@ const CALLS = `
   });
 `;
 
+/** The pages that declare a card's or an identity's fields (D371); each leaves one that cannot fit. */
+const CARD = `<label>Card number <input autocomplete="cc-number"></label>
+  <label>Expiry <input autocomplete="cc-exp" maxlength="4"></label>
+  <label>Security code <input autocomplete="cc-csc"></label>`;
+const IDENTITY = `<label>Name <input autocomplete="name"></label>
+  <label>Email <input type="email" autocomplete="email"></label>
+  <label>Address <input autocomplete="address-line1"></label>`;
+const FORMS: Readonly<Record<string, string>> = {
+  '/pay': `<title>Pay</title><form>${CARD}</form>`,
+  '/sign-up': `<title>Sign up</title><form>${IDENTITY}</form>`,
+  '/checkout': `<title>Checkout</title><form>${IDENTITY}${CARD}</form>`,
+};
+
 export interface Site {
   /** `https://site.test:<port>`. */
   readonly origin: string;
@@ -79,12 +92,13 @@ export async function serveSite(): Promise<Site> {
     const body =
       host === FRAME_HOST
         ? `<p>ad</p><script>${CALLS}</script>`
-        : `<title>Harbor Credit Union</title>
+        : (FORMS[request.url ?? ''] ??
+          `<title>Harbor Credit Union</title>
            <form><label>Email <input name="email" type="email"></label>
            <label>Password <input name="pass" type="password"></label></form>
            <iframe src="https://${FRAME_HOST}:${String(port)}/frame"
              allow="publickey-credentials-create *; publickey-credentials-get *"></iframe>
-           <script>${CALLS}</script>`;
+           <script>${CALLS}</script>`);
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     response.end(`<!doctype html><html lang="en"><body>${body}</body></html>`);
   });

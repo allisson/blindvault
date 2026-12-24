@@ -340,7 +340,8 @@ first of the frame.
 - a `<select>` takes the one option whose value or text equals the value, a month or a year compared as
   a number, and a year by its last two digits when the option has two;
 - a value longer than the field's `maxlength`, or with no such option, is not written. The popup names
-  the fields left empty.
+  the fields left empty, under the search box, scrolled into view and in a status a screen reader
+  announces, as it does with the reason of a refused fill.
 
 **Popup.** `matches` probes the page (§6.1 step 5). When it declares a field of the table, the popup
 lists the vault's cards or identities below the matching logins, the favorites first. The search box

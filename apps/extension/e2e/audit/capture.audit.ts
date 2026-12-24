@@ -5,7 +5,8 @@
 // shows are D318's. Each state is captured with axe and the DOM checks of the web's audit into
 // apps/extension/audit-results/, beside the prototype's artboard by sheets.audit.ts. A state a run
 // cannot reach is a line of skips.jsonl, with why; nothing here asserts what a screen looks like.
-// `pnpm --filter @blindvault/extension audit:capture`, outside the test run.
+// `pnpm --filter @blindvault/extension audit:capture`, outside the test run. AUDIT_ONLY=fill takes
+// the popup's cards and identities (D371) alone.
 
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,7 +33,7 @@ import {
 import { firefox } from './lib/firefox';
 import { CONFIRM, DEBUG, HOST, OUT, POPUP, RUNS, type Run, type Size, THEMES } from './lib/env';
 import { type Site, serveSite } from './lib/site';
-import { createVault, newLogin } from './lib/vault';
+import { createVault, newItem, newLogin } from './lib/vault';
 
 test.setTimeout(900_000);
 
@@ -125,9 +126,77 @@ function result(): string | undefined {
   return document.documentElement.dataset.result;
 }
 
+/** The popup over pages that declare a card's or an identity's fields (extension.md §6.4, D371). */
+async function filling(c: Capture, site: Site, host: Tab): Promise<void> {
+  const { d } = c;
+  const over = async (path: string) => {
+    const page = c.track(await d.open(`${site.origin}${path}`));
+    return { page, popup: c.track(await d.openBehind(d.page('popup.html'), page)) };
+  };
+  const ready = await c.part(['popup-cards', 'popup-identities', 'popup-checkout'], async () => {
+    await newItem(d, host, 'Payment card', 'Everyday Visa', {
+      Cardholder: 'ANA LIMA',
+      'Card number': '4242 4242 4242 4242',
+      Expiry: '2028-08',
+      'Security code': '012',
+    });
+    await newItem(d, host, 'Payment card', 'Joint account card for groceries and the school', {
+      'Card number': '5555 5555 5555 4444',
+    });
+    await newItem(d, host, 'Identity', 'Personal', {
+      'First name': 'Ana',
+      'Last name': 'Lima',
+      Email: 'ana@example.com',
+      Phone: '+55 11 91234-5678',
+      'Date of birth': '1990-05-17',
+      Address: 'Rua A, 1, São Paulo',
+    });
+    await d.click(host, button('All items'));
+  });
+  if (!ready) return;
+  await c.part(['popup-cards', 'popup-card-ask', 'popup-card-left'], async () => {
+    const { page, popup } = await over('/pay');
+    await waitFor(d, popup, tid('popup-cards'));
+    await c.snap(popup, 'popup-cards', POPUP);
+    await d.click(popup, `${tid('popup-cards')} li:first-child [data-card]`);
+    await waitFor(d, popup, tid('popup-card-ask'));
+    await c.snap(popup, 'popup-card-ask', POPUP);
+    await d.click(popup, button('Fill', 'popup-card-ask'));
+    await waitFor(d, popup, '[role="note"]');
+    await c.snap(popup, 'popup-card-left', POPUP);
+    await d.close(popup);
+    await d.close(page);
+  });
+  await c.part(['popup-identities'], async () => {
+    const { page, popup } = await over('/sign-up');
+    await waitFor(d, popup, tid('popup-identities'));
+    await c.snap(popup, 'popup-identities', POPUP);
+    await d.close(popup);
+    await d.close(page);
+  });
+  await c.part(['popup-checkout', 'popup-search-all'], async () => {
+    const { page, popup } = await over('/checkout');
+    await waitFor(d, popup, tid('popup-identities'));
+    await c.snap(popup, 'popup-checkout', POPUP);
+    await d.fill(popup, 'input[type="search"]', 'a');
+    await pause(300);
+    await c.snap(popup, 'popup-search-all', POPUP);
+    await d.close(popup);
+    await d.close(page);
+  });
+}
+
 async function capture(c: Capture, site: Site): Promise<void> {
   const { d } = c;
   const popupUrl = d.page('popup.html');
+
+  if (process.env.AUDIT_ONLY === 'fill') {
+    const host = c.track(await d.open(d.page('index.html')));
+    await createVault(d, host);
+    await newLogin(d, host, 'Harbor Credit Union', `${site.origin}/login`);
+    await filling(c, site, host);
+    return;
+  }
   const login = `${site.origin}/login`;
 
   await c.part(['popup-locked'], async () => {
@@ -222,6 +291,8 @@ async function capture(c: Capture, site: Site): Promise<void> {
     await c.snap(popup, 'popup-copied', POPUP, 'Popup-sem-login');
     await d.close(popup);
   });
+
+  await filling(c, site, host);
 
   const passkeys = await c.part(['confirm-none', 'confirm-create', 'confirm-get'], async () => {
     // The session host registers the passkey scripts once unlocked: a new load of the page runs them.
