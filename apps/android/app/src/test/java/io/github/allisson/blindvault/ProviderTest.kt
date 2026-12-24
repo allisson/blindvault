@@ -78,7 +78,7 @@ class ProviderTest {
 
     /** The `requestJson` of a passkey request for `rpId`, as Credential Manager passes it; none for a password. */
     private fun requestJson(kind: RequestKind, rpId: String? = "example.com"): String? = when (kind) {
-        RequestKind.PASSWORD, RequestKind.FILL -> null
+        RequestKind.PASSWORD, RequestKind.FILL, RequestKind.CARD -> null
         RequestKind.GET -> JSONObject().put("challenge", "AA").also { if (rpId != null) it.put("rpId", rpId) }.toString()
         RequestKind.CREATE -> JSONObject().put("challenge", "AA").put("rp", JSONObject().also { if (rpId != null) it.put("id", rpId) }).toString()
     }
@@ -357,6 +357,69 @@ class ProviderTest {
             refused(password(userName = value), RequestKind.PASSWORD, browser)
             refused(password(password = value), RequestKind.PASSWORD, browser)
         }
+    }
+
+    // A card's autofill request (§8, D371, CRYPTO-INV-036)
+
+    private val shapes = mapOf(
+        FillField.NUMBER to CardShape(null, 16, null),
+        FillField.CARDHOLDER to CardShape(null, null, null),
+        FillField.EXPIRY to CardShape("MM/YY", null, null),
+        FillField.EXPIRY_MONTH to CardShape("MM", null, listOf("Month", "1", "2", "2")),
+        FillField.CVV to CardShape(null, 4, null),
+    )
+
+    private fun card(vararg values: Pair<String, Any>) = JSONObject().put("kind", "card").also { for ((k, v) in values) it.put(k, v) }
+
+    private fun parseCard(
+        result: JSONObject, card: Map<FillField, CardShape> = shapes, caller: Caller = browser, kind: RequestKind = RequestKind.CARD,
+    ) = parseCallerAnswer(result, kind, caller, emptySet(), null, allFields, card)
+
+    @Test
+    fun aCardRequestNamesWhatEachFieldTakes() {
+        val asked = fillRequestOf(browser, shapes.keys, shapes)!!
+        assertEquals(RequestKind.CARD, asked.kind)
+        val fields = providerRequestFields(asked)
+        assertEquals(setOf("kind", "caller", "fields"), fields.keys().asSequence().toSet())
+        assertEquals("card", fields.getString("kind"))
+        val list = fields.getJSONArray("fields")
+        assertEquals(5, list.length())
+        assertEquals("number", list.getJSONObject(0).getString("field"))
+        assertEquals(16, list.getJSONObject(0).getInt("maxLength"))
+        assertEquals(setOf("field"), list.getJSONObject(1).keys().asSequence().toSet())
+        assertEquals("MM/YY", list.getJSONObject(2).getString("format"))
+        assertEquals(4, list.getJSONObject(3).getJSONArray("options").length())
+        assertNull(fillRequestOf(Caller.Refused, shapes.keys, shapes))
+        assertNull(providerRequestOf(RequestKind.CARD, browser, "{}", hash))
+    }
+
+    @Test
+    fun aCardResultHasOnlyValuesItsFieldsTake() {
+        val answer = parseCard(card("number" to "4111111111111111", "expiryMonth" to "1")) as CallerAnswer.Fill
+        assertEquals(mapOf(FillField.NUMBER to "4111111111111111", FillField.EXPIRY_MONTH to "1"), answer.values)
+        assertNotNull(parseCard(card("cardholder" to "ANA B", "expiry" to "05/30", "cvv" to "123")))
+        for (bad in listOf(
+            card(), card("number" to "4111 1111"), card("number" to "41111111111111111"), card("cvv" to "12a"), card("cvv" to ""),
+            card("expiry" to "05/2030"), card("expiry" to "5/30"), card("expiryMonth" to "3"), card("expiryMonth" to "2"),
+            card("expiryYear" to "2030"), card("pin" to "1234"), card("cvv" to "123", "pin" to "1234"), card("cvv" to 123),
+        )) assertNull("$bad", parseCard(bad))
+    }
+
+    @Test
+    fun aCardAndALoginNeverAnswerEachOthersRequest() {
+        val result = card("cvv" to "123")
+        for (kind in RequestKind.entries - RequestKind.CARD) assertNull("$kind", parseCard(result, kind = kind))
+        assertNull(parseCard(card("password" to "p")))
+        assertNull(parseCard(fill("password" to "p")))
+        assertNull(parseCard(password()))
+        assertNull(parseCard(JSONObject().put("kind", "error").put("name", "NotAllowedError")))
+        assertEquals(CallerAnswer.Cancelled, parseCard(JSONObject().put("kind", "cancelled")))
+    }
+
+    @Test
+    fun aCardNeedsNoBindingAndNeverGoesToARefusedCaller() {
+        assertNotNull(parseCard(card("cvv" to "123"), caller = app))
+        assertNull(parseCard(card("cvv" to "123"), caller = Caller.Refused))
     }
 
     // An autofill request (§8, D371)
@@ -801,8 +864,11 @@ class ProviderTest {
 
     @Test
     fun theWireNamesAreThoseOfTheDocument() {
-        assertEquals(listOf("get", "create", "password", "fill"), RequestKind.entries.map { it.wire })
-        assertEquals(listOf("userName", "password", "code"), FillField.entries.map { it.wire })
+        assertEquals(listOf("get", "create", "password", "fill", "card"), RequestKind.entries.map { it.wire })
+        assertEquals(
+            listOf("userName", "password", "code", "number", "cardholder", "expiry", "expiryMonth", "expiryYear", "cvv"),
+            FillField.entries.map { it.wire },
+        )
         assertEquals(listOf("NotAllowedError", "InvalidStateError"), DomError.entries.map { it.wire })
     }
 

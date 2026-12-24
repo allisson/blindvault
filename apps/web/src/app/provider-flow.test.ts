@@ -646,3 +646,164 @@ describe('ProviderFlow: an autofill request (android.md §8, D371, CRYPTO-INV-02
     expect(h.results).toEqual([{ kind: 'cancelled' }]);
   });
 });
+
+describe('ProviderFlow: a card (android.md §8, D371, CRYPTO-INV-036)', () => {
+  const card = (title: string, values: Record<string, string>, tags: string[] = []): Item => ({
+    templateId: 'card',
+    templateVersion: 1,
+    title,
+    fields: Object.entries(values).map(([role, value]) => ({ type: 'text', role, value })),
+    tags,
+  });
+  const VISA = {
+    cardholder: 'ANA B',
+    number: '4111 1111-1111 1234',
+    expiry: '2030-05',
+    cvv: '987',
+    pin: '4321',
+  };
+  const ITEMS = () => [
+    ...PASSWORD_ITEMS(),
+    view(20, card('Visa', VISA)),
+    view(21, card('Only a PIN', { pin: '4321' })),
+    { ...view(22, card('Trashed', VISA)), inTrash: true },
+    view(23, card('No CVV', { number: '12' })),
+  ];
+  const ALL = [
+    { field: 'number' },
+    { field: 'cardholder' },
+    { field: 'expiry', format: 'MM/YY' },
+    { field: 'cvv' },
+  ];
+  const run = async (fields: unknown = ALL, caller: unknown = BROWSER, status = 'unlocked') => {
+    const h = harness(
+      { v: 1, id: 1, ok: true, kind: 'card', caller, fields },
+      { status, items: ITEMS() },
+    );
+    void h.flow.start();
+    await settle();
+    return h;
+  };
+  const state = (h: ReturnType<typeof harness>) => {
+    const s = h.flow.getState();
+    if (s.kind !== 'card') throw new Error(s.kind);
+    return s;
+  };
+  /** The result of the card 20 for `fields`, and what its confirmation said stays empty. */
+  const filled = async (...fields: object[]) => {
+    const h = await run(fields);
+    h.flow.askCard(hex(id(20)));
+    const left = state(h).asked?.left;
+    h.flow.confirmCard();
+    return { result: h.results[0], left };
+  };
+
+  it('lists the cards that can fill a field asked, with no secret, and fills nothing on the tap', async () => {
+    const h = await run();
+    expect(state(h).cards.map((c) => c.title)).toEqual(['No CVV', 'Visa']);
+    expect(JSON.stringify(state(h))).not.toMatch(/4111|987|4321|2030/);
+    h.flow.askCard(hex(id(20)));
+    expect(state(h).asked).toMatchObject({ card: { title: 'Visa', last4: '1234' }, left: [] });
+    expect(h.results).toEqual([]);
+    expect(h.lock).not.toHaveBeenCalled();
+  });
+
+  it('hands over the confirmed card once, as digits and with no PIN, then locks', async () => {
+    const h = await run();
+    h.flow.askCard(hex(id(20)));
+    h.flow.confirmCard();
+    h.flow.confirmCard();
+    expect(h.results).toEqual([
+      {
+        kind: 'card',
+        number: '4111111111111234',
+        cardholder: 'ANA B',
+        expiry: '05/30',
+        cvv: '987',
+      },
+    ]);
+    expect(h.lock).toHaveBeenCalled();
+  });
+
+  it('hands over the values of the fields asked only', async () => {
+    expect((await filled({ field: 'cvv' })).result).toEqual({ kind: 'card', cvv: '987' });
+  });
+
+  it('hands nothing over without the confirmation of a card it lists', async () => {
+    const h = await run();
+    h.flow.confirmCard();
+    // 1 is a login, 21 has only a PIN, 22 is in the trash, 99 does not exist.
+    for (const n of [1, 21, 22, 99]) {
+      h.flow.askCard(hex(id(n)));
+      expect(state(h).asked).toBeUndefined();
+      h.flow.confirmCard();
+    }
+    h.flow.askCard(hex(id(20)));
+    h.flow.askCard(undefined);
+    h.flow.confirmCard();
+    await h.flow.pick(hex(id(1)));
+    expect(h.results).toEqual([]);
+  });
+
+  it('serves an app the user confirms, with no assetlinks.json fetched', async () => {
+    const h = await run([{ field: 'cvv' }], APP);
+    expect(state(h).caller).toMatchObject({ kind: 'app', packageName: 'com.example.app' });
+    h.flow.askCard(hex(id(20)));
+    h.flow.confirmCard();
+    expect(h.results).toEqual([{ kind: 'card', cvv: '987' }]);
+    expect(h.assetlinks).not.toHaveBeenCalled();
+  });
+
+  it('writes an expiry in the format the field declares', async () => {
+    for (const [format, expiry] of [
+      ['MM/YY', '05/30'],
+      ['MM/YYYY', '05/2030'],
+      ['YYYY-MM', '2030-05'],
+    ]) {
+      expect((await filled({ field: 'expiry', format })).result).toEqual({ kind: 'card', expiry });
+    }
+    expect(
+      (await filled({ field: 'expiryMonth', format: 'MM' }, { field: 'expiryYear', format: 'YY' }))
+        .result,
+    ).toEqual({ kind: 'card', expiryMonth: '05', expiryYear: '30' });
+  });
+
+  it('answers the one option of a list that is the value', async () => {
+    const month = (...options: string[]) =>
+      filled({ field: 'cvv' }, { field: 'expiryMonth', format: 'MM', options });
+    const year = (...options: string[]) =>
+      filled({ field: 'cvv' }, { field: 'expiryYear', format: 'YYYY', options });
+    expect((await month('', '4', ' 5 ')).result).toMatchObject({ expiryMonth: ' 5 ' });
+    expect((await year('29', '30')).result).toMatchObject({ expiryYear: '30' });
+    expect((await year('2029', '2030')).result).toMatchObject({ expiryYear: '2030' });
+    for (const none of [month('May', 'June'), month('5', '05'), year('2031')]) {
+      expect(await none).toEqual({ result: { kind: 'card', cvv: '987' }, left: ['expiry'] });
+    }
+  });
+
+  it('names a value that does not fit, and lists no card none of whose values fit', async () => {
+    const { result, left } = await filled(
+      { field: 'number', maxLength: 15 },
+      { field: 'cvv', maxLength: 3 },
+    );
+    expect(result).toEqual({ kind: 'card', cvv: '987' });
+    expect(left).toEqual(['number']);
+    expect(state(await run([{ field: 'number', maxLength: 1 }])).cards).toEqual([]);
+  });
+
+  it('hands nothing over once the vault locks', async () => {
+    const h = await run();
+    h.flow.askCard(hex(id(20)));
+    h.set('locked');
+    h.flow.confirmCard();
+    expect(h.results).toEqual([{ kind: 'cancelled' }]);
+  });
+
+  it('asks for the unlock first', async () => {
+    const h = await run(ALL, BROWSER, 'locked');
+    expect(h.flow.getState()).toEqual({ kind: 'unlock' });
+    h.flow.askCard(hex(id(20)));
+    h.flow.confirmCard();
+    expect(h.results).toEqual([]);
+  });
+});

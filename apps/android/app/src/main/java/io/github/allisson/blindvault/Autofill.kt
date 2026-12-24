@@ -1,5 +1,5 @@
 // The autofill service's decisions that need no Android object (android.md §8, D304, D371): the user name, password and
-// code fields of a structure, who asks, and the requests the shell keeps for the provider window under a random token.
+// code fields of a structure, or a card's, who asks, and the requests the shell keeps for the provider window under a random token.
 // Pure Kotlin, so the JVM tests run it as the app does. Nothing here reads, logs or stores a field's value.
 package io.github.allisson.blindvault
 
@@ -22,9 +22,14 @@ class StructureNode<T>(
     val form: Boolean = false,
     /** The most characters the field takes, or `null`. */
     val maxLength: Int? = null,
+    /** The options of a list (`AUTOFILL_TYPE_LIST`), or `null` for any other type. */
+    val options: List<String>? = null,
+    /** The HTML `placeholder` or a view's hint, or `null`. */
+    val placeholder: String? = null,
+    val visible: Boolean = true,
 )
 
-/** A text input with an autofill ID, with the web domain and scheme of the nearest node that sets a domain. */
+/** A text input or a list with an autofill ID, with the web domain and scheme of the nearest node that sets a domain. */
 class FieldNode<T>(
     val id: T,
     val focused: Boolean,
@@ -37,10 +42,18 @@ class FieldNode<T>(
     /** The field's domain and scheme are its form's, or neither has one: not in a frame of another domain. */
     val inPage: Boolean,
     val maxLength: Int?,
+    val options: List<String>?,
+    val placeholder: String?,
+    val visible: Boolean,
 )
 
-/** The fields to fill, at least one of them, and the domain they share. */
-class FoundFields<T>(val fields: Map<FillField, T>, val webDomain: String?, val webScheme: String?)
+/** The fields to fill, at least one of them, a login's or a card's (those with what each takes), and the domain they share. */
+class FoundFields<T>(
+    val fields: Map<FillField, T>,
+    val webDomain: String?,
+    val webScheme: String?,
+    val card: Map<FillField, CardShape> = emptyMap(),
+)
 
 // android.text.InputType, copied: its constants are not on the JVM the tests run on.
 private const val TYPE_MASK_CLASS = 0x0000000f
@@ -64,16 +77,43 @@ private val OTHER_HINTS = CODE_HINTS + setOf("smsotpcode", "emailotpcode", "new-
 /** The shortest code (`TotpValue`): a field that takes fewer characters is one box of several, or something else. */
 private const val CODE_MIN = 6
 
-/** The text inputs with an autofill ID, in the structure's order, each with its inherited domain (§8 "Domain"). */
+/** What declares each of a card's values, by `autocomplete` token and by Android hint, lowercase (§8 "Card fields"). */
+private val CARD_TOKENS = mapOf(
+    "cc-number" to FillField.NUMBER,
+    "cc-name" to FillField.CARDHOLDER,
+    "cc-exp" to FillField.EXPIRY,
+    "cc-exp-month" to FillField.EXPIRY_MONTH,
+    "cc-exp-year" to FillField.EXPIRY_YEAR,
+    "cc-csc" to FillField.CVV,
+)
+private val CARD_HINTS = mapOf(
+    "creditcardnumber" to FillField.NUMBER,
+    "creditcardexpirationdate" to FillField.EXPIRY,
+    "creditcardexpirationmonth" to FillField.EXPIRY_MONTH,
+    "creditcardexpirationyear" to FillField.EXPIRY_YEAR,
+    "creditcardsecuritycode" to FillField.CVV,
+)
+
+/** The bounds of a list's options, the page's own text (§7.7). */
+private const val OPTIONS_MAX = 200
+private const val OPTION_LENGTH_MAX = 200
+
+/** The year's letters at the end of a placeholder, in the languages that write them so: YYYY, AAAA, JJJJ. */
+private val YEAR_LETTERS = Regex("([yaj])\\1+\\s*$", RegexOption.IGNORE_CASE)
+
+/** The text inputs and lists with an autofill ID, in the structure's order, each with its inherited domain (§8 "Domain"). */
 fun <T> flatten(roots: List<StructureNode<T>>): List<FieldNode<T>> {
     val fields = mutableListOf<FieldNode<T>>()
     fun walk(node: StructureNode<T>, domain: String?, scheme: String?, page: Pair<String?, String?>?) {
         val (d, s) = if (node.webDomain != null) node.webDomain to node.webScheme else domain to scheme
         val form = if (node.form) d to s else page
         val id = node.id
-        if (node.textInput && id != null) {
+        if ((node.textInput || node.options != null) && id != null) {
             val inPage = form?.first == d && form?.second == s
-            fields += FieldNode(id, node.focused, node.hints, node.htmlType, node.htmlAutocomplete, node.inputType, d, s, inPage, node.maxLength)
+            fields += FieldNode(
+                id, node.focused, node.hints, node.htmlType, node.htmlAutocomplete, node.inputType, d, s, inPage,
+                node.maxLength, node.options, node.placeholder, node.visible,
+            )
         }
         node.children.forEach { walk(it, d, s, form) }
     }
@@ -111,20 +151,77 @@ private fun isTextOrEmail(field: FieldNode<*>): Boolean =
     if (field.htmlType != null) field.htmlType == "text" || field.htmlType == "email"
     else textClass(field) && field.inputType and TYPE_MASK_VARIATION in TEXT_VARIATIONS
 
+/** The card's value the field declares, by one Android hint or its last `autocomplete` token (§8 "Card fields"). */
+private fun cardMeaning(field: FieldNode<*>): FillField? {
+    val tokens = declared(field)
+    return tokens.mapNotNull { CARD_HINTS[it] }.distinct().singleOrNull()
+        ?: CARD_TOKENS[(if (tokens.lastOrNull() == "webauthn") tokens.dropLast(1) else tokens).lastOrNull()]
+}
+
+/** The card's value the field declares and can take, never one of a frame of another domain nor one the user cannot see. */
+private fun cardField(field: FieldNode<*>): FillField? {
+    val meaning = cardMeaning(field)?.takeIf { field.inPage && field.visible } ?: return null
+    if (field.options != null) {
+        return meaning.takeIf { field.options.size in 1..OPTIONS_MAX && field.options.all { it.length <= OPTION_LENGTH_MAX } }
+    }
+    val takes = when (field.htmlType) {
+        null, "text", "tel", "password" -> true
+        "number" -> meaning != FillField.CARDHOLDER && meaning != FillField.EXPIRY
+        "month" -> meaning == FillField.EXPIRY
+        else -> false
+    }
+    return meaning.takeIf { takes }
+}
+
+/** What the field takes, from what it declares (`extension.md` §6.4). */
+private fun shapeOf(field: FieldNode<*>, meaning: FillField): CardShape {
+    val format = when (meaning) {
+        FillField.EXPIRY -> {
+            val letters = field.placeholder?.let { YEAR_LETTERS.find(it) }?.value?.trim()
+            val long = if (letters == null) field.maxLength == 7 else letters.length == 4
+            if (field.htmlType == "month") "YYYY-MM" else if (long) "MM/YYYY" else "MM/YY"
+        }
+        FillField.EXPIRY_MONTH -> "MM"
+        FillField.EXPIRY_YEAR -> if (field.maxLength == 2) "YY" else "YYYY"
+        else -> null
+    }
+    return CardShape(format, field.maxLength.takeIf { field.options == null }, field.options)
+}
+
 /**
- * The user name, password and code fields (§8 "Fields"), only among those of the focused field's domain, or of the first
- * candidate's when none is focused, so nothing goes into a frame of another domain; `null` when there is neither a
- * password field, a code field nor a user name field named by a hint.
+ * The fields of one request (§8 "Fields"): a login's, or a card's when the focused field is one or there is no login's.
+ * Only among those of the focused field's domain, or of the first candidate's when none is focused, so nothing goes into
+ * a frame of another domain; `null` when there is none.
  */
 fun <T> findFields(fields: List<FieldNode<T>>): FoundFields<T>? {
     val anchor = fields.firstOrNull { it.focused }
-        ?: fields.firstOrNull { isPassword(it) || isHintedUserName(it) || isCode(it) }
+        ?: fields.firstOrNull { it.options == null && (isPassword(it) || isHintedUserName(it) || isCode(it)) }
+        ?: fields.firstOrNull { cardField(it) != null }
         ?: return null
     val scope = fields.filter { it.webDomain == anchor.webDomain && it.webScheme == anchor.webScheme }
+    return if (cardField(anchor) != null) findCard(scope, anchor) else findLogin(scope, anchor) ?: findCard(scope, anchor)
+}
+
+/** The card's fields of `scope`, one per value: the focused one, else the first. */
+private fun <T> findCard(scope: List<FieldNode<T>>, anchor: FieldNode<T>): FoundFields<T>? {
+    val found = LinkedHashMap<FillField, FieldNode<T>>()
+    for (field in listOf(anchor) + scope) cardField(field)?.let { found.putIfAbsent(it, field) }
+    if (found.isEmpty()) return null
+    return FoundFields(
+        found.mapValues { it.value.id }, anchor.webDomain, anchor.webScheme, found.mapValues { shapeOf(it.value, it.key) },
+    )
+}
+
+/**
+ * The user name, password and code fields of `scope`; `null` when there is neither a password field, a code field nor a
+ * user name field named by a hint.
+ */
+private fun <T> findLogin(all: List<FieldNode<T>>, anchor: FieldNode<T>): FoundFields<T>? {
+    val scope = all.filter { it.options == null }
     val first = scope.indexOfFirst { isPassword(it) }
     val hinted = scope.firstOrNull { !isPassword(it) && isHintedUserName(it) }
     val userName = hinted ?: scope.take(maxOf(first, 0)).lastOrNull { isTextOrEmail(it) && !declaresOther(it) }
-    val code = anchor.takeIf { isCode(it) } ?: scope.firstOrNull { isCode(it) }
+    val code = anchor.takeIf { it.options == null && isCode(it) } ?: scope.firstOrNull { isCode(it) }
     val found = buildMap {
         userName?.let { put(FillField.USER_NAME, it.id) }
         scope.getOrNull(first)?.let { put(FillField.PASSWORD, it.id) }
@@ -167,8 +264,8 @@ fun autofillCallerOf(
     return Caller.Browser(asked, packageName)
 }
 
-/** An autofill request the window serves: who asks and the fields to fill. */
-class PendingAutofill<T>(val caller: Caller, val fields: Map<FillField, T>)
+/** An autofill request the window serves: who asks, the fields to fill and, for a card, what each takes. */
+class PendingAutofill<T>(val caller: Caller, val fields: Map<FillField, T>, val card: Map<FillField, CardShape> = emptyMap())
 
 /**
  * The autofill requests waiting for the window, each under a random token of 32 bytes the authentication intent

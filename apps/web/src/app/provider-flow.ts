@@ -6,12 +6,14 @@
 
 import { type ItemView, type VaultSession, fieldUrl, matchingUrl } from '@blindvault/vault';
 
-import { matchingLogins, searchLogins, valuesOf } from '../extension/host';
+import { cardValues, foundCards, matchingLogins, searchLogins, valuesOf } from '../extension/host';
+import { type CardField, type CardValues } from '../extension/inject';
 import { type Checked, TIMEOUT_DEFAULT, checkRequest, timeoutOf } from '../extension/passkey';
 import { NOT_ALLOWED, carryOut, confirmState } from '../extension/passkey-confirm';
 import { type ConfirmChoice, type ConfirmState, type Found, type Refusal } from '../extension/rpc';
 import {
   type Caller,
+  type CardAsked,
   type ProviderOutcome,
   type ProviderRequest,
   type ProviderResult,
@@ -93,7 +95,20 @@ export type ProviderState =
       readonly busy: boolean;
       readonly note?: Unbound | 'not-found';
     }
+  | {
+      /** A card's autofill request (§8, D371): the cards, then the step that names who gets one. */
+      readonly kind: 'card';
+      readonly caller: Caller;
+      readonly cards: readonly Found[];
+      readonly asked?: AskedCard;
+    }
   | { readonly kind: 'ended' };
+
+/** The card the user confirms, and its values the fields do not take. */
+export interface AskedCard {
+  readonly card: Found;
+  readonly left: readonly CardField[];
+}
 
 const CANCELLED: ProviderOutcome = { kind: 'cancelled' };
 
@@ -129,6 +144,47 @@ async function outcomeOf(
   return asked.length === 0 ? undefined : { kind: 'fill', ...Object.fromEntries(asked) };
 }
 
+/** The value in the form the field declares (extension.md §6.4), or `undefined` when it does not take it. */
+function fitted(asked: CardAsked, value: string): string | undefined {
+  const [year = '', month = ''] = value.split('-');
+  const { field, format, maxLength, options } = asked;
+  const text =
+    format === undefined
+      ? value
+      : format
+          .replace('MM', month)
+          .replace('YYYY', year)
+          .replace('YY', () => year.slice(-2));
+  if (options) {
+    // The one option that is the value, a month or a year compared as a number.
+    const found = options.filter((option) => {
+      const o = option.trim();
+      if (field === 'expiryMonth') return /^\d{1,2}$/.test(o) && Number(o) === Number(text);
+      if (field === 'expiryYear' && /^\d{2}$/.test(o)) return o === text.slice(-2);
+      return o === text;
+    });
+    return found.length === 1 ? found[0] : undefined;
+  }
+  if (maxLength !== undefined && text.length > maxLength) return undefined;
+  return (field === 'number' || field === 'cvv') && !/^\d+$/.test(text) ? undefined : text;
+}
+
+/** The card's values for the fields asked, and those of its fields that do not fit one (§8, D371). */
+function fitCard(fields: readonly CardAsked[], values: CardValues) {
+  const written: [string, string][] = [];
+  const left = new Set<CardField>();
+  for (const asked of fields) {
+    const { field } = asked;
+    const role = field === 'expiryMonth' || field === 'expiryYear' ? 'expiry' : field;
+    const value = values[role];
+    if (value === undefined) continue;
+    const text = fitted(asked, value);
+    if (text === undefined) left.add(role);
+    else written.push([field, text]);
+  }
+  return { written, left: [...left] };
+}
+
 /** The hosts of a login's `https:` URLs a domain could bind, each once, in order (§7.6, D303). */
 function hostsOf(view: ItemView): string[] {
   const hosts: string[] = [];
@@ -152,6 +208,8 @@ export class ProviderFlow {
   #tookOver = false;
   #wasUnlocked = false;
   #query = '';
+  /** The card the user tapped, not confirmed yet (§8). */
+  #asked: string | undefined;
 
   constructor(deps: ProviderFlowDeps) {
     this.#deps = deps;
@@ -319,6 +377,26 @@ export class ProviderFlow {
     }
   }
 
+  /** The user's tap on a card: the step that names who gets it; `undefined` goes back to the list (§8, D371). */
+  askCard(itemId: string | undefined): void {
+    if (this.#state.kind !== 'card') return;
+    this.#asked = itemId;
+    this.#follow();
+  }
+
+  /** The user's confirmation of the card shown: its values go out, for the fields asked. */
+  confirmCard(): void {
+    const state = this.#state;
+    const request = this.#request;
+    if (state.kind !== 'card' || !state.asked || request?.kind !== 'card') return;
+    const { itemId } = state.asked.card;
+    const view = this.#session()
+      ?.items()
+      .find((v) => hex(v.id) === itemId);
+    const { written } = fitCard(request.fields, cardValues(view?.item?.fields ?? []));
+    if (written.length > 0) this.#end({ kind: 'card', ...Object.fromEntries(written) });
+  }
+
   async #bind(domain: string): Promise<Binding> {
     try {
       return await this.#deps.shell.assetlinks(domain);
@@ -371,6 +449,21 @@ export class ProviderFlow {
   /** The request on the unlocked vault. */
   #show(request: ProviderRequest, session: VaultSession): void {
     const shown = this.#state;
+    if (request.kind === 'card') {
+      const items = session.items();
+      const fits = new Map(
+        items.map((v) => [hex(v.id), fitCard(request.fields, cardValues(v.item?.fields ?? []))]),
+      );
+      const cards = foundCards(items).filter((c) => fits.get(c.itemId)?.written.length);
+      const card = cards.find((c) => c.itemId === this.#asked);
+      this.#set({
+        kind: 'card',
+        caller: request.caller,
+        cards,
+        ...(card ? { asked: { card, left: fits.get(card.itemId)?.left ?? [] } } : {}),
+      });
+      return;
+    }
     if (request.kind !== 'passkey') {
       const items = session.items();
       const { caller } = request;
