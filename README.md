@@ -33,6 +33,8 @@ Android app.
 **No cloud holds your vault.** Most password managers keep your vault on a company's server.
 BlindVault has no server for your data and no account. The network carries only the app's own files
 and, when devices connect, the STUN servers you choose, or none in "Same network only" mode.
+Automatic sync, off by default, also uses the relays you enter. [PRIVACY.md](PRIVACY.md) lists every
+connection.
 
 **Encrypted before it is saved.** Everything you type is encrypted on your device before it is
 stored or synced. The device only ever keeps the encrypted version, and nothing readable is written
