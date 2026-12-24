@@ -807,3 +807,155 @@ describe('ProviderFlow: a card (android.md §8, D371, CRYPTO-INV-036)', () => {
     expect(h.results).toEqual([]);
   });
 });
+
+describe('ProviderFlow: an identity (android.md §8, D371, CRYPTO-INV-036)', () => {
+  const identity = (title: string, values: Record<string, string>, tags: string[] = []): Item => ({
+    templateId: 'identity',
+    templateVersion: 1,
+    title,
+    fields: Object.entries(values).map(([role, value]) => ({ type: 'text', role, value })),
+    tags,
+  });
+  const ANA = {
+    firstName: 'Ana',
+    lastName: 'Braga',
+    email: 'ana@example.com',
+    phone: '+55 81 5555-0100',
+    birthDate: '1990-05-04',
+    address: 'Rua A, 1\nRecife',
+  };
+  const ITEMS = () => [
+    ...PASSWORD_ITEMS(),
+    view(30, identity('Personal', ANA)),
+    view(31, identity('Only a phone', { phone: '1' })),
+    { ...view(32, identity('Trashed', ANA)), inTrash: true },
+    view(33, identity('Empty', {})),
+  ];
+  const run = async (
+    fields: unknown = [{ field: 'name' }, { field: 'email' }],
+    caller: unknown = BROWSER,
+    status = 'unlocked',
+  ) => {
+    const h = harness(
+      { v: 1, id: 1, ok: true, kind: 'identity', caller, fields },
+      { status, items: ITEMS() },
+    );
+    void h.flow.start();
+    await settle();
+    return h;
+  };
+  const state = (h: ReturnType<typeof harness>) => {
+    const s = h.flow.getState();
+    if (s.kind !== 'identity') throw new Error(s.kind);
+    return s;
+  };
+  /** The result of the identity 30 for `fields`, and what the list said stays empty. */
+  const filled = async (...fields: object[]) => {
+    const h = await run(fields);
+    const { left } =
+      state(h).identities.find((l) => l.identity.itemId === hex(id(30))) ?? ({} as { left?: [] });
+    h.flow.pickIdentity(hex(id(30)));
+    return { result: h.results[0], left };
+  };
+
+  it('lists the identities that can fill a field asked, with no value', async () => {
+    const h = await run([{ field: 'phone' }, { field: 'name' }]);
+    expect(state(h).identities.map((l) => l.identity.title)).toEqual(['Only a phone', 'Personal']);
+    expect(JSON.stringify(state(h))).not.toMatch(/Ana|Braga|5555|1990|Recife/);
+    expect(state(await run()).identities.map((l) => l.identity.title)).toEqual(['Personal']);
+    expect(h.results).toEqual([]);
+  });
+
+  it('hands over the tapped identity once, for the fields asked only, then locks', async () => {
+    const h = await run();
+    h.flow.pickIdentity(hex(id(30)));
+    h.flow.pickIdentity(hex(id(30)));
+    expect(h.results).toEqual([{ kind: 'identity', name: 'Ana Braga', email: 'ana@example.com' }]);
+    expect(h.lock).toHaveBeenCalled();
+  });
+
+  it('writes each value as the vault holds it', async () => {
+    const asked = ['firstName', 'lastName', 'phone', 'birthDate'].map((field) => ({ field }));
+    expect(await filled(...asked, { field: 'address', multiline: true })).toEqual({
+      result: {
+        kind: 'identity',
+        firstName: 'Ana',
+        lastName: 'Braga',
+        phone: '+55 81 5555-0100',
+        birthDate: '1990-05-04',
+        address: 'Rua A, 1\nRecife',
+      },
+      left: [],
+    });
+  });
+
+  it('writes an address of one line, and a name with one part, wherever they fit', async () => {
+    const h = harness(
+      {
+        v: 1,
+        id: 1,
+        ok: true,
+        kind: 'identity',
+        caller: BROWSER,
+        fields: [{ field: 'name' }, { field: 'address' }, { field: 'addressLine1' }],
+      },
+      {
+        status: 'unlocked',
+        items: [view(40, identity('Home', { lastName: 'Braga', address: 'Rua A, 1' }))],
+      },
+    );
+    void h.flow.start();
+    await settle();
+    h.flow.pickIdentity(hex(id(40)));
+    expect(h.results).toEqual([
+      { kind: 'identity', name: 'Braga', address: 'Rua A, 1', addressLine1: 'Rua A, 1' },
+    ]);
+  });
+
+  it('names before the tap a value that does not fit, and never writes it', async () => {
+    expect(
+      await filled(
+        { field: 'email' },
+        { field: 'name', maxLength: 8 },
+        { field: 'address' },
+        { field: 'addressLine1' },
+      ),
+    ).toEqual({
+      result: { kind: 'identity', email: 'ana@example.com' },
+      left: ['firstName', 'lastName', 'address'],
+    });
+    const none = await run([{ field: 'address' }]);
+    expect(state(none).identities).toEqual([]);
+    none.flow.pickIdentity(hex(id(30)));
+    expect(none.results).toEqual([]);
+  });
+
+  it('hands nothing over for an identity it did not list', async () => {
+    const h = await run();
+    // 1 is a login, 31 has only a phone, 32 is in the trash, 33 is empty, 99 does not exist.
+    for (const n of [1, 31, 32, 33, 99]) h.flow.pickIdentity(hex(id(n)));
+    h.flow.askCard(hex(id(30)));
+    h.flow.confirmCard();
+    await h.flow.pick(hex(id(30)));
+    expect(h.results).toEqual([]);
+  });
+
+  it('serves an app the window names, with no assetlinks.json fetched', async () => {
+    const h = await run([{ field: 'email' }], APP);
+    expect(state(h).caller).toMatchObject({ kind: 'app', packageName: 'com.example.app' });
+    h.flow.pickIdentity(hex(id(30)));
+    expect(h.results).toEqual([{ kind: 'identity', email: 'ana@example.com' }]);
+    expect(h.assetlinks).not.toHaveBeenCalled();
+  });
+
+  it('asks for the unlock first, and hands nothing over once the vault locks', async () => {
+    const locked = await run(undefined, BROWSER, 'locked');
+    expect(locked.flow.getState()).toEqual({ kind: 'unlock' });
+    locked.flow.pickIdentity(hex(id(30)));
+    expect(locked.results).toEqual([]);
+    const h = await run();
+    h.set('locked');
+    h.flow.pickIdentity(hex(id(30)));
+    expect(h.results).toEqual([{ kind: 'cancelled' }]);
+  });
+});

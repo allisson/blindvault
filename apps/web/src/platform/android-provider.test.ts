@@ -315,6 +315,8 @@ describe('parseProviderRequest: a card (android.md §8, D371, CRYPTO-INV-036)', 
       [{ field: 'expiry', format: 'YY' }],
       [{ field: 'cvv', maxLength: -1 }],
       [{ field: 'cvv', maxLength: '4' }],
+      [{ field: 'cardholder', multiline: true }],
+      [{ field: 'name' }],
       [{ field: 'cvv', options: [] }],
       [{ field: 'cvv', options: [1] }],
       [{ field: 'cvv', options: ['x'.repeat(201)] }],
@@ -323,6 +325,43 @@ describe('parseProviderRequest: a card (android.md §8, D371, CRYPTO-INV-036)', 
       expect(card(bad)).toBeUndefined();
     }
     expect(card([{ field: 'number' }], { requestJson: '{}' })).toBeUndefined();
+  });
+});
+
+describe('parseProviderRequest: an identity (android.md §8, D371, CRYPTO-INV-036)', () => {
+  const identity = (fields: unknown, extra = {}) =>
+    parseProviderRequest(answer({ kind: 'identity', caller: BROWSER, fields, ...extra }));
+
+  it('takes the fields the shell found, with what each takes', () => {
+    const fields = [
+      { field: 'name', maxLength: 40 },
+      { field: 'phone', options: ['1', '2'] },
+      { field: 'address', multiline: true },
+      { field: 'addressLine1' },
+    ];
+    expect(identity(fields)).toEqual({ kind: 'identity', caller: BROWSER, fields });
+  });
+
+  it('refuses an unknown, repeated or malformed field, and any other key', () => {
+    for (const bad of [
+      undefined,
+      [],
+      ['name'],
+      [{ field: 'number' }],
+      [{ field: 'password' }],
+      [{ field: 'name' }, { field: 'name' }],
+      [{ field: 'name' }, { field: 'cvv' }],
+      [{ field: 'birthDate', format: 'MM' }],
+      [{ field: 'name', multiline: true }],
+      [{ field: 'addressLine1', multiline: true }],
+      [{ field: 'address', multiline: false }],
+      [{ field: 'address', lines: 2 }],
+      [{ field: 'name', maxLength: -1 }],
+      [{ field: 'name', options: [] }],
+    ]) {
+      expect(identity(bad)).toBeUndefined();
+    }
+    expect(identity([{ field: 'name' }], { requestJson: '{}' })).toBeUndefined();
   });
 });
 

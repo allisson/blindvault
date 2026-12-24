@@ -102,7 +102,7 @@ class ProviderActivity : Activity() {
             val pending = uri.takeIf { it.scheme == AUTOFILL_SCHEME }?.schemeSpecificPart?.let { autofillRequests.take(it) }
                 ?: return end(CallerAnswer.Cancelled)
             autofill = pending
-            val asked = fillRequestOf(pending.caller, pending.fields.keys, pending.card) ?: return end(CallerAnswer.Cancelled)
+            val asked = fillRequestOf(pending.caller, pending.fields.keys, pending.shapes) ?: return end(CallerAnswer.Cancelled)
             kind = asked.kind
             request = asked
         } else {
@@ -167,7 +167,7 @@ class ProviderActivity : Activity() {
             }
         }
         // Not Credential Manager's: it comes by its token.
-        RequestKind.FILL, RequestKind.CARD -> null
+        RequestKind.FILL, RequestKind.CARD, RequestKind.IDENTITY -> null
         RequestKind.CREATE -> {
             val passed = PendingIntentHandler.retrieveProviderCreateCredentialRequest(intent)
             if (passed == null) {
@@ -272,7 +272,7 @@ class ProviderActivity : Activity() {
     /** `provider-result` is checked against the request and its caller; a malformed one ends with a cancellation. */
     private fun providerResult(id: Long, result: JSONObject) {
         val asked = request
-        val answered = if (!requested || asked == null) null else parseCallerAnswer(result, asked.kind, asked.caller, bound, asked.requestJson, asked.fields, asked.card)
+        val answered = if (!requested || asked == null) null else parseCallerAnswer(result, asked.kind, asked.caller, bound, asked.requestJson, asked.fields, asked.shapes)
         if (answered == null) {
             answer(id, Outcome.Error(ShellError.INVALID))
             return end(CallerAnswer.Cancelled)

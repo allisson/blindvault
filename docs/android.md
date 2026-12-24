@@ -377,16 +377,20 @@ another login or cancels. The request's time is 300 s (`extension.md` §7.4's de
 
 | Key | Value |
 | --- | --- |
-| `kind` | `get`, `create`, `password` (D303), or, for an autofill request (§8, D371), `fill` for a login and `card` for a card |
+| `kind` | `get`, `create`, `password` (D303), or, for an autofill request (§8, D371), `fill` for a login, `card` for a card and `identity` for an identity |
 | `caller` | `{kind: "browser", origin, packageName}`, a privileged browser and the origin it set (§7.3); or `{kind: "app", packageName, certSha256}`, the SHA-256 of every signing certificate, lowercase hex |
-| `requestJson` | the WebAuthn options JSON as the caller sent it, at most 64 KiB; absent for `password`, `fill` and `card` |
+| `requestJson` | the WebAuthn options JSON as the caller sent it, at most 64 KiB; absent for `password`, `fill`, `card` and `identity` |
 | `clientDataHash` | 32 bytes, base64url, from a privileged browser only |
-| `fields` | `fill`: the fields found, at least one of `userName`, `password` and `code`. `card`: at least one `{field, format?, maxLength?, options?}`, each `field` once (below) |
+| `fields` | `fill`: the fields found, at least one of `userName`, `password` and `code`. `card` and `identity`: at least one `{field, format?, maxLength?, options?, multiline?}`, each `field` once (below) |
 
 A `card` request's `field` is `number`, `cardholder`, `expiry`, `expiryMonth`, `expiryYear` or `cvv`.
 `format` is set for the three expiry fields only: `MM/YY`, `MM/YYYY` or `YYYY-MM` for `expiry`, `MM` for
 `expiryMonth`, `YY` or `YYYY` for `expiryYear`. `maxLength` is the most characters a text field takes, absent when it
 sets none. `options` is a list's options, 1 to 200 texts of at most 200 characters, absent for a text field.
+
+An `identity` request's `field` is `name`, `firstName`, `lastName`, `email`, `phone`, `birthDate`, `address` or
+`addressLine1`, never with a `format`. `multiline`, always `true`, is set for `address` only, when its field takes
+several lines.
 
 The window copies from `requestJson` only the keys of `extension.md` §7.7, each credential reduced
 to `{type, id}`, and checks them with the same bounds; a request that fails a check ends with
@@ -405,6 +409,7 @@ answers Credential Manager and finishes the activity:
 | `password` | `userName`, `password`, each 1 to 16384 characters; a `password` request only (D303) | `GetCredentialResponse` with a `PasswordCredential` |
 | `fill` | at least one of the request's `fields`, no other: `userName`, `password`, as above; `code`, 6 to 8 digits; a `fill` request only (D371) | none: the dataset of §8 |
 | `card` | at least one of the request's `fields`, no other, each a text: `number` and `cvv` digits, an expiry field in its `format`, none longer than its `maxLength`; for a list, one of its options, which no other option equals; a `card` request only (D371) | none: the dataset of §8 |
+| `identity` | at least one of the request's `fields`, no other, each a text of 1 to 16384 characters: `birthDate` as `YYYY-MM-DD`, no line break but in a `multiline` field, none longer than its `maxLength`; for a list, as for `card`; an `identity` request only (D371) | none: the dataset of §8 |
 | `browser` | — | `RESULT_CANCELED` |
 
 Bytes are base64url without padding, each bounded. A `created` or `asserted` result is signed for the
@@ -427,7 +432,7 @@ The app is also an `AutofillService`; Android groups it with the credential prov
 package, and the user enables both in Settings › Passwords & accounts. Chrome fills through it only
 with "Autofill using another service" chosen in its settings.
 
-- `onFillRequest` finds the login's or the card's fields in the `AssistStructure`, and answers one
+- `onFillRequest` finds the login's, the card's or the identity's fields in the `AssistStructure`, and answers one
   dataset, BlindVault, with a menu presentation, whose authentication opens the provider window. It
   answers nothing when the structure holds no such field. No inline suggestion and no settings
   activity.
@@ -452,9 +457,15 @@ with "Autofill using another service" chosen in its settings.
 | Code (D371) | declares `one-time-code` or the hint `2faAppOTPCode`, in the page itself (**Frames** below), and takes six characters or more by its `maxlength`; the focused one, else the first |
 
 | Card (D371) | declares a card's value, in the page itself, visible, and is a list or a text field of a type that can hold it (**Card fields** below); for each value, the focused one, else the first |
+| Identity (D371) | declares an identity's value, in the page itself, visible, and is a list or a text field of a type that can hold it (**Identity fields** below); for each value, the focused one, else the first |
 
-One request asks for a login or for a card, never both: for a card when the focused field is a card's, or when there
-is no login field to fill. The other fields get a request of their own when the user reaches them.
+One request asks for a login, a card or an identity, never two of them: for a card or an identity when the focused
+field is one's, else for a login, and for a card, then an identity, when there is no login field to fill. The other
+fields get a request of their own when the user reaches them.
+
+An email field may be a login's user name or an identity's. It is an identity's when the page's fields hold no
+password field, one that declares a new password aside, and declare another of the identity's values: a form that
+asks for a name or an address and no current password is not a sign-in. Otherwise it is a login's.
 
 A login's dataset is answered when there is a password field, a code field, or a user name field named by a
 hint (a sign-in in two steps).
@@ -478,6 +489,23 @@ hint (a sign-in in two steps).
 - A list's option is compared by its text alone, since the structure does not carry its value: a month list whose
   options are names is left empty.
 
+**Identity fields** (D371):
+
+| Value | `autocomplete` | Android hint |
+| --- | --- | --- |
+| `name` | `name` | `personName` |
+| `firstName` | `given-name` | `personGivenName` |
+| `lastName` | `family-name` | `personFamilyName` |
+| `email` | `email` | `emailAddress` |
+| `phone` | `tel` | `phoneNumber` |
+| `birthDate` | `bday` | none |
+| `address` | `street-address` | `streetAddress` |
+| `addressLine1` | `address-line1` | none |
+
+- An HTML field is a `<textarea>`, or of type `text`, `email` or `tel`, or `date` for `bday`.
+- `address` takes several lines in a `<textarea>`, or in an app's field whose `inputType` has the flag `MULTI_LINE`.
+  Anywhere else an address of several lines is not written, as in `extension.md` §6.4.
+
 **Domain** (D304). A node's web domain is the `webDomain` of the nearest node, itself or an ancestor,
 that sets one. The focused field's decides the request; only the fields of that same domain are
 filled, so nothing goes into a cross-origin frame. An allowlisted browser whose focused field has
@@ -500,8 +528,7 @@ Android appends to the intent is not read. A `fill` result answers `RESULT_OK` w
 `QUERY_ALL_PACKAGES` and reads only the package that asks; a `<queries>` for browsers would leave out
 the apps of §7.4.
 
-**Codes, cards and identities** (D371). Specified here as far as decided; an identity's messages
-to the window are fixed before its code.
+**Codes, cards and identities** (D371).
 
 - **Spike, done.** On the A54 (Android 16, Chrome 159), 2026-12-24: a throwaway service, never part of
   this app, read test pages served on `http://localhost` and recorded no value. Every type stays in the
@@ -518,6 +545,9 @@ to the window are fixed before its code.
   search. After the tap on a card, a second step names the site, or the app's package, the number's last four digits
   and the fields that stay empty because the value does not fit. Fill answers the values, "Choose another card" returns to the list.
   It cannot be turned off. No `assetlinks.json` is fetched.
+- **Identity.** The window names the site, or the app's package, and lists the identities that have a value one of the
+  `fields` takes, the favorites first, with no search. Each names its values that stay empty because they do not fit,
+  since the window closes at the fill. The tap on one answers its values, in one step. No `assetlinks.json` is fetched.
 - **Frames.** A code, a card or an identity never goes into a frame of another domain than the page's.
   The structure tells the two apart: on a site, the focused field's domain and scheme must equal those of
   the `form` node above it, and only fields of that domain are filled. Without a `form` node that sets a
@@ -543,7 +573,9 @@ inputs outside any `<form>`, and other browsers. On `https`, 2026-12-24, the deb
 alone, and a user name, a password and a code together; it offered nothing on a `new-password` field nor
 on a code in a `sandbox` frame. The same day it filled a card, on `https` and in a throwaway app with no binding:
 text fields, lists, `type="month"`, and a card on a page whose login had just been filled; it offered nothing on a field that
-declares nothing nor on a card in a `sandbox` frame. A change of the system's theme while the window is open recreates
+declares nothing nor on a card in a `sandbox` frame. It also filled an identity, on `https` and in a throwaway app:
+text fields, `type="date"`, and an address of two lines in a `<textarea>` and in a `MULTI_LINE` field; it offered nothing
+on a field that declares nothing nor on a name in a `sandbox` frame. A change of the system's theme while the window is open recreates
 Chrome's activity, and nothing is filled.
 
 ## 9. Bridge (D290)

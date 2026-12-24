@@ -21,7 +21,7 @@ import { Brand, Button, Card, Field, Notice, TARGET } from './components';
 import { ConfirmRequest, FACTS, Row } from './Confirm';
 import { Unlock } from './Start';
 
-/** A login or a card of the window's lists. */
+/** A login, a card or an identity of the window's lists. */
 const ENTRY = `${TARGET} flex w-full flex-col items-start rounded-control bg-raised p-2 text-start text-copy disabled:opacity-50`;
 
 /** Why an app's domain does not bind it (§7.4, D303). */
@@ -149,6 +149,13 @@ export function ProviderWindow({
           {cancel}
         </Cards>
       );
+    case 'identity':
+      return (
+        <Identities state={state} flow={flow}>
+          {browser}
+          {cancel}
+        </Identities>
+      );
   }
 }
 
@@ -235,6 +242,50 @@ function Cards({
   );
 }
 
+/** An identity's autofill request (§8, D371): a tap fills, so each names beforehand what stays empty. */
+function Identities({
+  state,
+  flow,
+  children,
+}: {
+  readonly state: Extract<ProviderState, { kind: 'identity' }>;
+  readonly flow: ProviderFlow;
+  readonly children: ReactNode;
+}) {
+  const m = useMessages();
+  return (
+    <Asking title={m.confirm.identitiesTitle} caller={state.caller}>
+      {state.identities.length === 0 ? (
+        <p className="text-copy">{m.confirm.noIdentities}</p>
+      ) : (
+        <ul className="flex flex-col gap-1">
+          {state.identities.map(({ identity, left }) => (
+            <li key={identity.itemId}>
+              <button
+                type="button"
+                className={ENTRY}
+                onClick={() => {
+                  flow.pickIdentity(identity.itemId);
+                }}
+              >
+                <span className="font-medium break-words">{identity.title}</span>
+                {left.length === 0 ? null : (
+                  <span className="text-xs text-muted">
+                    {format(m.confirm.staysEmpty, {
+                      fields: left.map((role) => roleName(m, 'identity', role)).join(', '),
+                    })}
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {children}
+    </Asking>
+  );
+}
+
 /** The step no setting turns off: who gets the card, its last four digits and what stays empty (§8, D371). */
 function ConfirmCard({
   caller,
@@ -273,7 +324,7 @@ function ConfirmCard({
       <p className="text-sm text-muted">{app ? m.confirm.cardIntroApp : m.popup.cardIntro}</p>
       {left.length === 0 ? null : (
         <Notice>
-          {format(m.confirm.cardLeft, {
+          {format(m.confirm.staysEmpty, {
             fields: left.map((role) => roleName(m, 'card', role)).join(', '),
           })}
         </Notice>
