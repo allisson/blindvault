@@ -29,7 +29,7 @@ import {
 } from '../extension/rpc';
 import { useMessages } from '../i18n/context';
 import { format, roleName } from '../i18n/messages';
-import { Badge, Brand, Button, INPUT, Notice, describedBy } from './components';
+import { Badge, Brand, Button, INPUT, LiveNotice, Notice, describedBy } from './components';
 import { Icon, type IconName } from './icons';
 import { Avatar } from './ItemRow';
 import { TOAST_MS } from './Toast';
@@ -201,6 +201,8 @@ export function Popup({
 
   const fillItem = (itemId: string, kind: Kind) => {
     if (tabId === undefined) return;
+    // Cleared first, so the same answer to a second try is announced again.
+    setNote(undefined);
     void fill(runtime, tabId, itemId).then((result) => {
       if (result === true) {
         close();
@@ -379,6 +381,9 @@ export function Popup({
               }}
             />
           </div>
+          <div className={note === undefined ? '' : 'mx-rail mt-2 mb-1'}>
+            <LiveNotice>{note}</LiveNotice>
+          </div>
           {query === '' && (matched === 'page' || (page?.items.length === 0 && !declared)) ? (
             <div className="mx-rail mt-2 mb-1">
               <Notice icon="info">{page ? m.popup.noMatch : m.popup.noPage}</Notice>
@@ -500,38 +505,37 @@ export function Popup({
               </ul>
             </section>
           ) : null}
-          <section className={SECTION}>
-            {/* The other Login items, named by what is above them (D313, D361). */}
-            {query === '' && others !== undefined && others.length > 0 ? (
-              <h2 className={`${HEADING} text-sm font-[650]`}>
-                {above.size + favorites.length > 0 ? m.popup.others : m.popup.all}
-                <span className="font-normal text-muted">{m.popup.allHint}</span>
-              </h2>
-            ) : null}
-            <ul data-testid="popup-items" className="flex flex-col">
-              {others?.map((item) =>
-                item.identity ? (
-                  <Row
-                    key={item.itemId}
-                    item={item}
-                    below={<CopyButtons item={item} columns={item.fields} copyField={copyField} />}
-                  />
-                ) : (
-                  <Row key={item.itemId} item={item}>
-                    <CopyButtons
+          {others === undefined || others.length === 0 ? null : (
+            <section className={SECTION}>
+              {/* The other Login items, named by what is above them (D313, D361). */}
+              {query === '' ? (
+                <h2 className={`${HEADING} text-sm font-[650]`}>
+                  {above.size + favorites.length > 0 ? m.popup.others : m.popup.all}
+                  <span className="font-normal text-muted">{m.popup.allHint}</span>
+                </h2>
+              ) : null}
+              <ul data-testid="popup-items" className="flex flex-col">
+                {others.map((item) =>
+                  item.identity ? (
+                    <Row
+                      key={item.itemId}
                       item={item}
-                      columns={columns(others.filter((o) => o.card === item.card && !o.identity))}
-                      copyField={copyField}
+                      below={
+                        <CopyButtons item={item} columns={item.fields} copyField={copyField} />
+                      }
                     />
-                  </Row>
-                ),
-              )}
-            </ul>
-          </section>
-          {note === undefined ? null : (
-            <div className="mx-rail mt-2">
-              <Notice>{note}</Notice>
-            </div>
+                  ) : (
+                    <Row key={item.itemId} item={item}>
+                      <CopyButtons
+                        item={item}
+                        columns={columns(others.filter((o) => o.card === item.card && !o.identity))}
+                        copyField={copyField}
+                      />
+                    </Row>
+                  ),
+                )}
+              </ul>
+            </section>
           )}
         </div>
       ) : null}

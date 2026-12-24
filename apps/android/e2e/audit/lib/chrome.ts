@@ -113,6 +113,11 @@ export async function click(id: string, label: string, user?: string): Promise<v
   }
 }
 
+/** Puts `html` in place of the tab's body: a form of the audit's on a site served over `https:`. */
+export async function setBody(id: string, html: string): Promise<void> {
+  await evaluate(id, `void (document.body.innerHTML = ${JSON.stringify(html)})`);
+}
+
 /** The texts on screen with their centre, from the accessibility tree. */
 function screen(): { text: string; x: number; y: number }[] {
   shell('uiautomator', 'dump', '/sdcard/audit-ui.xml');

@@ -6,6 +6,7 @@
 
 import { type BrowserContext, type Locator, type Page, type Worker } from '@playwright/test';
 
+import { THEMES, audit } from '../../web/e2e/axe.ts';
 import { createVault } from '../../web/e2e/create.ts';
 import { expect, test, withHosts } from './fixtures';
 
@@ -53,6 +54,14 @@ async function site(context: BrowserContext): Promise<Page> {
         body: `<!doctype html><form>${CARD_FIELDS}
                  <input name="exp" maxlength="4" autocomplete="cc-exp"></form>
                <iframe src="${ADS}/pay"></iframe>`,
+      });
+    }
+    if (url === `${SITE}/checkout`) {
+      return route.fulfill({
+        contentType: 'text/html',
+        body: `<!doctype html><form><input name="mail" type="email" autocomplete="email">
+                 <input name="line" autocomplete="address-line1">${CARD_FIELDS}
+                 <input name="exp" maxlength="4" autocomplete="cc-exp"></form>`,
       });
     }
     if (url.endsWith('/sign-up')) {
@@ -277,6 +286,9 @@ test('the popup over a matching page has the measures of the canvas (D369)', asy
   await expect(popup.getByTestId('popup-site')).toHaveText(new URL(SITE).host);
   const width = async (at: Locator) => (await at.boundingBox())?.width;
   expect(await width(popup.getByTestId('popup'))).toBe(380);
+  // The only login is above: no empty list, with its line, under it.
+  await expect(popup.getByTestId('popup-matches')).toBeVisible();
+  await expect(popup.getByTestId('popup-items')).toHaveCount(0);
   const row = popup.getByTestId('popup-matches').getByRole('listitem');
   expect(await width(row.locator('[aria-hidden="true"]').first())).toBe(34);
   for (const name of ['Copy user name: Site', 'Copy password: Site']) {
@@ -439,6 +451,113 @@ test('fills an identity in one step on the site shown, never the frame of anothe
   for (const name of ['who', 'mail']) {
     await expect(inner.locator(`[name=${name}]`)).toHaveValue('');
   }
+});
+
+/** Goes forward with Tab until `target` has the focus, as a keyboard user does. */
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  for (let i = 0; i < 60; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error('Tab never reached the target');
+}
+
+test('the cards and identities pass axe in both themes, by keyboard and by screen reader (D371)', async ({
+  context,
+  extensionId,
+}) => {
+  test.setTimeout(180_000);
+  const host = await context.newPage();
+  await host.goto(`chrome-extension://${extensionId}/index.html`);
+  await createVault(host, PASSWORD);
+  // Enough logins to push what is under the lists out of the popup's 600 px.
+  for (let n = 1; n <= 8; n++) await newLogin(host, `Login ${String(n)}`, 'https://other.test');
+  for (const [template, title, fields] of [
+    [
+      'Payment card',
+      'Visa',
+      { Cardholder: 'ANA LIMA', 'Card number': '4242 4242 4242 4242', Expiry: '2028-08' },
+    ],
+    ['Identity', 'Personal', { Email: 'ana@example.com', Address: 'Rua A, 1\nSão Paulo' }],
+  ] as const) {
+    await host.getByRole('button', { name: 'New item', exact: true }).click();
+    await host.getByRole('button', { name: template, exact: true }).click();
+    await host.getByTestId('item-title').fill(title);
+    for (const [name, value] of Object.entries(fields)) {
+      await host.getByTestId(`input-${name}`).fill(value);
+    }
+    await host.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(host.getByRole('heading', { name: title })).toBeVisible();
+  }
+  const page = await site(context);
+  await page.goto(`${SITE}/checkout`);
+  const popup = await popupOver(context, extensionId);
+  await popup.setViewportSize({ width: 380, height: 600 });
+  await popup.emulateMedia({ reducedMotion: 'reduce' });
+  const main = popup.getByRole('main');
+  const both = async (screen: string) => {
+    for (const theme of THEMES) {
+      await popup.emulateMedia({ colorScheme: theme });
+      await expect(popup.locator(`html[data-theme="${theme}"]`)).toBeAttached();
+      await audit(popup, `${screen}, ${theme}`);
+    }
+  };
+
+  const fillVisa = popup.getByRole('button', { name: 'Fill: Visa', exact: true });
+  await expect(fillVisa).toBeVisible();
+  await both('the lists');
+  await expect(main).toMatchAriaSnapshot(`
+    - searchbox "Search logins, cards and identities"
+    - heading "Cards" [level=2]
+    - list:
+      - listitem:
+        - text: Visa Ending in 4242
+        - 'button "Copy card number: Visa"'
+        - 'button "Copy cardholder: Visa"'
+        - 'button "Copy expiry: Visa"'
+        - 'button "Fill: Visa"'
+    - heading "Identities" [level=2]
+    - list:
+      - listitem:
+        - text: Personal
+        - 'button "Copy email: Personal"'
+        - 'button "Copy address: Personal"'
+        - 'button "Fill: Personal"'
+  `);
+
+  // The question, then its two answers; Cancel gives the focus back.
+  await tabTo(popup, fillVisa);
+  await popup.keyboard.press('Enter');
+  const question = popup.getByRole('heading', { name: 'Fill this card on site.test?' });
+  await expect(question).toBeFocused();
+  await both('the confirmation');
+  await expect(main).toMatchAriaSnapshot(`
+    - heading "Fill this card on site.test?" [level=1]
+    - text: Visa Ending in 4242
+    - paragraph: /./
+    - button "Cancel"
+    - button "Fill"
+  `);
+  await popup.keyboard.press('Tab');
+  await expect(popup.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
+  await popup.keyboard.press('Enter');
+  await expect(fillVisa).toBeFocused();
+  await popup.keyboard.press('Enter');
+  await expect(question).toBeFocused();
+  await tabTo(popup, popup.getByRole('button', { name: 'Fill', exact: true }));
+  await popup.keyboard.press('Enter');
+
+  // What stayed empty is a status, announced, and in sight under a list longer than the popup.
+  const status = popup.getByRole('status');
+  const expiry = status.filter({ hasText: 'Not filled: Expiry.' });
+  await expect(expiry).toBeInViewport({ ratio: 1 });
+  await expect(fillVisa).toBeFocused();
+  await both('the fields left empty');
+  await tabTo(popup, popup.getByRole('button', { name: 'Fill: Personal', exact: true }));
+  await popup.keyboard.press('Enter');
+  await expect(status.filter({ hasText: 'Not filled: Address.' })).toBeInViewport({ ratio: 1 });
+  await expect(expiry).toHaveCount(0);
+  await expect(page.locator('[name=mail]')).toHaveValue('ana@example.com');
 });
 
 test('the popup over a page that cannot match says so', async ({ context, extensionId }) => {

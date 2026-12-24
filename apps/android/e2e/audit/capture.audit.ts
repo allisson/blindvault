@@ -24,7 +24,7 @@ import { TAGS } from '../../../web/e2e/axe';
 import { createVault } from '../../../web/e2e/create';
 import { RELAY, list, newLogin, nostrRelay, pair, turnOn } from '../../../web/e2e/relay';
 import { PAIRING_URL } from '../../../web/playwright.config';
-import { click, closeTab, openTab, reload, tapAutofill, tapSheet } from './lib/chrome';
+import { click, closeTab, openTab, reload, setBody, tapAutofill, tapSheet } from './lib/chrome';
 import { Device, adb, freshStart, launch, notify, prepare, restore, setTheme } from './lib/device';
 import {
   APK,
@@ -512,6 +512,83 @@ async function providers(c: Capture): Promise<void> {
   await closeTab(login);
 }
 
+/** The forms of the provider window's cards and identities, each with a field that cannot fit. */
+const CARD_FORM = `<form><p><input id="at" autocomplete="cc-number" placeholder="Card number"></p>
+  <p><input autocomplete="cc-exp" maxlength="4" placeholder="Expiry"></p></form>`;
+const IDENTITY_FORM = `<form><p><input id="at" autocomplete="name" placeholder="Name"></p>
+  <p><input autocomplete="tel" placeholder="Phone"></p>
+  <p><input autocomplete="address-line1" placeholder="Address"></p></form>`;
+
+/**
+ * The provider window's cards and identities (android.md §8, D371), each from a tap in Chrome: with
+ * none in the vault, then listed, a card asked. Each request ends in Cancel: the theme, changed by
+ * the captures, recreates Chrome, which then drops the fill. AUDIT_ONLY=fill, on a new vault, with
+ * no step of the owner's.
+ */
+async function filling(c: Capture, page: Page, english: boolean): Promise<void> {
+  const request = (form: string, state: string, ready: (win: Page) => Locator, act = cancel) =>
+    c.part([state], async () => {
+      const id = await openTab(`${FILL_SITE}/login`);
+      try {
+        await setBody(id, form);
+        await provider(c, {
+          state,
+          start: () => tapAutofill(id, '#at'),
+          instruction: 'No Chrome, toque no primeiro campo e escolha BlindVault.',
+          ready,
+          act,
+        });
+      } finally {
+        await closeTab(id);
+      }
+    });
+  const cancel = (win: Page) => button(win, 'Cancel').click();
+  const add = async (template: string, title: string, fields: Record<string, string>) => {
+    await tab(page, 'Items');
+    await button(page, 'New item').click();
+    await button(page, template).click();
+    await page.getByTestId('item-title').fill(title);
+    for (const [name, value] of Object.entries(fields)) await field(page, name).fill(value);
+    await button(page, 'Save').click();
+    await page.getByRole('heading', { name: title, exact: true }).waitFor();
+  };
+
+  if (english) {
+    await request(CARD_FORM, 'provider-cards-none', (win) =>
+      win.getByText(L('No card in the vault can fill this form.')),
+    );
+    await request(IDENTITY_FORM, 'provider-identities-none', (win) =>
+      win.getByText(L('No identity in the vault can fill this form.')),
+    );
+    launch();
+    await unlock(page);
+    await add('Payment card', 'Everyday Visa', {
+      'Card number': '4242 4242 4242 4242',
+      Expiry: '2028-08',
+    });
+    await add('Payment card', 'Joint account card for groceries and the school', {
+      'Card number': '5555 5555 5555 4444',
+    });
+    await add('Identity', 'Personal', {
+      'First name': 'Ana',
+      'Last name': 'Lima',
+      Phone: '+55 11 91234-5678',
+      Address: 'Rua A, 1\nSão Paulo',
+    });
+    await add('Identity', 'Work', { 'First name': 'Ana', 'Last name': 'Lima' });
+  }
+  const visa = (win: Page) => win.getByRole('button', { name: /Everyday Visa/ });
+  await request(CARD_FORM, 'provider-cards', visa, async (win) => {
+    await visa(win).click();
+    await win.getByTestId('provider-card').waitFor();
+    await c.snap(win, 'provider-card-ask');
+    await cancel(win);
+  });
+  await request(IDENTITY_FORM, 'provider-identities', (win) =>
+    win.getByRole('button', { name: /Personal/ }),
+  );
+}
+
 /**
  * Automatic sync (D355): a PWA in Chromium on this Mac makes the vault and pairs the phone, both
  * reach the Nostr relay the test serves (`routeWebSocket` over the WebView's DevTools), and the
@@ -677,6 +754,25 @@ async function capture(device: Device): Promise<void> {
     await page.locator('select').selectOption('pt-BR');
     c.use(pt);
     await everyday(c, page, false);
+    return;
+  }
+
+  if (process.env.AUDIT_ONLY === 'fill') {
+    c.use(en);
+    freshStart();
+    const page = await device.page('index.html');
+    await page.evaluate((key) => {
+      localStorage.setItem(key, 'en');
+    }, LANGUAGE_KEY);
+    await page.reload();
+    await create(c, page);
+    await filling(c, page, true);
+    launch();
+    await unlock(page);
+    await settingsPage(page, 'language');
+    await page.locator('select').selectOption('pt-BR');
+    c.use(pt);
+    await filling(c, page, false);
     return;
   }
 

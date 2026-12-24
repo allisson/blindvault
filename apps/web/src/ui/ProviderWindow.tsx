@@ -17,7 +17,7 @@ import {
 import { type Caller } from '../platform/android-provider';
 import { useMessages } from '../i18n/context';
 import { type Messages, format, roleName } from '../i18n/messages';
-import { Brand, Button, Card, Field, Notice, TARGET } from './components';
+import { Brand, Button, Card, Field, LiveNotice, Notice, TARGET } from './components';
 import { ConfirmRequest, FACTS, Row } from './Confirm';
 import { Unlock } from './Start';
 
@@ -428,7 +428,7 @@ function Password({
           ))}
         </ul>
       )}
-      {notice === undefined ? null : <Notice>{notice}</Notice>}
+      <LiveNotice>{notice}</LiveNotice>
       {children}
     </main>
   );
