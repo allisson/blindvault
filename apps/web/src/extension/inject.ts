@@ -3,6 +3,24 @@
 // serializes it for `scripting.executeScript`, so it is self-contained: it uses nothing outside its
 // own body, and takes and returns plain data.
 
+/** A card's value a fill writes: never its PIN (§6.4, D371). */
+export type CardField = 'number' | 'cardholder' | 'expiry' | 'cvv';
+
+/** A card's values, as the vault holds them, the number and the CVV without separators (§6.4). */
+export interface CardValues {
+  readonly number?: string;
+  readonly cardholder?: string;
+  /** `YYYY-MM`. */
+  readonly expiry?: string;
+  readonly cvv?: string;
+}
+
+/** What a card's fill did: whether it wrote, and the declared fields whose value did not fit. */
+export interface CardFill {
+  readonly wrote: boolean;
+  readonly left: readonly CardField[];
+}
+
 /** What the session host asks of a frame. */
 export type InPageOrder =
   | { readonly kind: 'probe' }
@@ -14,7 +32,12 @@ export type InPageOrder =
       readonly password?: string;
       /** The current one-time code (D371). */
       readonly code?: string;
-    };
+    }
+  | ({
+      readonly kind: 'fill-card';
+      /** The top frame's origin, the one the user confirmed (D371). */
+      readonly origin: string;
+    } & CardValues);
 
 /** A frame's sign-in fields, as a probe sees them. */
 export interface ProbeResult {
@@ -29,6 +52,10 @@ export interface ProbeResult {
   readonly focusedCode: boolean;
   /** The focus is on a text, email, telephone or number field, a user name's or a code's (D287, D371). */
   readonly focusedText: boolean;
+  /** A field declared for a card's value that the fill can use (§6.4, D371). */
+  readonly card: boolean;
+  /** One of them has the focus. */
+  readonly focusedCard: boolean;
 }
 
 /** What a fill did: `moved` when the frame left the expected origin since the probe. */
@@ -38,16 +65,17 @@ export type FillResult = 'filled' | 'no-target' | 'moved';
  * Runs in the page. A probe reports the frame's fields; a fill writes the values into them, only
  * while `location.origin` is still the expected one, and never submits, clicks or presses a key.
  */
-export function inPage(order: InPageOrder): ProbeResult | FillResult {
+export function inPage(order: InPageOrder): ProbeResult | FillResult | CardFill {
   const TEXT = ['text', 'email', 'tel'];
   const CODE = ['text', 'tel', 'number', 'password'];
+  type CardInput = HTMLInputElement | HTMLSelectElement;
 
-  /** Every input of the document and its open shadow roots, in document order. */
-  function inputs(): HTMLInputElement[] {
-    const found: HTMLInputElement[] = [];
+  /** Every input and list of the document and its open shadow roots, in document order. */
+  function inputs(): CardInput[] {
+    const found: CardInput[] = [];
     const walk = (root: Document | ShadowRoot) => {
       for (const el of Array.from(root.querySelectorAll('*'))) {
-        if (el instanceof HTMLInputElement) found.push(el);
+        if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) found.push(el);
         if (el.shadowRoot) walk(el.shadowRoot);
       }
     };
@@ -60,7 +88,7 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult {
    * open shadow roots, fully transparent (E-03). A field outside the viewport is still visible: a
    * sign-in form below the fold is filled.
    */
-  function visible(el: HTMLInputElement): boolean {
+  function visible(el: CardInput): boolean {
     const box = el.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) return false;
     let node: Element | null = el;
@@ -71,18 +99,25 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult {
     return true;
   }
 
-  function usable(el: HTMLInputElement): boolean {
+  function usable(el: CardInput): boolean {
     return (
       !el.disabled &&
-      !el.readOnly &&
+      !(el instanceof HTMLInputElement && el.readOnly) &&
       el.getClientRects().length > 0 &&
       getComputedStyle(el).visibility !== 'hidden' &&
       visible(el)
     );
   }
 
-  function autocomplete(el: HTMLInputElement): string[] {
-    return (el.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/);
+  function autocomplete(el: CardInput): string[] {
+    return (el.getAttribute('autocomplete') ?? '').trim().toLowerCase().split(/\s+/);
+  }
+
+  /** What the field declares: its last token, or the one before `webauthn` (§6.4). */
+  function meaning(el: CardInput): string {
+    const tokens = autocomplete(el);
+    if (tokens.at(-1) === 'webauthn') tokens.pop();
+    return tokens.at(-1) ?? '';
   }
 
   /** The focused element, through open shadow roots. */
@@ -92,11 +127,14 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult {
     return el;
   }
 
-  const all = inputs().filter(usable);
+  const fields = inputs().filter(usable);
+  const all = fields.filter((el) => el instanceof HTMLInputElement);
   const active = focused();
-  // A field declared for a one-time code takes the code alone, whatever its type (D371).
-  const declared = (el: HTMLInputElement) => autocomplete(el).includes('one-time-code');
-  const codes = all.filter((el) => CODE.includes(el.type) && declared(el));
+  // A field declared for a one-time code takes the code alone, whatever its type, and one declared
+  // for a card, such as a security code of type password, takes nothing of a login (D371).
+  const isCode = (el: HTMLInputElement) => autocomplete(el).includes('one-time-code');
+  const declared = (el: HTMLInputElement) => isCode(el) || meaning(el).startsWith('cc-');
+  const codes = all.filter((el) => CODE.includes(el.type) && isCode(el));
   const passwords = all.filter((el) => el.type === 'password' && !declared(el));
   const texts = all.filter((el) => TEXT.includes(el.type) && !declared(el));
 
@@ -108,6 +146,22 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult {
   const focusedText = texts.find((el) => el === active);
   const focusedNumber = all.find((el) => el === active && el.type === 'number' && !declared(el));
 
+  const CARD: readonly (readonly [token: string, field: CardField])[] = [
+    ['cc-number', 'number'],
+    ['cc-name', 'cardholder'],
+    ['cc-exp', 'expiry'],
+    ['cc-exp-month', 'expiry'],
+    ['cc-exp-year', 'expiry'],
+    ['cc-csc', 'cvv'],
+  ];
+  const cards = fields.filter(
+    (el) =>
+      CARD.some(([token]) => token === meaning(el)) &&
+      (el instanceof HTMLSelectElement ||
+        CODE.includes(el.type) ||
+        (el.type === 'month' && meaning(el) === 'cc-exp')),
+  );
+
   if (order.kind === 'probe') {
     return {
       origin: location.origin,
@@ -116,11 +170,81 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult {
       code: code !== undefined,
       focusedCode: code !== undefined && code === active,
       focusedText: (focusedText ?? focusedNumber) !== undefined,
+      card: cards.length > 0,
+      focusedCard: cards.some((el) => el === active),
     };
   }
 
   // A navigation between the probe and the fill: write nothing.
   if (location.origin !== order.origin) return 'moved';
+
+  function changed(el: CardInput): void {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  if (order.kind === 'fill-card') {
+    const [year = '', month = ''] = (order.expiry ?? '').split('-');
+    const form = active && 'form' in active ? active.form : null;
+
+    /** The value in the form the field declares, and nothing else about it guessed (§6.4). */
+    const valueFor = (el: CardInput, token: string, value: string): string => {
+      const max = el instanceof HTMLInputElement ? el.maxLength : -1;
+      if (token === 'cc-exp-month') return month;
+      if (token === 'cc-exp-year') return max === 2 ? year.slice(-2) : year;
+      if (token !== 'cc-exp') return value;
+      // As declared: Firefox and Safari show the type as a text field, which keeps its format.
+      if (el.getAttribute('type')?.toLowerCase() === 'month') return value;
+      // The year's letters, in the languages that write them so: YYYY, AAAA, JJJJ.
+      const letters = /([yaj])\1+\s*$/i.exec(el.getAttribute('placeholder') ?? '')?.[0].trim();
+      const long = letters === undefined ? max === 7 : letters.length === 4;
+      return `${month}/${long ? year : year.slice(-2)}`;
+    };
+
+    /** The one option of a list that is the value, a month or a year compared as a number. */
+    const optionFor = (el: HTMLSelectElement, token: string, value: string): number => {
+      const same = (text: string) => {
+        if (token === 'cc-exp-month') return /^\d{1,2}$/.test(text) && +text === +value;
+        if (token === 'cc-exp-year' && /^\d{2}$/.test(text)) return text === value.slice(-2);
+        return text === value;
+      };
+      const found = Array.from(el.options).filter(
+        (o) => !o.disabled && (same(o.value.trim()) || same(o.text.trim())),
+      );
+      return found.length === 1 && found[0] ? found[0].index : -1;
+    };
+
+    let wrote = false;
+    const left = new Set<CardField>();
+    for (const [token, field] of CARD) {
+      const value = order[field];
+      const declaring = cards.filter((el) => meaning(el) === token);
+      const el =
+        declaring.find((e) => e === active) ??
+        declaring.find((e) => form !== null && e.form === form) ??
+        declaring[0];
+      if (value === undefined || !el) continue;
+      const text = valueFor(el, token, value);
+      if (el instanceof HTMLSelectElement) {
+        const index = optionFor(el, token, text);
+        if (index < 0) {
+          left.add(field);
+          continue;
+        }
+        Reflect.set(HTMLSelectElement.prototype, 'selectedIndex', index, el);
+        changed(el);
+      } else {
+        const digits = field === 'number' || field === 'cvv' || el.type === 'number';
+        if ((el.maxLength >= 0 && text.length > el.maxLength) || (digits && !/^\d+$/.test(text))) {
+          left.add(field);
+          continue;
+        }
+        write(el, text);
+      }
+      wrote = true;
+    }
+    return { wrote, left: [...left] };
+  }
 
   /**
    * The code's field: the declared one, else, with no password field, the focused one when it
@@ -154,8 +278,7 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult {
     // The prototype's native setter, past any the page defined on the element, so a page's
     // framework sees the change through the events.
     Reflect.set(HTMLInputElement.prototype, 'value', value, el);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    changed(el);
   }
 
   let wrote = false;

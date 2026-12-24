@@ -163,6 +163,7 @@ const TYPES = [
   'copy-written',
   'lock',
   'matches',
+  'card-ask',
   'fill',
   'command-fill',
   'new-item',

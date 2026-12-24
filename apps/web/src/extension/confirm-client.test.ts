@@ -8,6 +8,7 @@ function runtime(reply: (request: Record<string, unknown>) => unknown) {
   const r: PopupRuntime = {
     id: 'abc',
     getURL: (path) => `chrome-extension://abc/${path}`,
+    connect: () => ({ disconnect: () => undefined }),
     sendMessage: sent,
     onMessage: { addListener: () => undefined },
   };

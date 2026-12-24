@@ -58,6 +58,8 @@ test('fills the user name before the password field and the password, and never 
     code: false,
     focusedCode: false,
     focusedText: false,
+    card: false,
+    focusedCard: false,
   });
   await expect(fill(page, { username: 'ana@example.com', password: 'hunter2' })).resolves.toBe(
     'filled',
@@ -160,6 +162,8 @@ test('fills a user name alone into the focused field of a page with no password 
   await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({
     password: false,
     focusedText: false,
+    card: false,
+    focusedCard: false,
   });
   await expect(fill(page, { username: 'ana', password: 'p' })).resolves.toBe('no-target');
   await page.locator('[name=email]').focus();
@@ -202,6 +206,8 @@ test('never targets a cross-origin iframe, even with its password field focused'
     code: false,
     focusedCode: false,
     focusedText: false,
+    card: false,
+    focusedCard: false,
   });
   await expect(fill(page, { password: 'p' })).resolves.toBe('no-target');
 });
@@ -319,4 +325,169 @@ test('writes no code when the page’s origin is no longer the expected one (D37
   await open(page, `<input name="otp" autocomplete="one-time-code">`);
   await expect(run(page, { kind: 'fill', origin: ADS, code: '012345' })).resolves.toBe('moved');
   expect(await value(page, '[name=otp]')).toBe('');
+});
+
+const CARD = { number: '4242424242424242', cardholder: 'ANA LIMA', expiry: '2028-08', cvv: '012' };
+const fillCard = (frame: Frame | Page, values: Partial<typeof CARD> = CARD) =>
+  run(frame, { kind: 'fill-card', origin: SITE, ...values });
+
+test('fills the declared fields of a card, never submits, and guesses none (D371)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<form><input name="cardnumber"><input name="n" autocomplete="section-a billing cc-number">
+     <input name="who" autocomplete="CC-NAME"><input name="exp" autocomplete="cc-exp">
+     <input name="csc" type="password" autocomplete="cc-csc webauthn">
+     <input name="pin" type="password"><input name="given" autocomplete="cc-given-name"></form>`,
+  );
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({
+    card: true,
+    focusedCard: false,
+  });
+  await expect(fillCard(page)).resolves.toEqual({ wrote: true, left: [] });
+  for (const [name, written] of [
+    ['cardnumber', ''],
+    ['n', '4242424242424242'],
+    ['who', 'ANA LIMA'],
+    ['exp', '08/28'],
+    ['csc', '012'],
+    ['pin', ''],
+    ['given', ''],
+  ] as const) {
+    expect(await value(page, `[name=${name}]`), name).toBe(written);
+  }
+  expect(await seen(page)).not.toContain('submit');
+  expect(await seen(page)).toContain('change:exp');
+});
+
+for (const [attributes, written] of [
+  ['placeholder="MM/YYYY"', '08/2028'],
+  ['placeholder="MM / AAAA"', '08/2028'],
+  ['placeholder="MM / YY" maxlength="7"', '08/28'],
+  ['maxlength="7"', '08/2028'],
+  ['maxlength="5"', '08/28'],
+  ['type="month"', '2028-08'],
+] as const) {
+  test(`writes the expiry as ${written} into a field with ${attributes} (D371)`, async ({
+    page,
+  }) => {
+    await open(page, `<input name="exp" autocomplete="cc-exp" ${attributes}>`);
+    await expect(fillCard(page)).resolves.toEqual({ wrote: true, left: [] });
+    expect(await value(page, '[name=exp]')).toBe(written);
+  });
+}
+
+test('picks the one option of a month and a year, by number (D371)', async ({ page }) => {
+  const options = (all: string[]) => all.map((o) => `<option>${o}</option>`).join('');
+  await open(
+    page,
+    `<select name="m" autocomplete="cc-exp-month"><option value="">Month</option>
+       <option value="7">July</option><option value="8">August</option></select>
+     <select name="y" autocomplete="cc-exp-year">${options(['Year', '27', '28', '29'])}</select>`,
+  );
+  await expect(fillCard(page)).resolves.toEqual({ wrote: true, left: [] });
+  expect(await value(page, '[name=m]')).toBe('8');
+  expect(await value(page, '[name=y]')).toBe('28');
+  expect(await seen(page)).toEqual(['input:m', 'change:m', 'input:y', 'change:y']);
+  await page.setContent(
+    `<select name="y" autocomplete="cc-exp-year">${options(['2027', '2028'])}</select>
+     <input name="m" type="number" autocomplete="cc-exp-month">`,
+  );
+  await fillCard(page);
+  expect(await value(page, '[name=y]')).toBe('2028');
+  expect(await value(page, '[name=m]')).toBe('08');
+  await page.setContent(`<input name="y" maxlength="2" autocomplete="cc-exp-year">`);
+  await fillCard(page);
+  expect(await value(page, '[name=y]')).toBe('28');
+});
+
+test('leaves and names a value that does not fit, or an option that is missing or not alone (D371)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<input name="n" maxlength="4" autocomplete="cc-number">
+     <input name="exp" type="number" autocomplete="cc-exp">
+     <input name="csc" autocomplete="cc-csc">
+     <select name="y" autocomplete="cc-exp-year"><option>2026</option></select>
+     <select name="m" autocomplete="cc-exp-month"><option value=""></option><option value="7">08</option><option value="8">09</option></select>`,
+  );
+  await expect(fillCard(page)).resolves.toEqual({ wrote: true, left: ['number', 'expiry'] });
+  expect(await value(page, '[name=n]')).toBe('');
+  expect(await value(page, '[name=exp]')).toBe('');
+  expect(await value(page, '[name=m]')).toBe('');
+  expect(await value(page, '[name=csc]')).toBe('012');
+  // A number that is not one is never written.
+  await page.setContent(`<input name="n" autocomplete="cc-number">`);
+  await expect(fillCard(page, { number: 'seethesafe' })).resolves.toEqual({
+    wrote: false,
+    left: ['number'],
+  });
+  // A value the card lacks is not one that did not fit.
+  await expect(fillCard(page, { cvv: '012' })).resolves.toEqual({ wrote: false, left: [] });
+});
+
+test('writes each value once: the focused field, else its form’s, else the first (D371)', async ({
+  page,
+}) => {
+  const form = (n: string) =>
+    `<form><input name="n${n}" autocomplete="cc-number"><input name="c${n}" autocomplete="cc-csc"></form>`;
+  await open(page, form('1') + form('2'));
+  await page.locator('[name=c2]').focus();
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({ focusedCard: true });
+  await fillCard(page);
+  expect(await value(page, '[name=n1]')).toBe('');
+  expect(await value(page, '[name=c1]')).toBe('');
+  expect(await value(page, '[name=n2]')).toBe('4242424242424242');
+  expect(await value(page, '[name=c2]')).toBe('012');
+});
+
+test('writes no card into a hidden, transparent, read-only or undeclared field (D371)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<input name="a" autocomplete="cc-number" style="opacity:0">
+     <input name="b" autocomplete="cc-number" style="display:none">
+     <input name="c" autocomplete="cc-number" readonly>
+     <input name="d" autocomplete="off" placeholder="Card number">
+     <input name="e" type="hidden" autocomplete="cc-csc">
+     <select name="f" autocomplete="cc-exp-month" style="opacity:0"><option></option><option>08</option></select>`,
+  );
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({ card: false });
+  await page.locator('[name=d]').focus();
+  await expect(fillCard(page)).resolves.toEqual({ wrote: false, left: [] });
+  for (const name of ['a', 'b', 'c', 'd', 'e', 'f']) {
+    expect(await value(page, `[name=${name}]`), name).toBe('');
+  }
+});
+
+test('writes no card when the page’s origin is no longer the confirmed one (D371)', async ({
+  page,
+}) => {
+  await open(page, `<input name="n" autocomplete="cc-number">`);
+  await expect(run(page, { kind: 'fill-card', origin: ADS, ...CARD })).resolves.toBe('moved');
+  expect(await value(page, '[name=n]')).toBe('');
+  expect(await seen(page)).toEqual([]);
+});
+
+test('never writes a login into a card’s field, a security code of type password included (D371)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<input name="who" autocomplete="cc-name"><input name="csc" type="password" autocomplete="cc-csc">
+     <input name="month" type="number" autocomplete="cc-exp-month">`,
+  );
+  const values = { username: 'ana', password: 'p', code: '012345' };
+  for (const name of ['who', 'csc', 'month']) {
+    await page.locator(`[name=${name}]`).focus();
+    await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({
+      password: false,
+      focusedText: false,
+    });
+    await expect(fill(page, values)).resolves.toBe('no-target');
+  }
+  for (const name of ['who', 'csc', 'month']) expect(await value(page, `[name=${name}]`)).toBe('');
 });

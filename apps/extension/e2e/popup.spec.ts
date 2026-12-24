@@ -110,15 +110,15 @@ test('searches the Login items and copies a password, which the session host cle
   await expect(page.getByRole('heading', { name: 'All logins' })).toBeVisible();
   // No secret travels in the list (D132, D286).
   expect(await page.content()).not.toContain(SECRET);
-  await page.getByRole('searchbox', { name: 'Search logins' }).fill('nothing here');
-  await expect(page.getByText('No login found.')).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search logins' }).fill('bank.example ana');
+  await page.getByRole('searchbox', { name: 'Search logins and cards' }).fill('nothing here');
+  await expect(page.getByText('Nothing found.')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search logins and cards' }).fill('bank.example ana');
   await expect(items.getByText('ana.lima')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'All logins' })).toHaveCount(0);
   // A search never reads a secret.
-  await page.getByRole('searchbox', { name: 'Search logins' }).fill(SECRET);
-  await expect(page.getByText('No login found.')).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search logins' }).fill('harbor');
+  await page.getByRole('searchbox', { name: 'Search logins and cards' }).fill(SECRET);
+  await expect(page.getByText('Nothing found.')).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search logins and cards' }).fill('harbor');
 
   await items
     .getByRole('button', { name: 'Copy password: Harbor Credit Union', exact: true })
@@ -154,7 +154,7 @@ test('lists the favorites above the other logins (D361)', async ({ context, exte
   await expect(others.getByText('ACME')).toBeVisible();
   await expect(page.getByRole('heading', { name: /^Other logins/ })).toBeVisible();
   // A search is one list.
-  await page.getByRole('searchbox', { name: 'Search logins' }).fill('harbor');
+  await page.getByRole('searchbox', { name: 'Search logins and cards' }).fill('harbor');
   await expect(favorites).toHaveCount(0);
   await expect(others.getByText('Harbor Credit Union')).toBeVisible();
 });
@@ -166,7 +166,7 @@ test('the popup’s Lock locks the session host, and the popup then shows it loc
   const host = await sessionHost(context, extensionId);
   const page = await popup(context, extensionId);
   // Focused on opening, to search at once.
-  await expect(page.getByRole('searchbox', { name: 'Search logins' })).toBeFocused();
+  await expect(page.getByRole('searchbox', { name: 'Search logins and cards' })).toBeFocused();
   // The fill shortcut's row shows the keys the browser holds (D283): a package loaded from the
   // command line gets none in Playwright's Chromium, so the row is left out. The keys are read in
   // popup-client.test.ts.
@@ -215,7 +215,7 @@ test('a second tab of the app leaves the answers to the session host (§3.1)', a
   await second.goto(`chrome-extension://${extensionId}/index.html`);
   await expect(second.getByTestId('lock-state')).toHaveCount(0);
   const page = await popup(context, extensionId);
-  await expect(page.getByRole('searchbox', { name: 'Search logins' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Search logins and cards' })).toBeVisible();
   await expect(host.getByTestId('lock-state')).toHaveText('Unlocked');
 });
 

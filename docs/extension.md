@@ -140,7 +140,7 @@ timer.
 | popup | `matches` `{tabId}` | the host of that tab's page, with no path or query (D369), the matching items of its top frame (§5), each with the URL that matched, and, when that page declares fields for them, the cards and identities (§6.4, D371), or `page` when the page cannot match or the browser gives no URL (D287) |
 | popup | `card-ask` `{tabId, itemId}` | the page's host, the number's last four digits and a random token for one fill, or the errors of `fill` (§6.4, D371) |
 | popup | `fill` `{tabId, itemId, token?}` | done, with the names of the declared fields whose value did not fit (§6.4), or `locked`, `not-found`, `page`, `no-match`, `no-field`, `no-target` (no field to fill) or `moved` (§6, D287) |
-| popup | `search` `{query}` | at most 50 Login, Card and Identity items outside the trash whose title, or a login's user name or URL, holds every term: title, item ID, and the user name or the card's last four digits (D286, D371) |
+| popup | `search` `{query}` | at most 50 Login, Card and Identity items outside the trash whose title, or a login's user name or URL, holds every term, cards and identities only for a query with a term: title, item ID, and the user name or the card's last four digits (D286, D371) |
 | popup | `copy` `{itemId, field}` | the value, for the popup to write to the clipboard (§6.3) |
 | popup | `copy-written` | done; carries nothing: the popup wrote the copy, and the clear's timer starts again, or the clear runs at once when the vault locked in between (§6.3, D333) |
 | popup, confirmation window, service worker | `lock` | done |
@@ -212,15 +212,15 @@ reviewed change, never a fetch at run time.
    and computes the top frame's origin; on a page that cannot match (§5.1) the popup says why.
 3. The popup, 380 px wide, names the page's host and lists the matching items: title and user name,
    with Fill and the copy buttons, above
-   the Login items that do not match, the favorites first (D361). A search box finds any Login item, listed with the copy
-   buttons only: filling stays limited to matching items (D287). The copy buttons are icons on the
+   the Login items that do not match, the favorites first (D361). A search box finds any Login item
+   and, once something is typed, any card (§6.4), listed with the copy buttons only: filling stays limited to matching items (D287). The copy buttons are icons on the
    item's line, in a column per field (D331): two sheets for the user name, a key for the password
    and a clock for the code (D369).
 4. On a click on an item, the popup sends `fill`.
 5. The session host runs `scripting.executeScript({target: {tabId, allFrames: true}, func:
    probe})` in the isolated world. `probe` returns `location.origin`, whether the frame has a
-   usable password field, whether it has a usable field declared `one-time-code` (D371), whether
-   either has the focus, and whether the focus is on a text, email, telephone or number field. The browser injects only into frames whose origin `activeTab` grants,
+   usable password field, whether it has a usable field declared `one-time-code` or for a card (D371),
+   whether any of them has the focus, and whether the focus is on a text, email, telephone or number field. The browser injects only into frames whose origin `activeTab` grants,
    the top frame's.
 6. The target frame is the one whose password field has the focus, else the top frame when it has a
    usable password field, else the first same-origin frame that has one in the order the browser
@@ -247,8 +247,9 @@ reviewed change, never a fetch at run time.
      no `maxlength`, `type="number"` or `inputmode="numeric"`, unless the item's user name is itself
      made of digits and their punctuation, such as a CPF, which such a field may ask for. A field
      declared `username` or `email`, or of type `email`, is never the code's (D371);
-   - a field declared `one-time-code` never takes the password or the user name, whatever its type
-     (D371);
+   - a field declared `one-time-code`, or for a card (`cc-*`), never takes the password or the user
+     name, whatever its type, and one for a card never takes the code: a security code's field is
+     often of type `password` (D371);
    - a code longer than the field's `maxlength` is not written, so a page with one box per digit gets
      none: the popup copies it;
    - the user name's field is the one with `autocomplete="username"`, else the last text, email or
@@ -328,8 +329,9 @@ first of the frame.
 **Values.** Adapted only to what the field declares:
 
 - the card's number and CVV are written as digits, without spaces or hyphens;
-- `cc-exp` takes `MM/YY`, or `MM/YYYY` when its `placeholder` ends in four year letters or its
-  `maxlength` is 7, or `YYYY-MM` when its type is `month`; `cc-exp-month` takes two digits;
+- `cc-exp` takes `MM/YY`, or `MM/YYYY` when its `placeholder` ends in four year letters or, with no
+  year letters there, its `maxlength` is 7, or `YYYY-MM` when its declared type is `month`, also where
+  the browser shows that type as text; `cc-exp-month` takes two digits;
   `cc-exp-year` takes four, or two when its `maxlength` is 2;
 - `bday` takes `YYYY-MM-DD`; the phone is written as the vault holds it;
 - a `<select>` takes the one option whose value or text equals the value, a month or a year compared as
@@ -339,12 +341,16 @@ first of the frame.
 
 **Popup.** `matches` probes the page (§6.1 step 5). When it declares a field of the table, the popup
 lists the vault's cards or identities below the matching logins, the favorites first. The search box
-finds them on any page. Each has copy buttons for its fields, except the PIN, which only the app shows.
+finds them on any page, by their title alone, once something is typed; with nothing typed the popup
+lists the logins. Each has copy buttons for its fields, except the PIN, which only the app shows; a
+card's expiry is copied as `MM/YY`.
 A card shows its number's last four digits, none when it has fewer than 12.
 
 **Confirmation.** Fill on an identity fills it. Fill on a card asks `card-ask`, and the popup shows the
 page's host and the last four digits, with Fill and Cancel. The session host keeps the tab, the item and
-the origin it answered with under the token, for one fill, dropped at a lock and when the popup closes.
+the origin it answered with under the token, for one fill, dropped at a lock, at another `card-ask`, at
+a fill that does not name them, and when the popup closes, which it sees by a connection
+(`runtime.connect`) the popup holds and sends nothing on.
 A `fill` of a card without its token is refused, and one whose tab now has another origin answers
 `moved`. The step has no setting that turns it off.
 
