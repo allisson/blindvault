@@ -720,7 +720,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] No format changes: the frozen backups still restore
 - [x] axe, the keyboard and the screen reader (the accessibility tree, D241) cover the popup's and the Android window's new states, in both themes
 - [x] The extension still ships with no required host permission
-- [ ] The owner approves the release after a hands-on test in Chrome, Firefox and the A54, on at least one real site for each type, with no purchase completed
+- [x] The owner approves the release after a hands-on test in Chrome, Firefox and the A54, on at least one real site for each type, with no purchase completed: v1.6.0, on 2026-12-24
 
 ---
 

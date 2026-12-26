@@ -36,9 +36,10 @@ Rules for using it:
 
 ## Current phase
 
-Phase 14 — Fill more (D371): one-time codes, cards and identities. Its tasks and gate are in
-`docs/roadmap.md`. The screens of Phase 13 stay frozen in `docs/prototypes/phase-13/`. Update this
-line when a gate passes or a phase starts.
+None. Phase 14 — Fill more (D371) passed its Filling Gate with v1.6.0. The next candidates are in
+`docs/roadmap.md`, "Next"; one becomes a phase only when it gets its tasks and its gate there. The
+screens of Phase 13 stay frozen in `docs/prototypes/phase-13/`. Update this line when a gate passes
+or a phase starts.
 
 ## Repository layout
 
