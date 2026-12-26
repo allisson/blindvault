@@ -102,7 +102,7 @@ BlindVault is an open-source, local-first password manager: https://github.com/a
 - To try it: open the extension's page from the toolbar, choose "Create a new vault", set a password, add a Login item for a site, then open that site and click the toolbar button. For a card or an identity, add an item of that type and open any page with a checkout or sign-up form that declares those fields.
 ```
 
-AMO adds, in the same field, the build of §7.
+AMO adds, in the same field, the build of §7. The field takes 3,000 characters, both texts together.
 
 ## 7. Source package (AMO)
 
@@ -121,7 +121,7 @@ Build of the Firefox package from the source archive of the tag. Needs Node 26.1
   pnpm install --frozen-lockfile
   pnpm --filter @blindvault/extension build
 
-The package is apps/extension/dist/blindvault-firefox-<version>.zip, and apps/extension/dist/firefox/ is the same files unpacked. It equals the uploaded package byte for byte: the build is reproducible (docs/build.md), and CI builds it twice and compares. Each file's SHA-256 is in its asset-manifest.txt; `shasum -a 256 -c asset-manifest.txt` in the unpacked directory checks them.
+The package is apps/extension/dist/blindvault-firefox-<version>.zip. It equals the uploaded package byte for byte (docs/build.md); `shasum -a 256 -c asset-manifest.txt` in the unpacked directory checks every file.
 ```
 
 ## 8. Upload
