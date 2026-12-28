@@ -578,12 +578,17 @@ text fields, `type="date"`, and an address of two lines in a `<textarea>` and in
 on a field that declares nothing nor on a name in a `sandbox` frame. A change of the system's theme while the window is open recreates
 Chrome's activity, and nothing is filled.
 
-**Saving a login** (D372). The rules below hold; what Chrome hands over is measured first, on the A54, and
-the messages of §7.7 are written after it. What Chrome does not hand over leaves the phase.
+**Saving a login** (D372). Measured on the A54 before its code ("What Chrome hands over to save", below): Chrome
+gives the autofill service all it needs, so Credential Manager stays out. The messages of §7.7 are written
+with the code.
 
-- **Asking.** The response to `onFillRequest` carries a `SaveInfo` naming the password field and, when
-  found, the user name's, also with no dataset, as on a sign-up. Android draws its own "save" question;
-  the service gets no value before the user accepts it.
+- **Asking.** The response to `onFillRequest` carries a `SaveInfo`, with no flag, also with no dataset, as on a
+  sign-up. Its required fields are the ones declared `new-password`, else every password field; the user name's
+  and the other password fields are optional. Android draws its own "save" question; the service gets no
+  value before the user accepts it.
+- **After a refused sign-in.** Android asks at the send and does not wait for the password field to leave the
+  page, as the extension does, so it may ask to save a password the site refused. The user decides at the
+  question and again in the window; an update keeps the previous password in the item's history.
 - **Who.** Only a site in a privileged browser, on `https`, by the checks of **Who asks** above, and only fields
   of the page's own domain (**Frames** above). An app gets no `SaveInfo`.
 - **Which password.** As `extension.md` §6.5: the declared new one, else the value exactly two fields repeat, else
@@ -595,6 +600,31 @@ the messages of §7.7 are written after it. What Chrome does not hand over leave
   autofill request above, one at a time, and dropped when the window ends or after 5 minutes. They are never logged.
 - **Refusing.** The window's Cancel, Back, a lock, or the window stopped saves nothing. There is no list of
   refused sites: the service holds no session, and the list would be in the clear.
+
+**What Chrome hands over to save** (the spike). On the A54 (Android 16, Chrome 159), 2026-12-28: a throwaway
+service, never part of this app, on test pages served on `http://localhost`, with made-up values typed
+over ADB; it recorded which of them each field held, never the value.
+
+| Case | Android asks | What the service gets once the user accepts |
+| --- | --- | --- |
+| Sign-up, one password declared `new-password` | yes | user name and password |
+| Sign-up, nothing declared, the password twice | yes | user name and both passwords |
+| Sign-in | yes | user name and password |
+| Changed password: the current one, the new one twice | yes | the three, each with what it declares |
+| Sign-in in two steps, on two pages | yes, at the password | the password alone; the user name too only if the first page's response has `FLAG_DELAY_SAVE` |
+| Sent by a script, with no navigation: form removed, address changed, or another page loaded | yes | user name and password |
+| Sent by a script, sign-in refused, the form still there | yes | user name and password |
+| Filled from the service's dataset, unchanged | no | nothing |
+| Filled from the service's dataset, then the password changed by hand | yes, as an update | the user name and the changed password |
+
+- The page's domain and scheme come with its fields.
+- `onSuccess` with an `IntentSender` opened the service's window each time.
+- `FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE` changed nothing.
+- `FLAG_DELAY_SAVE` is not used: in one run, the user name it kept from one page came along with the next form
+  sent, another one. A sign-in in two steps follows D372: without a user name on its page, the window asks
+  for it.
+
+Not measured: `https`, a form in a frame, a field the `SaveInfo` does not name, and other browsers. What a frame's fields declare is above.
 
 ## 9. Bridge (D290)
 
