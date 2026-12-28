@@ -724,19 +724,47 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ---
 
+## Phase 15 — Save logins
+
+**Goal:** the extension and the Android app offer to save a new login or a changed password, never without the user's confirmation, with no change to the record, backup or protocol formats. Ships in v1.7.0 under the compatibility of D342.
+
+Settled so far: logins only, never a card, an identity or a code; the extension first, by the popup with no new permission, then by an automatic offer, off by default, that asks for access to sites; nothing read by the automatic offer while the vault is locked; only from pages filling can use, never from a frame of another origin; on Android, only sites in a privileged browser.
+
+### Tasks
+
+- [ ] Record the scope, the rules and what stays out in the overview, as a new decision, with its invariant, `extension.md`, `android.md`, `threat-model.md` A9 and A10, and the new terms in `GLOSSARY.md`
+- [ ] Measure in Chrome and Firefox whether the popup opens with no click after a form is sent, and whether it takes the keys typed on the next page; without it, the offer is the icon's mark alone
+- [ ] Spike on the A54: what Chrome hands `onSaveRequest` for a sign-up, a sign-in, a changed password and a sign-in in two steps, recorded in `android.md` §8 with no value kept; what it does not hand over leaves the phase
+- [ ] "Save this login" in the popup, tests first, with their negative tests
+- [ ] The access to sites shared by passkeys and the automatic offer: each has its own switch, and the permission goes only when both are off, tests first
+- [ ] The automatic offer in the extension, tests first, with their negative tests
+- [ ] Saving in the Android app, tests first, with their negative tests
+- [ ] Store listing, its permission texts and data disclosures, `PRIVACY.md` and `README.md` say what is read and when
+- [ ] Audit of the new screens in both themes: the popup's and the settings' in Chrome and Firefox, the Android window's on the A54
+- [ ] Release v1.7.0
+
+### Saving Gate
+
+- [ ] The new invariant has its negative tests: another origin, a frame of another origin, `http:`, a locked vault, an offer declined, a lock with an offer open, and a message forged by the page
+- [ ] Nothing is written to the vault without the user's confirmation, and no typed value reaches storage or a log before it
+- [ ] No record, backup or protocol format changes: the frozen backups still restore
+- [ ] The extension still ships with no required host permission, and with the automatic offer off it reads a page only on the user's gesture
+- [ ] axe, the keyboard and the screen reader (the accessibility tree, D241) cover the new states, in both themes
+- [ ] The owner approves the release after a hands-on test in Chrome, Firefox and the A54, with a new login and a changed password on at least one real site
+
+---
+
 ## Next
 
 Candidates for a phase, in order of preference (D370). None is a commitment: one becomes a phase only when it gets its tasks and its gate here. Their design, where one is fixed, and what is not planned are in the overview, section 20 "Planned and out-of-scope work".
 
-1. **Save logins:** the extension and the Android app offer to save a new login or a changed password.
-   - Before it starts: a decision and a `threat-model.md` entry, since the app would read what the user types on a site. In the extension it also needs access to sites, today an optional permission asked for in Settings › Passkeys.
-2. **Credential Exchange:** the Android app receives logins and passkeys straight from another manager, the only way 1Password exports passkeys (D326).
+1. **Credential Exchange:** the Android app receives logins and passkeys straight from another manager, the only way 1Password exports passkeys (D326).
    - Before it starts: a spike on the A54.
-3. **Remove a lost device by changing the keys:** device revocation and Master Key rotation as one piece of work, so that a lost device no longer means re-founding the vault (D28), pairing every device again and losing the history.
+2. **Remove a lost device by changing the keys:** device revocation and Master Key rotation as one piece of work, so that a lost device no longer means re-founding the vault (D28), pairing every device again and losing the history.
    - Before it starts: its design, and the external review below reassessed.
-4. **Backup to a chosen folder:** the app writes the `.bvault` to a folder the user picks, which Drive, Dropbox or another client may already sync. Where the browser has no such API, the download stays.
+3. **Backup to a chosen folder:** the app writes the `.bvault` to a folder the user picks, which Drive, Dropbox or another client may already sync. Where the browser has no such API, the download stays.
    - Before it starts: which browsers keep the permission between sessions, measured.
-5. **Secrets out of memory:** an unlocked vault keeps only the open item's secrets decrypted (D277).
+4. **Secrets out of memory:** an unlocked vault keeps only the open item's secrets decrypted (D277).
    - Before it starts: a measurement, since search, Password health and filling read the items in memory.
 
 **External review**, outside the order: BlindVault has had no independent security review (D339). Issue #167 stays open for one, with `review-brief.md` as its guide.
