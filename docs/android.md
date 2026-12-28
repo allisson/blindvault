@@ -445,8 +445,8 @@ with "Autofill using another service" chosen in its settings.
 - The window lists the matching logins (§7.6), and the user's tap on one answers the dataset with the
   user name, the password and the current code for the fields found. The app that asked submits its form, or not;
   BlindVault never does.
-- **Out of v1.** `onSaveRequest` (saving a login typed in another app); the compatibility mode for
-  browsers without native autofill (§12).
+- **Out of v1.** The compatibility mode for browsers without native autofill (§12). Saving a login is
+  below (D372).
 
 **Fields** (D304):
 
@@ -578,6 +578,24 @@ text fields, `type="date"`, and an address of two lines in a `<textarea>` and in
 on a field that declares nothing nor on a name in a `sandbox` frame. A change of the system's theme while the window is open recreates
 Chrome's activity, and nothing is filled.
 
+**Saving a login** (D372). The rules below hold; what Chrome hands over is measured first, on the A54, and
+the messages of §7.7 are written after it. What Chrome does not hand over leaves the phase.
+
+- **Asking.** The response to `onFillRequest` carries a `SaveInfo` naming the password field and, when
+  found, the user name's, also with no dataset, as on a sign-up. Android draws its own "save" question;
+  the service gets no value before the user accepts it.
+- **Who.** Only a site in a privileged browser, on `https`, by the checks of **Who asks** above, and only fields
+  of the page's own domain (**Frames** above). An app gets no `SaveInfo`.
+- **Which password.** As `extension.md` §6.5: the declared new one, else the value exactly two fields repeat, else
+  nothing.
+- **Window.** `onSaveRequest` answers `onSuccess` with an `IntentSender` that opens the provider window,
+  which unlocks and shows the confirmation of `extension.md` §6.5. Nothing is written before the tap on
+  Save. A login already saved is said so, since the service could not know it.
+- **Values.** Between the request and the window they are held in the app's memory only, under a random token taken once, as the
+  autofill request above, one at a time, and dropped when the window ends or after 5 minutes. They are never logged.
+- **Refusing.** The window's Cancel, Back, a lock, or the window stopped saves nothing. There is no list of
+  refused sites: the service holds no session, and the list would be in the clear.
+
 ## 9. Bridge (D290)
 
 - **Transport.** `WebViewCompat.addWebMessageListener`, with the allowed origin
@@ -674,10 +692,10 @@ toward the caller that asked.
 
 ## 12. Out of v1
 
-Saving a password, through Credential Manager or `onSaveRequest`, a candidate in the roadmap's "Next"
-(D370); autofill's compatibility mode; the single-tap biometric of Android 15
+Saving a password through Credential Manager, and saving a login typed in a native app (D372); autofill's compatibility mode; the single-tap biometric of Android 15
 (`BiometricPromptData`); conditional (inline) suggestions of passkeys; devices below API 34; a tablet
-layout beyond the app's own responsive one. Codes, cards and identities, out of v1, are in §8 (D371).
+layout beyond the app's own responsive one. Codes, cards and identities (D371) and saving a login typed
+on a site (D372), out of v1, are in §8.
 
 ## 13. Tests
 
