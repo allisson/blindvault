@@ -121,6 +121,27 @@ test('the popup’s + opens a Login with the page’s origin and host name, whic
   expect(await value(login, 'input[name="email"]')).toBe('ana.lima');
 });
 
+test('saves the login typed on the page, once confirmed (D372)', async () => {
+  const host = await d.open(d.page('index.html'));
+  await createVault(d, host);
+  const login = await d.open(`${site.origin}/login`);
+  await d.fill(login, 'input[name="email"]', 'ana.lima');
+  await d.fill(login, 'input[name="pass"]', SECRET);
+
+  const popup = await d.openBehind(d.page('popup.html'), login);
+  await waitFor(d, popup, button('Save this login'));
+  await d.click(popup, button('Save this login'));
+  await waitFor(d, popup, tid('popup-save'));
+  // Save waits 500 ms after the question shows (D373).
+  await waitFor(d, popup, `xpath=//button[normalize-space(.)='Save' and not(@disabled)]`);
+  await d.click(popup, button('Save'));
+  await waitFor(d, popup, text('Login saved.'));
+  await waitFor(d, host, tid('row-title'));
+  // The page typed in is the one the login now matches.
+  const again = await d.openBehind(d.page('popup.html'), login);
+  await waitFor(d, again, tid('popup-matches'));
+});
+
 test('the popup’s + on a page that cannot match opens an empty Login (D345)', async () => {
   const host = await d.open(d.page('index.html'));
   await createVault(d, host);

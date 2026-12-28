@@ -27,6 +27,7 @@ function frame(
     focusedCard?: boolean;
     identity?: boolean;
     focusedIdentity?: boolean;
+    typed?: boolean;
   } = {},
 ): FrameResult<unknown> {
   return {
@@ -42,6 +43,7 @@ function frame(
       focusedCard: fields.focusedCard ?? false,
       identity: fields.identity ?? false,
       focusedIdentity: fields.focusedIdentity ?? false,
+      typed: fields.typed ?? false,
     },
   };
 }

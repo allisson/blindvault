@@ -330,7 +330,8 @@ export function Row({ label, children }: { readonly label: string; readonly chil
   );
 }
 
-function Choice({
+/** One of the items to pick, with its user name under its title. */
+export function Choice({
   name,
   checked,
   onChange,

@@ -1,5 +1,6 @@
 // The function the session host runs in a page's frames, in the extension's isolated world
-// (extension.md §6.1, D283, D287, D371): to probe a frame for a sign-in field, then to fill one. The browser
+// (extension.md §6.1, §6.5, D283, D287, D371, D372): to probe a frame for a sign-in field, then to fill
+// one, or to read the login typed in one when the user asks to save it. The browser
 // serializes it for `scripting.executeScript`, so it is self-contained: it uses nothing outside its
 // own body, and takes and returns plain data.
 
@@ -30,6 +31,12 @@ export interface DeclaredFill {
 /** What the session host asks of a frame. */
 export type InPageOrder =
   | { readonly kind: 'probe' }
+  | {
+      /** What the user typed, to save it (§6.5, D372). */
+      readonly kind: 'read';
+      /** The top frame's origin, read from the browser before the probe. */
+      readonly origin: string;
+    }
   | {
       readonly kind: 'fill';
       /** The top frame's origin, read from the browser before the probe. */
@@ -71,16 +78,28 @@ export interface ProbeResult {
   readonly identity: boolean;
   /** One of them has the focus. */
   readonly focusedIdentity: boolean;
+  /** A password field holds a value: whether, never the value (§6.5, D372). */
+  readonly typed: boolean;
 }
+
+/** The login typed in a frame (§6.5, D372); `userName` is empty when the page has none. */
+export interface TypedLogin {
+  readonly userName: string;
+  readonly password: string;
+}
+
+/** What a read found: `unclear` when it cannot tell which password is the new one. */
+export type ReadResult = TypedLogin | 'none' | 'unclear' | 'moved';
 
 /** What a fill did: `moved` when the frame left the expected origin since the probe. */
 export type FillResult = 'filled' | 'no-target' | 'moved';
 
 /**
  * Runs in the page. A probe reports the frame's fields; a fill writes the values into them, only
- * while `location.origin` is still the expected one, and never submits, clicks or presses a key.
+ * while `location.origin` is still the expected one, and never submits, clicks or presses a key; a
+ * read, under the same check, returns the login typed and changes nothing.
  */
-export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredFill {
+export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredFill | ReadResult {
   const TEXT = ['text', 'email', 'tel'];
   const CODE = ['text', 'tel', 'number', 'password'];
   type FormField = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -120,10 +139,10 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
     return true;
   }
 
-  function usable(el: FormField): boolean {
+  function usable(el: FormField, readOnly = false): boolean {
     return (
       !el.disabled &&
-      !('readOnly' in el && el.readOnly) &&
+      (readOnly || !('readOnly' in el && el.readOnly)) &&
       el.getClientRects().length > 0 &&
       getComputedStyle(el).visibility !== 'hidden' &&
       visible(el)
@@ -148,7 +167,8 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
     return el;
   }
 
-  const fields = inputs().filter(usable);
+  const every = inputs();
+  const fields = every.filter((el) => usable(el));
   const all = fields.filter((el) => el instanceof HTMLInputElement);
   const active = focused();
   // A field declared for a one-time code takes the code alone, whatever its type, and one declared
@@ -158,6 +178,7 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
   const codes = all.filter((el) => CODE.includes(el.type) && isCode(el));
   const passwords = all.filter((el) => el.type === 'password' && !declared(el));
   const texts = all.filter((el) => TEXT.includes(el.type) && !declared(el));
+  const typed = passwords.filter((el) => el.value !== '');
 
   // The focused password field, else the first one not meant for a new password (D287).
   const password =
@@ -214,11 +235,48 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
       focusedCard: cards.some((el) => el === active),
       identity: identities.length > 0,
       focusedIdentity: identities.some((el) => el === active),
+      typed: typed.length > 0,
     };
   }
 
-  // A navigation between the probe and the fill: write nothing.
+  // A navigation between the probe and the fill or the read: write and read nothing.
   if (location.origin !== order.origin) return 'moved';
+
+  /** The user name's field of `field`, among `among`: `autocomplete="username"`, else the last before it. */
+  function usernameOf(
+    field: HTMLInputElement,
+    among: readonly HTMLInputElement[],
+  ): HTMLInputElement | undefined {
+    const scope = among.filter((el) => (field.form ? el.form === field.form : true));
+    const named = scope.find((el) => autocomplete(el).includes('username'));
+    if (named) return named;
+    const at = every.indexOf(field);
+    return scope.filter((el) => every.indexOf(el) < at).pop();
+  }
+
+  if (order.kind === 'read') {
+    const only = (values: readonly string[]) =>
+      new Set(values).size === 1 ? values[0] : undefined;
+    const values = typed.map((el) => el.value);
+    // Of several, the one declared new, else the one value typed twice: anything else is a guess.
+    const value =
+      only(values.length === 1 ? values : []) ??
+      only(typed.filter((el) => autocomplete(el).includes('new-password')).map((el) => el.value)) ??
+      only(values.filter((v) => values.filter((other) => other === v).length === 2));
+    const from = typed.find((el) => el.value === value);
+    if (value === undefined || !from) return typed.length === 0 ? 'none' : 'unclear';
+    const names = every.filter(
+      (el): el is HTMLInputElement =>
+        el instanceof HTMLInputElement &&
+        TEXT.includes(el.type) &&
+        el.value !== '' &&
+        !declared(el) &&
+        // A password the page shows as text.
+        !autocomplete(el).some((token) => token.endsWith('-password')) &&
+        usable(el, true),
+    );
+    return { userName: usernameOf(from, names)?.value ?? '', password: value };
+  }
 
   function changed(el: FormField): void {
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -318,16 +376,6 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
     return numeric && !digits ? el : undefined;
   }
 
-  /** The user name's field: `autocomplete="username"`, else the last text field before the password's. */
-  function usernameField(): HTMLInputElement | undefined {
-    if (!password) return focusedText;
-    const scope = texts.filter((el) => (password.form ? el.form === password.form : true));
-    const named = scope.find((el) => autocomplete(el).includes('username'));
-    if (named) return named;
-    const at = all.indexOf(password);
-    return scope.filter((el) => all.indexOf(el) < at).pop();
-  }
-
   function write(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
     // The prototype's native setter, past any the page defined on the element, so a page's
     // framework sees the change through the events.
@@ -338,7 +386,8 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
 
   let wrote = false;
   const otp = order.code === undefined ? undefined : codeField(order.code);
-  const user = order.username === undefined ? undefined : usernameField();
+  const user =
+    order.username === undefined ? undefined : password ? usernameOf(password, texts) : focusedText;
   if (user && user !== otp && order.username !== undefined) {
     write(user, order.username);
     wrote = true;

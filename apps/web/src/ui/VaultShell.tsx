@@ -283,6 +283,7 @@ export function VaultShell({
   const [drawer, setDrawer] = useState(false);
   // The session holds the state; a write only asks the panes to read it again.
   const [, refresh] = useReducer((n: number) => n + 1, 0);
+  useSyncExternalStore(controller.subscribe, () => controller.outsideWrites);
   const m = useMessages();
   useStorageRefresh(controller);
   // "Vault ready" stands in for the panes until it is closed (D198).

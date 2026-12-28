@@ -12,6 +12,10 @@ import {
   newItem,
   onLocked,
   openHost,
+  saveConfirm,
+  saveRead,
+  saveRefuse,
+  saveReveal,
   search,
   shortcutKeys,
   status,
@@ -307,5 +311,74 @@ describe('the fill shortcut the popup shows (§6.2)', () => {
   it('splits Windows and Linux keys by their +, and macOS symbols one by one', () => {
     expect(shortcutKeys('Ctrl+Shift+L')).toEqual(['Ctrl', 'Shift', 'L']);
     expect(shortcutKeys('⇧⌘L')).toEqual(['⇧', '⌘', 'L']);
+  });
+});
+
+describe('saving a login (extension.md §6.5, D372)', () => {
+  const token = 'c'.repeat(32);
+  const itemId = 'a'.repeat(32);
+  const offer = {
+    site: 'site.test',
+    token,
+    userName: 'ana',
+    items: [{ itemId, title: 'Site', username: 'ana' }],
+    suggested: itemId,
+  };
+
+  it('reads an offer, and refuses one malformed or suggesting an item it does not list', async () => {
+    const { r, sent } = runtime((m) => ok(m, offer));
+    await expect(saveRead(r, 3)).resolves.toEqual(offer);
+    expect(sent.mock.calls[0]?.[0]).toMatchObject({ type: 'save-read', tabId: 3 });
+    for (const bad of [
+      { site: 1 },
+      { token: undefined },
+      { userName: undefined },
+      { items: [{ itemId }] },
+      { suggested: 'b'.repeat(32) },
+      { suggested: undefined },
+    ]) {
+      await expect(saveRead(runtime((m) => ok(m, { ...offer, ...bad })).r, 3)).resolves.toBe(
+        undefined,
+      );
+    }
+  });
+
+  it.each(['no-login', 'unclear', 'saved', 'page', 'read-only'])('reads %s', async (error) => {
+    const { r } = runtime((m) => ({ v: 1, id: m.id, ok: false, error }));
+    await expect(saveRead(r, 3)).resolves.toBe(error);
+  });
+
+  it('reveals, saves and refuses by the token, sending no password', async () => {
+    const reveal = runtime((m) => ok(m, { password: 'x' }));
+    await expect(saveReveal(reveal.r, token)).resolves.toBe('x');
+    await expect(saveReveal(runtime((m) => ok(m, {})).r, token)).resolves.toBe(undefined);
+    const { r, sent } = runtime((m) => ok(m, {}));
+    await expect(saveConfirm(r, token, 'ana', itemId)).resolves.toBe(true);
+    await expect(saveConfirm(r, token, 'ana')).resolves.toBe(true);
+    await saveRefuse(r, token);
+    expect(sent.mock.calls.map(([m]) => m)).toEqual([
+      {
+        v: 1,
+        id: expect.any(Number) as number,
+        type: 'save-confirm',
+        token,
+        userName: 'ana',
+        itemId,
+      },
+      { v: 1, id: expect.any(Number) as number, type: 'save-confirm', token, userName: 'ana' },
+      { v: 1, id: expect.any(Number) as number, type: 'save-refuse', token, never: false },
+    ]);
+  });
+
+  it('tells a page with a typed password from one without', async () => {
+    const page = { site: 'site.test', items: [] };
+    await expect(matches(runtime((m) => ok(m, { ...page, savable: true })).r, 3)).resolves.toEqual({
+      ...page,
+      savable: true,
+    });
+    await expect(matches(runtime((m) => ok(m, page)).r, 3)).resolves.toEqual(page);
+    await expect(matches(runtime((m) => ok(m, { ...page, savable: 1 })).r, 3)).resolves.toBe(
+      undefined,
+    );
   });
 });

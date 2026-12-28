@@ -174,6 +174,9 @@ function start(root: HTMLElement): void {
       cleared: () => {
         clipboard.clearNow();
       },
+      written: () => {
+        controller.writtenOutside();
+      },
       now: Date.now,
       tabs: extensionTabs(),
       passkeys,

@@ -59,7 +59,8 @@ function probeResult(value: unknown): value is ProbeResult {
     typeof p.card === 'boolean' &&
     typeof p.focusedCard === 'boolean' &&
     typeof p.identity === 'boolean' &&
-    typeof p.focusedIdentity === 'boolean'
+    typeof p.focusedIdentity === 'boolean' &&
+    typeof p.typed === 'boolean'
   );
 }
 
@@ -83,6 +84,19 @@ export function chooseFrame(
     same.find((f) => f.frameId === TOP_FRAME && f.result.code) ??
     same.find((f) => f.result.code) ??
     same.find((f) => f.result.focusedText)
+  )?.frameId;
+}
+
+/** The frame a login is read from, in the same order, by its typed password (§6.5, D372). */
+export function chooseTypedFrame(
+  frames: readonly FrameResult<unknown>[],
+  origin: string,
+): number | undefined {
+  const same = sameOrigin(frames, origin).filter((f) => f.result.typed);
+  return (
+    same.find((f) => f.result.focusedPassword) ??
+    same.find((f) => f.frameId === TOP_FRAME) ??
+    same[0]
   )?.frameId;
 }
 
@@ -129,16 +143,23 @@ export async function fillTab(
   }
 }
 
-/** What the tab's page, of `origin`, declares a field for (§6.4, D371). */
+/**
+ * What the tab's page, of `origin`, declares a field for (§6.4, D371), and `typed` when it holds a
+ * password the user may save (§6.5, D372).
+ */
 export async function declares(
   tabs: TabsPort,
   tabId: number,
   origin: string,
-): Promise<ReadonlySet<Declared>> {
+): Promise<ReadonlySet<Declared | 'typed'>> {
   try {
     const probed = await tabs.run(tabId, 'all', { kind: 'probe' });
     const kinds: readonly Declared[] = ['card', 'identity'];
-    return new Set(kinds.filter((kind) => chooseDeclaredFrame(probed, origin, kind) !== undefined));
+    const typed = chooseTypedFrame(probed, origin) !== undefined;
+    return new Set([
+      ...kinds.filter((kind) => chooseDeclaredFrame(probed, origin, kind) !== undefined),
+      ...(typed ? (['typed'] as const) : []),
+    ]);
   } catch {
     return new Set();
   }

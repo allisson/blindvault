@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { HOST_TYPES, POPUP_TYPES, QUERY_MAX, fromPage, parseRequest } from './rpc';
+import { HOST_TYPES, POPUP_TYPES, QUERY_MAX, USER_NAME_MAX, fromPage, parseRequest } from './rpc';
 
 const ITEM = '0123456789abcdef0123456789abcdef';
+const TOKEN = 'c'.repeat(32);
 
 describe('parseRequest (extension.md §4)', () => {
   it.each([
@@ -20,6 +21,11 @@ describe('parseRequest (extension.md §4)', () => {
     [{ v: 1, type: 'copy', id: 2, itemId: ITEM, field: 'cvv' }],
     [{ v: 1, type: 'command-fill', id: 0, tabId: 12 }],
     [{ v: 1, type: 'new-item', id: 5, tabId: 3 }],
+    [{ v: 1, type: 'save-read', id: 5, tabId: 3 }],
+    [{ v: 1, type: 'save-reveal', id: 5, token: 'c'.repeat(32) }],
+    [{ v: 1, type: 'save-confirm', id: 5, token: 'c'.repeat(32), userName: '' }],
+    [{ v: 1, type: 'save-confirm', id: 5, token: 'c'.repeat(32), userName: 'ana', itemId: ITEM }],
+    [{ v: 1, type: 'save-refuse', id: 5, token: 'c'.repeat(32), never: false }],
   ])('takes %j', (message) => {
     expect(parseRequest(message, HOST_TYPES)).toEqual({ kind: 'request', request: message });
   });
@@ -75,6 +81,28 @@ describe('parseRequest (extension.md §4)', () => {
       { v: 1, type: 'new-item', id: 0, tabId: 1, password: 'x' },
       0,
     ],
+    // D372: the session host reads the page and keeps the password; no message brings either.
+    ['a save-read with an origin', { v: 1, type: 'save-read', id: 0, tabId: 1, origin: 'a' }, 0],
+    ['a save-reveal with no token', { v: 1, type: 'save-reveal', id: 0 }, 0],
+    [
+      'a save-confirm carrying a password',
+      { v: 1, type: 'save-confirm', id: 0, token: TOKEN, userName: 'a', password: 'x' },
+      0,
+    ],
+    ['a save-confirm with no user name', { v: 1, type: 'save-confirm', id: 0, token: TOKEN }, 0],
+    [
+      'a save-confirm with a user name too long',
+      { v: 1, type: 'save-confirm', id: 0, token: TOKEN, userName: 'x'.repeat(USER_NAME_MAX + 1) },
+      0,
+    ],
+    [
+      'a save-confirm with a malformed item',
+      { v: 1, type: 'save-confirm', id: 0, token: TOKEN, userName: 'a', itemId: 'new' },
+      0,
+    ],
+    ['a save-refuse with no never', { v: 1, type: 'save-refuse', id: 0, token: TOKEN }, 0],
+    // The refused sites arrive with the automatic offer.
+    ['a save-refuse for good', { v: 1, type: 'save-refuse', id: 0, token: TOKEN, never: true }, 0],
   ])('refuses %s', (_name, message, id) => {
     expect(parseRequest(message, HOST_TYPES)).toEqual(
       id === undefined ? { kind: 'invalid' } : { kind: 'invalid', id },
