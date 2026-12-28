@@ -141,6 +141,26 @@ To check a cell by hand, on a release's package, in each browser:
 
 Record the browser version and the result in the table above.
 
+### The popup opened with no click (D373)
+
+Measured on macOS on 2026-12-28 with a test extension of a few lines, not BlindVault: a sign-in form on
+`http://localhost`, its password and Enter typed with the system's own keyboard events, then
+`action.openPopup()` from the service worker while the keys went on. New profiles; no real site or
+password.
+
+| | Chrome 159.0.8154.113 | Chrome for Testing 127.0.6533.119 | Firefox 162.0.2 | Firefox 149.0 |
+| --- | --- | --- | --- | --- |
+| Right after the next page loads | opens | opens | opens | opens |
+| 7 seconds after the send, nothing touched since | opens | opens | opens | not checked without the browser's question |
+| The browser's question to save the password is open | opens, in front of it | opens, in front of it | refused: "cannot be called while another panel is open" | refused; it opened when it came before the question |
+| The browser is not the front application | refused | not checked | refused | refused |
+| Keys typed while it is open | to the popup | to the popup | to the popup | to the popup |
+| It closes itself on the first letter | the page has the focus again; 1 or 2 keys lost | not checked | the page has the focus again; 3 keys lost | not checked |
+| Spaces typed with the focus on Save | press it, one of them 522 ms after it showed | not checked | press it | not checked |
+| Spaces typed with the focus on no control | nothing happens | not checked | nothing happens | not checked |
+
+The keys were 120 ms apart; the lost ones are those of one or two runs. Windows and Linux: not checked.
+
 ## Android
 
 The Android app's capabilities (`android.md` §13), on the Samsung A54 (D281). The credential

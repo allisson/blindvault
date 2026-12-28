@@ -148,7 +148,7 @@ timer.
 | popup, confirmation window | `open-host` | answered by the service worker: the session host focused or created (D286) |
 | popup | `new-item` `{tabId}` | done: the session host focused on a new item, the tab's origin kept for a Login (§5.1); or `locked`, `read-only` (D345) |
 | popup | `save-read` `{tabId}` | the offer made from that tab's fields (§6.5), or `locked`, `read-only`, `page`, `no-login` (nothing to save), `unclear` (which password is the new one) or `saved` (already in the vault) (D372) |
-| popup | `save-offer` `{tabId}` | the automatic offer pending for that tab, or none (§6.5, D372) |
+| popup | `save-offer` `{tabId}` | the automatic offer pending for that tab, or none, and whether `save-mark` opened this popup (§6.5, D372, D373) |
 | popup | `save-reveal` `{token}` | the offer's password, on the user's click (D372) |
 | popup | `save-confirm` `{token, userName, itemId?}` | done, a new login without `itemId`; or `locked`, `read-only`, `not-found` (D372) |
 | popup | `save-refuse` `{token, never}` | done; `never` adds the site to the refused list (D372) |
@@ -372,9 +372,11 @@ A `fill` of a card without its token is refused, and one whose tab now has anoth
 
 ### 6.5 Saving a login (D372)
 
-Specified before its measurement: whether `action.openPopup` works with no click, in Chrome and
-Firefox, and where the keys go when it does (`roadmap.md`, Phase 15). Without it, the offer is the
-icon's mark alone.
+Measured before its code (D373, `browser-matrix.md`): `action.openPopup` works with no click in Chrome
+and Firefox, also 7 seconds after the send. The popup then takes the keys typed on the page, until it
+closes. The browser refuses to open it while its window is not focused and, in Firefox, while another
+panel is open, such as the browser's own question to save the password, on by default there. Then the
+offer is the icon's mark alone, with no second attempt.
 
 **What is read.** One user name, one password and the frame's origin, by rules shared by both ways:
 
@@ -407,9 +409,14 @@ click (§7.1). While it is on, the save script runs in the isolated world, in al
 3. The session host checks step 1's conditions again on `save-sent`, drops a login already saved, and
    holds the rest as a candidate: one at a time, a newer one replacing it.
 4. The candidate becomes an offer when the tab has no usable password field left in a frame of the
-   top origin, which the session host probes after the tab loads a page or, with no navigation, by a
-   short wait. A field still there when the wait ends drops it. The measurement sets the wait.
+   top origin, which the session host probes after the tab loads a page or, with no navigation, for up
+   to 5 seconds after the send. A field still there when the wait ends drops it (D373).
 5. The session host sends `save-mark`: the icon shows the mark on that tab, and the popup opens once.
+   A refused opening is not an error: the mark stays.
+6. A popup opened this way closes itself on the first letter or digit typed, unless the user has put the
+   focus in one of its fields: the user is typing on the page. The offer and the mark stay, for a click
+   on the icon. The keys typed until it closes are discarded, never kept, sent or written to a field
+   (D373).
 
 A candidate or an offer lives only in the session host's memory. It is dropped when saved or refused, at a
 lock, when its tab closes, when another replaces it, and 5 minutes after the send.
@@ -427,7 +434,9 @@ reveal button, and where it goes:
 - The user can choose any matching login, or a new one. A trashed or read-only item is never listed.
 - An update writes the password only. The previous one stays as an Item Version, as with any edit.
 - Save stays disabled for 500 ms after the offer shows and after each focus of the popup, as Confirm
-  in §7.4, since the popup may open while the user types or clicks.
+  in §7.4, since the popup may open while the user types or clicks. The delay alone does not hold
+  against someone typing: with the focus on Save, a run of spaces pressed it 522 ms after the popup
+  showed. An offer therefore shows with the focus on its title, never on a button or a field (D373).
 - The popup gets the password only on the reveal's click (`save-reveal`). `save-confirm` never carries
   it: the session host writes the one it holds.
 - "Not now" drops the offer. "Do not offer on this site", for the automatic offer only, adds the
