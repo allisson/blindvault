@@ -726,17 +726,16 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 
 ## Phase 15 — Save logins
 
-**Goal:** the extension and the Android app offer to save a new login or a changed password, never without the user's confirmation, with no change to the record, backup or protocol formats. Ships in v1.7.0 under the compatibility of D342.
-
-Settled so far: logins only, never a card, an identity or a code; the extension first, by the popup with no new permission, then by an automatic offer, off by default, that asks for access to sites; nothing read by the automatic offer while the vault is locked; only from pages filling can use, never from a frame of another origin; on Android, only sites in a privileged browser.
+**Goal:** the extension and the Android app offer to save a new login or a changed password, never without the user's confirmation, with no change to the record, backup or protocol formats (D372). Ships in v1.7.0 under the compatibility of D342.
 
 ### Tasks
 
-- [ ] Record the scope, the rules and what stays out in the overview, as a new decision, with its invariant, `extension.md`, `android.md`, `threat-model.md` A9 and A10, and the new terms in `GLOSSARY.md`
+- [x] Record the scope, the rules and what stays out in the overview (D372), CRYPTO-INV-037, `extension.md` §6.5, `android.md` §8, `record-content.md` §9, `threat-model.md` A9 and A10, and the new terms in `GLOSSARY.md`
 - [ ] Measure in Chrome and Firefox whether the popup opens with no click after a form is sent, and whether it takes the keys typed on the next page; without it, the offer is the icon's mark alone
 - [ ] Spike on the A54: what Chrome hands `onSaveRequest` for a sign-up, a sign-in, a changed password and a sign-in in two steps, recorded in `android.md` §8 with no value kept; what it does not hand over leaves the phase
 - [ ] "Save this login" in the popup, tests first, with their negative tests
 - [ ] The access to sites shared by passkeys and the automatic offer: each has its own switch, and the permission goes only when both are off, tests first
+- [ ] Local Config version 3 with the refused sites, tests first, with version 1 and 2 still read
 - [ ] The automatic offer in the extension, tests first, with their negative tests
 - [ ] Saving in the Android app, tests first, with their negative tests
 - [ ] Store listing, its permission texts and data disclosures, `PRIVACY.md` and `README.md` say what is read and when
@@ -745,7 +744,7 @@ Settled so far: logins only, never a card, an identity or a code; the extension 
 
 ### Saving Gate
 
-- [ ] The new invariant has its negative tests: another origin, a frame of another origin, `http:`, a locked vault, an offer declined, a lock with an offer open, and a message forged by the page
+- [ ] CRYPTO-INV-037 has its negative tests: another origin, a frame of another origin, `http:`, a locked vault, an offer declined, a lock with an offer open, and a message forged by the page
 - [ ] Nothing is written to the vault without the user's confirmation, and no typed value reaches storage or a log before it
 - [ ] No record, backup or protocol format changes: the frozen backups still restore
 - [ ] The extension still ships with no required host permission, and with the automatic offer off it reads a page only on the user's gesture

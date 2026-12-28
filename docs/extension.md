@@ -19,6 +19,7 @@ and the PWA cannot read its storage (D90).
 | Service worker | `apps/extension` | never | relays commands and passkey requests to the session host; holds no state |
 | MAIN-world script | `apps/extension`, registered only while passkeys are on | never | replaces `navigator.credentials.create/get` in the page |
 | Isolated content script | `apps/extension`, registered only while passkeys are on | never | carries a passkey request from the MAIN-world script to the service worker |
+| Save script | `apps/extension`, registered only while the automatic offer is on (§6.5, D372) | never | in an isolated world, reads a login when the user sends its form and hands it to the service worker |
 
 Chrome's offscreen document is used only to clear the clipboard (§6.3); it never holds a key or a
 secret (D283).
@@ -110,7 +111,7 @@ both archives and both manifest hashes; `docs/build.md` describes how to check a
 
 | Lock | Extension | Web, as before |
 | --- | --- | --- |
-| Auto-lock | 1 to 60 min without activity; activity is an interaction with the session host, the popup, a fill or an accepted choice in the confirmation window that uses or saves a passkey, never browsing, never a passkey request a page makes or a window loading its details (D305), and never Cancel or "Another authenticator" in a window a site opened (D333) | 1 to 60 min (D151) |
+| Auto-lock | 1 to 60 min without activity; activity is an interaction with the session host, the popup, a fill, a login saved from the popup (§6.5, D372) or an accepted choice in the confirmation window that uses or saves a passkey, never browsing, never a passkey request a page makes or a window loading its details (D305), and never Cancel or "Another authenticator" in a window a site opened (D333) | 1 to 60 min (D151) |
 | Hidden-app lock | the browser as a whole without focus (`windows.onFocusChanged` reports `WINDOW_ID_NONE`) for the set time, immediately to 15 min; only the focus of a `normal` window ends it, never that of the confirmation window, which a site's request opens with the focus (D333) | the page hidden (D54, D151) |
 | Operating-system lock | at once, when `idle.onStateChanged` reports `locked`; Firefox's `idle` never reports it, so in Firefox there is none and the auto-lock and the hidden-app lock remain (D311) | — |
 | Manual | the popup's Lock button, or the session host's | the app's |
@@ -146,6 +147,14 @@ timer.
 | popup, confirmation window, service worker | `lock` | done |
 | popup, confirmation window | `open-host` | answered by the service worker: the session host focused or created (D286) |
 | popup | `new-item` `{tabId}` | done: the session host focused on a new item, the tab's origin kept for a Login (§5.1); or `locked`, `read-only` (D345) |
+| popup | `save-read` `{tabId}` | the offer made from that tab's fields (§6.5), or `locked`, `read-only`, `page`, `no-login` (nothing to save), `unclear` (which password is the new one) or `saved` (already in the vault) (D372) |
+| popup | `save-offer` `{tabId}` | the automatic offer pending for that tab, or none (§6.5, D372) |
+| popup | `save-reveal` `{token}` | the offer's password, on the user's click (D372) |
+| popup | `save-confirm` `{token, userName, itemId?}` | done, a new login without `itemId`; or `locked`, `read-only`, `not-found` (D372) |
+| popup | `save-refuse` `{token, never}` | done; `never` adds the site to the refused list (D372) |
+| service worker | `save-arm` `{tabId, frameId, origin, topOrigin}` | whether the frame may read a login at its next send (§6.5, D372) |
+| service worker | `save-sent` `{tabId, frameId, origin, topOrigin, userName?, password}` | done, whatever becomes of it, so the page's frame learns nothing (D372) |
+| session host, to the service worker | `save-mark` `{tabId, on, open}` | done: the icon's mark, and the popup opened when `open` (D372) |
 | service worker | `command-fill` `{tabId}` | `filled`, or `popup`: the service worker opens the popup (§6.2) |
 | session host, to the service worker | `clipboard-clear` | done; carries nothing (§6.3) |
 | session host, to the popup | `locked` | none; the popup closes (§3.2) |
@@ -361,6 +370,70 @@ a fill that does not name them, and when the popup closes, which it sees by a co
 A `fill` of a card without its token is refused, and one whose tab now has another origin answers
 `moved`. The step has no setting that turns it off.
 
+### 6.5 Saving a login (D372)
+
+Specified before its measurement: whether `action.openPopup` works with no click, in Chrome and
+Firefox, and where the keys go when it does (`roadmap.md`, Phase 15). Without it, the offer is the
+icon's mark alone.
+
+**What is read.** One user name, one password and the frame's origin, by rules shared by both ways:
+
+- only on a page of §5.1, and only in a frame whose origin equals the top frame's;
+- only usable fields (§6.1) that hold a value, never one declared `one-time-code` or for a card;
+- with one password field, its value. With several, the value of the one declared `new-password`;
+  with none declared, or several declared with different values, the one value that exactly two
+  fields repeat; anything else is unclear, and nothing is offered;
+- the user name is the field §6.1 finds for that password field, read-only ones included, on that page
+  only. With none, it is empty, and the user types it.
+
+**From the popup.** "Save this login" shows when the probe of `matches` finds a password field that
+holds a value; the probe answers whether, never the value. The click sends `save-read`, and the
+session host reads the fields with `scripting.executeScript` under the `activeTab` grant. The function
+returns nothing unless `location.origin` is still the tab's origin. The popup says why when there is
+nothing to save. An offer made this way is dropped when the popup closes.
+
+**The automatic offer.** Off by default. Settings has its switch, which asks for `<all_urls>` on the
+click (§7.1). While it is on, the save script runs in the isolated world, in all frames.
+
+1. When a password field takes the focus, the script asks `save-arm`, with no value and no URL: the
+   origin, the frame and the top frame's origin come from `MessageSender`, as in §7.2. The session host
+   answers yes only when the vault is unlocked and not read-only, the page is of §5.1, the frame's
+   origin equals the top frame's, and the site is not on the refused list. With no session host the
+   answer is no, and none is created.
+2. An armed script reads the fields once, at the send: a `submit` event, the Enter key in the
+   password field, or a click on the form's button, each only when `isTrusted` and with the user's
+   activation (`navigator.userActivation.isActive`). It never reads on `input`, `change` or a key
+   other than Enter, and it holds nothing after `save-sent`.
+3. The session host checks step 1's conditions again on `save-sent`, drops a login already saved, and
+   holds the rest as a candidate: one at a time, a newer one replacing it.
+4. The candidate becomes an offer when the tab has no usable password field left in a frame of the
+   top origin, which the session host probes after the tab loads a page or, with no navigation, by a
+   short wait. A field still there when the wait ends drops it. The measurement sets the wait.
+5. The session host sends `save-mark`: the icon shows the mark on that tab, and the popup opens once.
+
+A candidate or an offer lives only in the session host's memory. It is dropped when saved or refused, at a
+lock, when its tab closes, when another replaces it, and 5 minutes after the send.
+
+**Confirmation.** The popup shows the site, the user name in a field, the password hidden with a
+reveal button, and where it goes:
+
+| Matching logins (§5) | Suggested |
+| --- | --- |
+| one with the same user name, trimmed, and the same password | no offer |
+| one with the same user name and another password | update it |
+| only other user names, or none | a new login titled with the page's host, its URL the origin |
+| the page gave no user name | the only matching login, unless it already has that password, which makes no offer; with several, the user chooses |
+
+- The user can choose any matching login, or a new one. A trashed or read-only item is never listed.
+- An update writes the password only. The previous one stays as an Item Version, as with any edit.
+- Save stays disabled for 500 ms after the offer shows and after each focus of the popup, as Confirm
+  in §7.4, since the popup may open while the user types or clicks.
+- The popup gets the password only on the reveal's click (`save-reveal`). `save-confirm` never carries
+  it: the session host writes the one it holds.
+- "Not now" drops the offer. "Do not offer on this site", for the automatic offer only, adds the
+  origin to the refused list, which Settings shows and edits. "Save this login" ignores the list.
+- Save counts as activity for the auto-lock. The send of a form, the offer and its refusal do not.
+
 ## 7. Stored passkeys (D268)
 
 ### 7.1 Turning passkeys on
@@ -368,11 +441,16 @@ A `fill` of a card without its token is refused, and one whose tab now has anoth
 Settings › Passkeys has a switch, off by default. Turning it on calls `permissions.request({origins:
 ['<all_urls>']})` on the user's click; once granted, the session host registers both content scripts
 with `scripting.registerContentScripts`, at `document_start`, in all frames, the MAIN-world one with
-`world: 'MAIN'`. Turning it off unregisters them and calls `permissions.remove`. The switch shows the
-browser's state (`permissions.contains`); nothing is stored. At start, the session host
-registers both scripts again when the permission is held, so a registration lost in an update comes
-back (D289). Stored passkeys keep working in the
-session host's views when the switch is off: they are fields of items.
+`world: 'MAIN'`. Turning it off unregisters them. At start, the session host registers both scripts
+again when the switch is on, so a registration lost in an update comes back (D289). Stored passkeys
+keep working in the session host's views when the switch is off: they are fields of items.
+
+The automatic offer (§6.5) asks for the same permission, so the permission alone no longer tells which
+feature is on (D372). `localStorage` keeps the two switches (`blindvault.extension.sites`), an
+installation setting holding no vault data, as §8.2's. A switch is on when its setting is on and the
+permission is held (`permissions.contains`). Turning one off unregisters its scripts, and the permission is removed only when
+both are off. An installation with the permission and no setting had passkeys on: it keeps them on, and
+the automatic offer off. Revoking the permission in the browser turns both off.
 
 While the switch is off and the unlocked vault holds a passkey in an item outside the trash, the
 vault's notices list one saying that sites are not offered these passkeys, with a button that opens
@@ -658,10 +736,10 @@ Firefox 161): the Firefox extension has no operating-system lock (§3.2, D311).
 
 ## 11. Out of v1
 
-Saving a login when a form is submitted, a candidate in the roadmap's "Next" (D370); an icon in the
-page's fields; conditional mediation; Safari; importing passkeys from other managers (D268); a card in
+An icon or a bar in the page's fields; conditional mediation; Safari; importing passkeys from other managers (D268); a card in
 a payment provider's frame; fields that do not declare their meaning; a code split over one box per
-digit (D371). Codes, cards and identities, out of v1, are specified in §6.4 (D371).
+digit (D371). Codes, cards and identities, out of v1, are specified in §6.4 (D371), and saving a login
+in §6.5 (D372).
 
 ## 12. Tests
 

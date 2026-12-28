@@ -463,6 +463,26 @@ Writing values of a login, card or identity item into the matching fields of a w
 _pt-BR_: preencher
 _Avoid_: autofill (for the action), auto-login, inject
 
+**Save a login**:
+Writing to the vault a user name and password the user typed on a website, as a new login or as the new password of a matching item, always confirmed by the user.
+_pt-BR_: salvar um login
+_Avoid_: capture, autosave, remember password
+
+**Save offer**:
+The question that asks the user to confirm saving a login typed on a website, holding the typed values only until it is answered or expires.
+_pt-BR_: oferta para salvar
+_Avoid_: save prompt, notification bar
+
+**Automatic offer**:
+A save offer the extension makes by itself when the user sends a sign-in form, only while the user keeps it turned on.
+_pt-BR_: oferta automática
+_Avoid_: autosave, auto-capture
+
+**Refused site**:
+A website the user told the extension not to make automatic offers on, kept on that device only.
+_pt-BR_: site recusado
+_Avoid_: blocklist, excluded domain, never-save list
+
 **Matching item**:
 A login item whose URL field has the page's exact origin, or the page's registrable domain when that field allows the whole domain.
 _pt-BR_: item correspondente

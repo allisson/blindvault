@@ -36,9 +36,9 @@ Rules for using it:
 
 ## Current phase
 
-Phase 15 — Save logins (v1.7.0). Its decision comes before any code: it is the first task of the
-phase in `docs/roadmap.md`. The screens of Phase 13 stay frozen in `docs/prototypes/phase-13/`.
-Update this line when a gate passes or a phase starts.
+Phase 15 — Save logins (D372, v1.7.0). Its tasks and its gate are in `docs/roadmap.md`. The
+screens of Phase 13 stay frozen in `docs/prototypes/phase-13/`. Update this line when a gate passes
+or a phase starts.
 
 ## Repository layout
 
