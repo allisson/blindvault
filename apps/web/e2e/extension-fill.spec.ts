@@ -62,6 +62,7 @@ test('fills the user name before the password field and the password, and never 
     focusedCard: false,
     identity: false,
     focusedIdentity: false,
+    typed: false,
   });
   await expect(fill(page, { username: 'ana@example.com', password: 'hunter2' })).resolves.toBe(
     'filled',
@@ -168,6 +169,7 @@ test('fills a user name alone into the focused field of a page with no password 
     focusedCard: false,
     identity: false,
     focusedIdentity: false,
+    typed: false,
   });
   await expect(fill(page, { username: 'ana', password: 'p' })).resolves.toBe('no-target');
   await page.locator('[name=email]').focus();
@@ -214,6 +216,7 @@ test('never targets a cross-origin iframe, even with its password field focused'
     focusedCard: false,
     identity: false,
     focusedIdentity: false,
+    typed: false,
   });
   await expect(fill(page, { password: 'p' })).resolves.toBe('no-target');
 });
@@ -525,6 +528,7 @@ test('fills the declared fields of an identity, never submits, and guesses none 
   await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({
     identity: true,
     focusedIdentity: false,
+    typed: false,
   });
   await expect(fillIdentity(page)).resolves.toEqual({ wrote: true, left: [] });
   for (const [name, written] of [
@@ -638,4 +642,98 @@ test('writes no identity when the page’s origin is no longer the one shown (D3
   );
   expect(await value(page, '[name=m]')).toBe('');
   expect(await seen(page)).toEqual([]);
+});
+
+// Saving a login (extension.md §6.5, D372): what a read takes from the page.
+const read = (frame: Frame | Page, origin = SITE) => run(frame, { kind: 'read', origin });
+
+test('reads the user name and the password typed, changing nothing on the page (D372)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<input name="search" type="text" value="shoes">
+     <form><input name="email" type="email"><input name="phone" type="tel">
+     <input name="pass" type="password"></form>`,
+  );
+  await expect(read(page)).resolves.toBe('none');
+  await page.locator('[name=email]').fill('ana@example.com');
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({ typed: false });
+  await page.locator('[name=pass]').fill('hunter2');
+  await page.evaluate(() => {
+    (window as unknown as { seen: string[] }).seen = [];
+  });
+  const probed = await run(page, { kind: 'probe' });
+  expect(probed).toMatchObject({ typed: true });
+  expect(JSON.stringify(probed)).not.toContain('hunter2');
+  await expect(read(page)).resolves.toEqual({ userName: 'ana@example.com', password: 'hunter2' });
+  expect(await seen(page)).toEqual([]);
+});
+
+test('reads nothing when the page’s origin is no longer the tab’s (D372)', async ({ page }) => {
+  await open(page, `<input name="pass" type="password" value="hunter2">`);
+  await expect(read(page, 'https://other.test')).resolves.toBe('moved');
+});
+
+test('takes the new password of several, or says it is unclear (D372)', async ({ page }) => {
+  const field = (value: string, extra = '') => `<input type="password" value="${value}" ${extra}>`;
+  const NEW = 'autocomplete="new-password"';
+  for (const [body, expected] of [
+    [field('old', 'autocomplete="current-password"') + field('n3w', NEW), 'n3w'],
+    [field('old') + field('n3w', NEW) + field('n3w', NEW), 'n3w'],
+    [field('old') + field('n3w') + field('n3w'), 'n3w'],
+    [field('old') + field('n3w', NEW) + field('n3x', NEW) + field('n3x'), 'n3x'],
+    [field('same') + field('same'), 'same'],
+    [field('n3w') + field(''), 'n3w'],
+    [field('old') + field('n3w'), 'unclear'],
+    [field('old') + field('n3w', NEW) + field('n3x', NEW), 'unclear'],
+    [field('a') + field('a') + field('b') + field('b'), 'unclear'],
+    [field('a') + field('a') + field('a'), 'unclear'],
+  ] as const) {
+    await page.unrouteAll();
+    await open(page, `<form><input name="user" value="ana">${body}</form>`);
+    expect(await read(page), body).toEqual(
+      expected === 'unclear' ? expected : { userName: 'ana', password: expected },
+    );
+  }
+});
+
+test('reads no code, card, hidden, transparent, disabled or read-only password (D372)', async ({
+  page,
+}) => {
+  await open(
+    page,
+    `<input type="password" value="123456" autocomplete="one-time-code">
+     <input type="password" value="123" autocomplete="cc-csc">
+     <input type="password" value="h1" hidden>
+     <input type="password" value="h2" style="visibility:hidden">
+     <div style="opacity:0"><input type="password" value="h3"></div>
+     <input type="password" value="h4" disabled>
+     <input type="password" value="h5" readonly>
+     <input type="password" value="h6" style="width:0;height:0;border:0;padding:0">`,
+  );
+  await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({ typed: false });
+  await expect(read(page)).resolves.toBe('none');
+});
+
+test('finds the user name of that password’s form, read-only ones included (D372)', async ({
+  page,
+}) => {
+  for (const [body, expected] of [
+    ['<input value="ana" readonly>', 'ana'],
+    ['<input value="ana" autocomplete="username"><input value="nick">', 'ana'],
+    ['<input value="ana"><input type="tel" value="">', 'ana'],
+    // A password the page shows as text is never taken for a user name.
+    ['<input value="ana"><input value="secret" autocomplete="new-password">', 'ana'],
+    ['<input value="123456" autocomplete="one-time-code">', ''],
+    ['<input value="ana" hidden>', ''],
+    ['', ''],
+  ] as const) {
+    await page.unrouteAll();
+    await open(
+      page,
+      `<input value="outside"><form>${body}<input type="password" value="hunter2"></form>`,
+    );
+    expect(await read(page), body).toEqual({ userName: expected, password: 'hunter2' });
+  }
 });

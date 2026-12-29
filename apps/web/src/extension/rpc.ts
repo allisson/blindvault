@@ -38,6 +38,8 @@ export type Copyable = (typeof COPYABLE)[number];
 
 /** A search query's longest length, in UTF-16 code units. */
 export const QUERY_MAX = 256;
+/** A user name's longest length in a save offer, in UTF-16 code units (§6.5, D372). */
+export const USER_NAME_MAX = 1024;
 /** The most items a `search` answers (D286). */
 export const SEARCH_MAX = 50;
 
@@ -75,6 +77,26 @@ export type Request =
   | { readonly v: 1; readonly type: 'command-fill'; readonly id: number; readonly tabId: number }
   /** The popup's "+": the session host opens a new item, reading the tab itself (D345). */
   | { readonly v: 1; readonly type: 'new-item'; readonly id: number; readonly tabId: number }
+  /** "Save this login": the session host reads the tab's page itself (§6.5, D372). */
+  | { readonly v: 1; readonly type: 'save-read'; readonly id: number; readonly tabId: number }
+  | { readonly v: 1; readonly type: 'save-reveal'; readonly id: number; readonly token: string }
+  | {
+      readonly v: 1;
+      readonly type: 'save-confirm';
+      readonly id: number;
+      readonly token: string;
+      readonly userName: string;
+      /** The login whose password changes; a new one without it. */
+      readonly itemId?: string;
+    }
+  | {
+      readonly v: 1;
+      readonly type: 'save-refuse';
+      readonly id: number;
+      readonly token: string;
+      /** Always `false` until the automatic offer keeps the refused sites. */
+      readonly never: false;
+    }
   | { readonly v: 1; readonly type: 'open-host'; readonly id: number }
   | { readonly v: 1; readonly type: 'clipboard-clear'; readonly id: number }
   | { readonly v: 1; readonly type: 'locked'; readonly id: number }
@@ -125,6 +147,10 @@ export const HOST_TYPES = [
   'fill',
   'command-fill',
   'new-item',
+  'save-read',
+  'save-reveal',
+  'save-confirm',
+  'save-refuse',
   'passkey-create',
   'passkey-get',
   'passkey-cancel',
@@ -145,6 +171,10 @@ const TYPES: ReadonlySet<string> = new Set<RequestType | 'passkey-answer'>([
   'fill',
   'command-fill',
   'new-item',
+  'save-read',
+  'save-reveal',
+  'save-confirm',
+  'save-refuse',
   'open-host',
   'clipboard-clear',
   'locked',
@@ -168,6 +198,10 @@ const KEYS: Readonly<Record<RequestType | 'passkey-answer', readonly string[]>> 
   fill: ['tabId', 'itemId', 'token'],
   'command-fill': ['tabId'],
   'new-item': ['tabId'],
+  'save-read': ['tabId'],
+  'save-reveal': ['token'],
+  'save-confirm': ['token', 'userName', 'itemId'],
+  'save-refuse': ['token', 'never'],
   'open-host': [],
   'clipboard-clear': [],
   locked: [],
@@ -230,7 +264,8 @@ export function parseRequest(value: unknown, accepted: readonly RequestType[]): 
     }
     case 'matches':
     case 'command-fill':
-    case 'new-item': {
+    case 'new-item':
+    case 'save-read': {
       const tabId = value.tabId;
       if (!tabIdOf(tabId)) return invalid;
       return { kind: 'request', request: { v: 1, type: t, id, tabId } };
@@ -257,6 +292,22 @@ export function parseRequest(value: unknown, accepted: readonly RequestType[]): 
       if (!tabIdOf(tabId) || !tabIdOf(frameId)) return invalid;
       return { kind: 'request', request: { v: 1, type: t, id, request, tabId, frameId } };
     }
+    case 'save-confirm': {
+      const { token, userName, itemId } = value;
+      if (typeof token !== 'string' || !HEX_32.test(token)) return invalid;
+      if (typeof userName !== 'string' || userName.length > USER_NAME_MAX) return invalid;
+      if (itemId === undefined) {
+        return { kind: 'request', request: { v: 1, type: t, id, token, userName } };
+      }
+      if (typeof itemId !== 'string' || !ITEM_ID.test(itemId)) return invalid;
+      return { kind: 'request', request: { v: 1, type: t, id, token, userName, itemId } };
+    }
+    case 'save-refuse': {
+      const { token, never } = value;
+      if (typeof token !== 'string' || !HEX_32.test(token) || never !== false) return invalid;
+      return { kind: 'request', request: { v: 1, type: t, id, token, never } };
+    }
+    case 'save-reveal':
     case 'confirm-details': {
       const token = value.token;
       if (typeof token !== 'string' || !HEX_32.test(token)) return invalid;
@@ -320,6 +371,8 @@ export interface PageMatches {
   readonly cards?: readonly Found[];
   /** The vault's identities, when the page declares fields for one (§6.4, D371). */
   readonly identities?: readonly Found[];
+  /** The page holds a typed password, and the vault can take it (§6.5, D372). */
+  readonly savable?: true;
 }
 
 /** The answer to `card-ask`: what the user confirms, and the token of that one fill (§6.4). */
@@ -327,6 +380,23 @@ export interface CardAsk {
   readonly site: string;
   readonly last4?: string;
   readonly token: string;
+}
+
+/** The answer to `save-read`: what the user confirms, never the password (§6.5, D372). */
+export interface SaveOffer {
+  /** The page's host. */
+  readonly site: string;
+  readonly token: string;
+  /** Empty when the page gave none. */
+  readonly userName: string;
+  /** The logins an update may go to. */
+  readonly items: readonly {
+    readonly itemId: string;
+    readonly title: string;
+    readonly username?: string;
+  }[];
+  /** One of `items`, `new`, or `choose` when only the user can tell. */
+  readonly suggested: string;
 }
 
 export type Refusal =
@@ -342,8 +412,14 @@ export type Refusal =
   | 'no-target'
   /** The page navigated between the probe and the fill. */
   | 'moved'
-  /** The vault cannot be written here: no new item (D345). */
-  | 'read-only';
+  /** The vault cannot be written here: no new item (D345), no saved login (D372). */
+  | 'read-only'
+  /** The page has no password typed to save (§6.5, D372). */
+  | 'no-login'
+  /** The page has several passwords, and which is the new one is not clear. */
+  | 'unclear'
+  /** The vault already has the login. */
+  | 'saved';
 
 export const REFUSALS: readonly Refusal[] = [
   'invalid',
@@ -355,6 +431,9 @@ export const REFUSALS: readonly Refusal[] = [
   'no-target',
   'moved',
   'read-only',
+  'no-login',
+  'unclear',
+  'saved',
 ];
 
 export type Answer =
@@ -371,6 +450,8 @@ export type Answer =
   | { readonly v: 1; readonly id: number; readonly ok: true; readonly items: readonly Found[] }
   | ({ readonly v: 1; readonly id: number; readonly ok: true } & PageMatches)
   | ({ readonly v: 1; readonly id: number; readonly ok: true } & CardAsk)
+  | ({ readonly v: 1; readonly id: number; readonly ok: true } & SaveOffer)
+  | { readonly v: 1; readonly id: number; readonly ok: true; readonly password: string }
   /** A card's or an identity's fill, with the declared fields whose value did not fit. */
   | {
       readonly v: 1;
@@ -493,6 +574,10 @@ export const HOST_SENDERS: Readonly<Record<HostType, readonly string[]>> = {
   lock: [POPUP_PAGE, CONFIRM_PAGE, ...WORKER_PAGES],
   'command-fill': WORKER_PAGES,
   'new-item': [POPUP_PAGE],
+  'save-read': [POPUP_PAGE],
+  'save-reveal': [POPUP_PAGE],
+  'save-confirm': [POPUP_PAGE],
+  'save-refuse': [POPUP_PAGE],
   'passkey-create': WORKER_PAGES,
   'passkey-get': WORKER_PAGES,
   'passkey-cancel': WORKER_PAGES,

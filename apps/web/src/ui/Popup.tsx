@@ -14,6 +14,10 @@ import {
   newItem,
   onLocked,
   openHost,
+  saveConfirm,
+  saveRead,
+  saveRefuse,
+  saveReveal,
   search,
   shortcutKeys,
   status,
@@ -26,19 +30,21 @@ import {
   IDENTITY_FIELDS,
   type PageMatches,
   type Refusal,
+  type SaveOffer as Offer,
 } from '../extension/rpc';
 import { useMessages } from '../i18n/context';
 import { format, roleName } from '../i18n/messages';
 import { Badge, Brand, Button, INPUT, LiveNotice, Notice, describedBy } from './components';
 import { Icon, type IconName } from './icons';
 import { Avatar } from './ItemRow';
+import { SaveOffer, type SaveTarget } from './SaveOffer';
 import { TOAST_MS } from './Toast';
 
 /**
  * The extension's popup (extension.md §6, D283, D286, D287): the vault's state, the Login items that
  * match the tab's page to fill or copy from, the cards and the identities when the page declares
- * fields for one, a card filled after a step that names the site (§6.4, D371), a search of them all
- * to copy from, a new item opened in the session host (D345), Lock and Open, and the fill shortcut's keys. It never unlocks;
+ * fields for one, a card filled after a step that names the site (§6.4, D371), the login typed on the page to save after
+ * a confirmation (§6.5, D372), a search of them all to copy from, a new item opened in the session host (D345), Lock and Open, and the fill shortcut's keys. It never unlocks;
  * a locked vault offers only to open the session host. Laid out from the Phase 13 canvas,
  * 380 px wide (D369).
  */
@@ -65,6 +71,10 @@ export function Popup({
   const [note, setNote] = useState<string>();
   /** The card being confirmed, with what the session host answered (§6.4). */
   const [asked, setAsked] = useState<CardAsk & { readonly item: Found }>();
+  /** The login the user is asked to save (§6.5, D372). */
+  const [offer, setOffer] = useState<Offer>();
+  /** Counts the saves: each reads the lists again. */
+  const [saves, setSaves] = useState(0);
   const [copied, setCopied] = useState<{ readonly text: string; readonly n: number }>();
   const [keys, setKeys] = useState<readonly string[]>();
   const main = useRef<HTMLElement>(null);
@@ -146,7 +156,7 @@ export function Popup({
     return () => {
       live = false;
     };
-  }, [runtime, tab, state, m]);
+  }, [runtime, tab, state, saves, m]);
 
   useEffect(() => {
     if (state !== 'unlocked') return;
@@ -164,7 +174,7 @@ export function Popup({
     return () => {
       live = false;
     };
-  }, [runtime, state, query, m]);
+  }, [runtime, state, query, saves, m]);
 
   // With no search, the page's matches are above; the rest follows, favorites first (D361).
   const page = typeof matched === 'object' ? matched : undefined;
@@ -245,6 +255,62 @@ export function Popup({
       endAsk(item.itemId);
       setNote(fillNote(result, 'card'));
     });
+  };
+
+  const startSave = () => {
+    if (tabId === undefined) return;
+    setNote(undefined);
+    void saveRead(runtime, tabId).then((result) => {
+      if (typeof result === 'object') setOffer(result);
+      else if (result === 'locked') setState('locked');
+      else setNote(saveNote(result));
+    });
+  };
+
+  const saveNote = (refusal: Refusal | undefined): string => {
+    switch (refusal) {
+      case 'page':
+        return m.popup.noPage;
+      case 'no-login':
+        return m.popup.noLogin;
+      case 'unclear':
+        return m.popup.unclear;
+      case 'saved':
+        return m.popup.alreadySaved;
+      case undefined:
+        return m.popup.failed;
+      default:
+        return m.popup.saveFailed;
+    }
+  };
+
+  /** Back to the lists, the focus on the search, where the popup starts. */
+  const endSave = () => {
+    flushSync(() => {
+      setOffer(undefined);
+    });
+    main.current?.querySelector('input')?.focus();
+  };
+
+  const saveLogin = async ({ token }: Offer, target: SaveTarget) => {
+    const result =
+      'itemId' in target
+        ? await saveConfirm(runtime, token, '', target.itemId)
+        : await saveConfirm(runtime, token, target.userName);
+    if (result === 'locked') {
+      setState('locked');
+      return;
+    }
+    // A refusal ends the offer too: the page still holds what was typed, to start again.
+    if (result !== true) void saveRefuse(runtime, token);
+    endSave();
+    if (result === true) {
+      setSaves((n) => n + 1);
+      setCopied((last) => ({
+        text: 'itemId' in target ? m.popup.updated : m.popup.saved,
+        n: (last?.n ?? 0) + 1,
+      }));
+    } else setNote(saveNote(result));
   };
 
   const copyField = (itemId: string, field: Copyable) => {
@@ -360,7 +426,18 @@ export function Popup({
           </div>
         </section>
       ) : null}
-      {state === 'unlocked' && !asked ? (
+      {state === 'unlocked' && offer ? (
+        <SaveOffer
+          offer={offer}
+          reveal={() => saveReveal(runtime, offer.token)}
+          save={(target) => saveLogin(offer, target)}
+          refuse={() => {
+            void saveRefuse(runtime, offer.token);
+            endSave();
+          }}
+        />
+      ) : null}
+      {state === 'unlocked' && !asked && !offer ? (
         <div className="flex flex-col pb-3">
           <span id={searchLabel} hidden>
             {m.popup.search}
@@ -384,6 +461,19 @@ export function Popup({
           <div className={note === undefined ? '' : 'mx-rail mt-2 mb-1'}>
             <LiveNotice>{note}</LiveNotice>
           </div>
+          {query === '' && page?.savable && !readOnly ? (
+            <div className="mx-rail mt-2 mb-1">
+              <Button
+                small="always"
+                variant="secondary"
+                className="inline-flex w-full items-center justify-center gap-2"
+                onClick={startSave}
+              >
+                <Icon name="plus" />
+                {m.popup.saveLogin}
+              </Button>
+            </div>
+          ) : null}
           {query === '' && (matched === 'page' || (page?.items.length === 0 && !declared)) ? (
             <div className="mx-rail mt-2 mb-1">
               <Notice icon="info">{page ? m.popup.noMatch : m.popup.noPage}</Notice>

@@ -106,6 +106,7 @@ function tabsAt(
             focusedCard: false,
             identity,
             focusedIdentity: false,
+            typed: false,
           },
         },
       ]);
@@ -123,6 +124,7 @@ function deps(a = app(), tabs: TabsPort | undefined = tabsAt('https://mail.examp
     now: () => 59_000,
     tabs,
     newItem: vi.fn(),
+    written: vi.fn(),
   };
 }
 
@@ -900,6 +902,8 @@ describe('serveHost (extension.md §4)', () => {
     }
     // Cancel, the browser and a refused use count nothing; an accepted use or save does.
     expect(counted).toEqual([0, 0, 0, 1, 2, 3]);
+    // Only the two saves wrote an item the app has to show.
+    expect(d.written).toHaveBeenCalledTimes(2);
   });
 
   it('ends a request the page aborted, on the service worker’s word only (P-03)', async () => {

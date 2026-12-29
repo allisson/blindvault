@@ -476,6 +476,7 @@ export class VaultController {
   readonly #deps: ControllerDeps;
   #status: Status = { kind: 'starting' };
   readonly #listeners = new Set<() => void>();
+  #outsideWrites = 0;
   #importHolds = 0;
   #vaultId: Uint8Array | undefined;
   #db: VaultDatabase | undefined;
@@ -592,6 +593,17 @@ export class VaultController {
 
   #notify(): void {
     for (const l of this.#listeners) l();
+  }
+
+  /** Counts the writes made outside the app's screens, which then read the session again. */
+  get outsideWrites(): number {
+    return this.#outsideWrites;
+  }
+
+  /** A login or a passkey was saved from the extension's popup or confirmation window (D372). */
+  writtenOutside(): void {
+    this.#outsideWrites++;
+    this.#notify();
   }
 
   /** At creation, restore and re-founding (section 7), then the status is read again (D196). */

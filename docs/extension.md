@@ -138,7 +138,7 @@ timer.
 | From | `type` | Answer |
 | --- | --- | --- |
 | popup | `status` | locked or unlocked, read-only, passkeys on or off |
-| popup | `matches` `{tabId}` | the host of that tab's page, with no path or query (D369), the matching items of its top frame (§5), each with the URL that matched, and, when that page declares fields for them, the cards and identities (§6.4, D371), or `page` when the page cannot match or the browser gives no URL (D287) |
+| popup | `matches` `{tabId}` | the host of that tab's page, with no path or query (D369), the matching items of its top frame (§5), each with the URL that matched, and, when that page declares fields for them, the cards and identities (§6.4, D371), whether the page holds a typed password the vault can take (§6.5, D372), or `page` when the page cannot match or the browser gives no URL (D287) |
 | popup | `card-ask` `{tabId, itemId}` | the page's host, the number's last four digits and a random token for one fill, or the errors of `fill` (§6.4, D371) |
 | popup | `fill` `{tabId, itemId, token?}` | done, with the names of the declared fields whose value did not fit (§6.4), or `locked`, `not-found`, `page`, `no-match`, `no-field`, `no-target` (no field to fill) or `moved` (§6, D287) |
 | popup | `search` `{query}` | at most 50 Login, Card and Identity items outside the trash whose title, or a login's user name or URL, holds every term, cards and identities only for a query with a term: title, item ID, and the user name or the card's last four digits (D286, D371) |
@@ -147,11 +147,11 @@ timer.
 | popup, confirmation window, service worker | `lock` | done |
 | popup, confirmation window | `open-host` | answered by the service worker: the session host focused or created (D286) |
 | popup | `new-item` `{tabId}` | done: the session host focused on a new item, the tab's origin kept for a Login (§5.1); or `locked`, `read-only` (D345) |
-| popup | `save-read` `{tabId}` | the offer made from that tab's fields (§6.5), or `locked`, `read-only`, `page`, `no-login` (nothing to save), `unclear` (which password is the new one) or `saved` (already in the vault) (D372) |
+| popup | `save-read` `{tabId}` | the offer made from that tab's fields (§6.5), or `locked`, `read-only`, `page`, `no-login` (nothing to save), `unclear` (which password is the new one), `saved` (already in the vault), `moved` or `not-found` (the page went elsewhere, or the popup closed, while it was read) (D372) |
 | popup | `save-offer` `{tabId}` | the automatic offer pending for that tab, or none, and whether `save-mark` opened this popup (§6.5, D372, D373) |
 | popup | `save-reveal` `{token}` | the offer's password, on the user's click (D372) |
 | popup | `save-confirm` `{token, userName, itemId?}` | done, a new login without `itemId`; or `locked`, `read-only`, `not-found` (D372) |
-| popup | `save-refuse` `{token, never}` | done; `never` adds the site to the refused list (D372) |
+| popup | `save-refuse` `{token, never}` | done; `never` adds the site to the refused list (D372), and is refused until the automatic offer exists |
 | service worker | `save-arm` `{tabId, frameId, origin, topOrigin}` | whether the frame may read a login at its next send (§6.5, D372) |
 | service worker | `save-sent` `{tabId, frameId, origin, topOrigin, userName?, password}` | done, whatever becomes of it, so the page's frame learns nothing (D372) |
 | session host, to the service worker | `save-mark` `{tabId, on, open}` | done: the icon's mark, and the popup opened when `open` (D372) |
@@ -386,10 +386,14 @@ offer is the icon's mark alone, with no second attempt.
   with none declared, or several declared with different values, the one value that exactly two
   fields repeat; anything else is unclear, and nothing is offered;
 - the user name is the field §6.1 finds for that password field, read-only ones included, on that page
-  only. With none, it is empty, and the user types it.
+  only, and never a field declared `new-password` or `current-password`, a password shown as text.
+  With none, it is empty, and the user types it;
+- a user name over 1,024 characters counts as none, and a password over 4,096 as nothing to save: a page
+  can put anything in a field.
 
 **From the popup.** "Save this login" shows when the probe of `matches` finds a password field that
-holds a value; the probe answers whether, never the value. The click sends `save-read`, and the
+holds a value, on a writable vault; the probe answers whether, never the value. The frame read is chosen
+as in §6.1 step 6, among those of the top frame's origin that hold one. The click sends `save-read`, and the
 session host reads the fields with `scripting.executeScript` under the `activeTab` grant. The function
 returns nothing unless `location.origin` is still the tab's origin. The popup says why when there is
 nothing to save. An offer made this way is dropped when the popup closes.
@@ -421,8 +425,8 @@ click (§7.1). While it is on, the save script runs in the isolated world, in al
 A candidate or an offer lives only in the session host's memory. It is dropped when saved or refused, at a
 lock, when its tab closes, when another replaces it, and 5 minutes after the send.
 
-**Confirmation.** The popup shows the site, the user name in a field, the password hidden with a
-reveal button, and where it goes:
+**Confirmation.** The popup shows the site, the password hidden with a reveal button, where it goes and,
+for a new login, the user name in a field; an update keeps the item's own:
 
 | Matching logins (§5) | Suggested |
 | --- | --- |
@@ -432,7 +436,8 @@ reveal button, and where it goes:
 | the page gave no user name | the only matching login, unless it already has that password, which makes no offer; with several, the user chooses |
 
 - The user can choose any matching login, or a new one. A trashed or read-only item is never listed.
-- An update writes the password only. The previous one stays as an Item Version, as with any edit.
+- An update writes the password only. The previous one stays as an Item Version, as with any edit. The
+  session host's tab shows a saved item at once, as it does a passkey saved from §7.4's window.
 - Save stays disabled for 500 ms after the offer shows and after each focus of the popup, as Confirm
   in §7.4, since the popup may open while the user types or clicks. The delay alone does not hold
   against someone typing: with the focus on Save, a run of spaces pressed it 522 ms after the popup
@@ -785,6 +790,10 @@ Negative tests, each named in `security-invariants.md` (CRYPTO-INV-026 for filli
   payment frame, a transparent field and a field with no declaration get nothing; the PIN is never
   written, listed or copied; a card's `fill` with no token, a used one, another item's or tab's, or one
   from before a lock is refused; a navigation between the confirmation and the fill writes nothing.
+- **Saving a login** (CRYPTO-INV-037). A cross-origin frame's password is never read; `http:`, a locked
+  or a read-only vault reads nothing; a navigation before the read returns nothing; a token once used,
+  refused, replaced, from before a lock or from a closed popup saves nothing; an item of another site,
+  trashed or read-only is refused; the password never leaves the session host without the reveal.
 - **RPC.** Unknown `v`, `type` or key refused; a message without the extension's sender refused.
 - **Locks.** Browser without focus for the hidden-app time locks; the OS lock locks; browsing does
   not reset auto-lock, nor does a passkey request or a window loading its details; closing the

@@ -40,6 +40,7 @@ import {
   parseRequest,
   refusal,
 } from './rpc';
+import { type HeldOffer, offerOf, readLogin, saveOffer } from './save';
 
 /** The part of the app the session host answers from. */
 export interface HostApp {
@@ -56,6 +57,8 @@ export interface HostDeps {
   readonly copied: (seconds: number) => void;
   /** The popup wrote a copy once the vault locked: the session host clears it now (EX-05). */
   readonly cleared: () => void;
+  /** An item was written from the popup or the confirmation window: the app shows it (D372). */
+  readonly written: () => void;
   readonly now: () => number;
   /** The browser's tabs, for `matches` and filling; absent outside the extension. */
   readonly tabs?: TabsPort | undefined;
@@ -76,7 +79,7 @@ export interface NewItemPage {
   readonly title: string;
 }
 
-/** What the popup is showing (§6.4, D371): dropped at a lock and when the popup closes. */
+/** What the popup is showing (§6.4, §6.5, D371, D372): dropped at a lock and when the popup closes. */
 export interface PopupSlot {
   /** The page `matches` last answered for: an identity goes to that origin alone. */
   shown?: { readonly tabId: number; readonly origin: string } | undefined;
@@ -89,6 +92,17 @@ export interface PopupSlot {
         readonly origin: string;
       }
     | undefined;
+  /** The login the user is asked to save, its password included (§6.5). */
+  offer?: HeldOffer | undefined;
+  /** Counts the ends of the above: a page read across one leaves no offer behind. */
+  ended?: number;
+}
+
+function endSlot(slot: PopupSlot): void {
+  slot.asked = undefined;
+  slot.shown = undefined;
+  slot.offer = undefined;
+  slot.ended = (slot.ended ?? 0) + 1;
 }
 
 const LOGIN = 'login';
@@ -113,6 +127,7 @@ const ACTIVITY: ReadonlySet<HostType> = new Set<HostType>([
   'lock',
   'command-fill',
   'new-item',
+  'save-confirm',
 ]);
 
 /** A choice of the confirmation window that used or saved a passkey (EX-04). */
@@ -121,6 +136,15 @@ function usedVault(request: Request, answered: Answer): boolean {
     request.type === 'confirm-choice' &&
     answered.ok &&
     ['use', 'save', 'save-new'].includes(request.choice.choice)
+  );
+}
+
+/** An answer that follows a write to the vault. */
+function wrote(request: Request, answered: Answer): boolean {
+  if (!answered.ok) return false;
+  return (
+    request.type === 'save-confirm' ||
+    (request.type === 'confirm-choice' && ['save', 'save-new'].includes(request.choice.choice))
   );
 }
 
@@ -334,6 +358,49 @@ async function fillCard(
   return typeof left === 'string' ? refusal(id, left) : { v: 1, id, ok: true, left };
 }
 
+/** Reads the login typed on the tab's page and holds it until the user answers (§6.5, D372). */
+async function readOffer(
+  request: Request & { type: 'save-read' },
+  s: VaultSession,
+  deps: HostDeps,
+  slot: PopupSlot,
+): Promise<Answer> {
+  const { id, tabId } = request;
+  if (!s.writable) return refusal(id, 'read-only');
+  slot.offer = undefined;
+  const { ended } = slot;
+  const page = await pageOf(deps.tabs, tabId);
+  const typed = deps.tabs && page ? await readLogin(deps.tabs, tabId, page.origin) : undefined;
+  if (session(deps.app) !== s) return refusal(id, 'locked');
+  if (!page || typed === undefined) return refusal(id, 'page');
+  if (typeof typed === 'string') return refusal(id, typed);
+  // The popup closed meanwhile: nothing it could confirm stays in memory.
+  if (slot.ended !== ended) return refusal(id, 'not-found');
+  const made = offerOf(s.items(), page, typed);
+  if (made === 'saved') return refusal(id, made);
+  slot.offer = made.held;
+  return { v: 1, id, ok: true, ...made.offer };
+}
+
+/** Writes the login the user confirmed, once (§6.5, D372). */
+async function confirmOffer(
+  request: Request & { type: 'save-confirm' },
+  s: VaultSession,
+  slot: PopupSlot,
+): Promise<Answer> {
+  const { id, token, userName, itemId } = request;
+  if (!s.writable) return refusal(id, 'read-only');
+  const { offer } = slot;
+  if (offer?.token !== token) return refusal(id, 'not-found');
+  // Taken before the write, so a second click writes nothing.
+  slot.offer = undefined;
+  const { ended } = slot;
+  const saved = await saveOffer(s, offer, userName, itemId);
+  if (saved === true) return { v: 1, id, ok: true };
+  if (slot.ended === ended) slot.offer = offer;
+  return refusal(id, saved);
+}
+
 /** Fills an identity the popup listed, only while the tab is still on the origin it showed (§6.4). */
 async function fillIdentity(
   request: Request & { type: 'fill' },
@@ -427,7 +494,7 @@ export async function answer(
       const cards = foundCards(all);
       const identities = foundIdentities(all);
       const declared =
-        deps.tabs !== undefined && cards.length + identities.length > 0
+        deps.tabs !== undefined && (s.writable || cards.length + identities.length > 0)
           ? await declares(deps.tabs, request.tabId, page.origin)
           : undefined;
       if (session(deps.app) !== s) return refusal(id, 'locked');
@@ -440,6 +507,7 @@ export async function answer(
         items: matchingLogins(all, page.href),
         ...(cards.length > 0 && declared?.has('card') ? { cards } : {}),
         ...(identities.length > 0 && declared?.has('identity') ? { identities } : {}),
+        ...(s.writable && declared?.has('typed') ? { savable: true } : {}),
       };
     }
     case 'card-ask':
@@ -471,6 +539,18 @@ export async function answer(
       deps.newItem(page ? { url: page.origin, title: page.hostname } : undefined);
       return { v: 1, id, ok: true };
     }
+    case 'save-read':
+      return s ? readOffer(request, s, deps, slot) : refusal(id, 'locked');
+    case 'save-reveal':
+      if (!s) return refusal(id, 'locked');
+      return slot.offer?.token === request.token
+        ? { v: 1, id, ok: true, password: slot.offer.password }
+        : refusal(id, 'not-found');
+    case 'save-confirm':
+      return s ? confirmOffer(request, s, slot) : refusal(id, 'locked');
+    case 'save-refuse':
+      if (slot.offer?.token === request.token) slot.offer = undefined;
+      return { v: 1, id, ok: true };
     case 'passkey-create':
     case 'passkey-get':
       // Acknowledged at once; the result follows in `passkey-answer` (§7.7 Route, D289).
@@ -546,11 +626,10 @@ export function hostRuntime(): HostRuntime | undefined {
 export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
   const slot: PopupSlot = {};
   runtime.onConnect.addListener((port) => {
-    // The popup holds a connection while it is open: what it showed and asked ends with it (§6.4).
+    // The popup holds a connection while it is open: what it showed and asked ends with it (§6.4, §6.5).
     if (!port.sender || !fromPage(port.sender, runtime, [POPUP_PAGE])) return;
     port.onDisconnect.addListener(() => {
-      slot.asked = undefined;
-      slot.shown = undefined;
+      endSlot(slot);
     });
   });
   runtime.onMessage.addListener((message, sender, respond) => {
@@ -573,6 +652,7 @@ export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
     answer(request, deps, slot).then(
       (answered) => {
         if (usedVault(request, answered)) deps.activity();
+        if (wrote(request, answered)) deps.written();
         respond(answered);
       },
       () => {
@@ -584,10 +664,7 @@ export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
   let unlocked = session(deps.app) !== undefined;
   deps.app.subscribe(() => {
     const now = session(deps.app) !== undefined;
-    if (!now) {
-      slot.asked = undefined;
-      slot.shown = undefined;
-    }
+    if (!now) endSlot(slot);
     if (unlocked && !now) {
       // No popup open: no receiver, and nothing to close.
       runtime.sendMessage({ v: 1, type: 'locked', id: nextId() }).catch(() => undefined);

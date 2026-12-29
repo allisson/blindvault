@@ -16,6 +16,7 @@ import {
   POPUP_TYPES,
   REFUSALS,
   type Refusal,
+  type SaveOffer,
   type Sender,
   fromPage,
   nextId,
@@ -139,13 +140,15 @@ export async function matches(
     Array.isArray(a.items) &&
     a.items.every(matched) &&
     foundList(a.cards) &&
-    foundList(a.identities)
+    foundList(a.identities) &&
+    (a.savable === undefined || a.savable === true)
   ) {
     return {
       site: a.site,
       items: a.items,
       ...(a.cards === undefined ? {} : { cards: a.cards }),
       ...(a.identities === undefined ? {} : { identities: a.identities }),
+      ...(a.savable === undefined ? {} : { savable: true }),
     };
   }
   return refused(a);
@@ -200,9 +203,73 @@ export async function askCard(
   return refused(a);
 }
 
+function target(value: unknown): value is SaveOffer['items'][number] {
+  if (typeof value !== 'object' || value === null) return false;
+  const { itemId, title, username } = value as Fields;
+  return (
+    typeof itemId === 'string' &&
+    typeof title === 'string' &&
+    (username === undefined || typeof username === 'string')
+  );
+}
+
+/** Asks for the login typed on the tab's page, without its password, or why there is none (§6.5). */
+export async function saveRead(
+  runtime: PopupRuntime,
+  tabId: number,
+): Promise<SaveOffer | Refusal | undefined> {
+  const a = await ask(runtime, { type: 'save-read', tabId });
+  if (!a) return undefined;
+  const { site, token, userName, items, suggested } = a;
+  if (
+    a.ok === true &&
+    typeof site === 'string' &&
+    typeof token === 'string' &&
+    typeof userName === 'string' &&
+    Array.isArray(items) &&
+    items.every(target) &&
+    typeof suggested === 'string' &&
+    ['new', 'choose', ...items.map((i) => i.itemId)].includes(suggested)
+  ) {
+    return { site, token, userName, items, suggested };
+  }
+  return refused(a);
+}
+
+/** The offer's password, once the user asks to see it (§6.5, D372). */
+export async function saveReveal(
+  runtime: PopupRuntime,
+  token: string,
+): Promise<string | undefined> {
+  const a = await ask(runtime, { type: 'save-reveal', token });
+  return a?.ok === true && typeof a.password === 'string' ? a.password : undefined;
+}
+
+/** Saves the offer: a new login, or the password of `itemId`. The session host holds the password. */
+export async function saveConfirm(
+  runtime: PopupRuntime,
+  token: string,
+  userName: string,
+  itemId?: string,
+): Promise<true | Refusal | undefined> {
+  const a = await ask(runtime, {
+    type: 'save-confirm',
+    token,
+    userName,
+    ...(itemId === undefined ? {} : { itemId }),
+  });
+  if (!a) return undefined;
+  return a.ok === true ? true : refused(a);
+}
+
+/** "Not now": the session host forgets the offer. */
+export async function saveRefuse(runtime: PopupRuntime, token: string): Promise<void> {
+  await ask(runtime, { type: 'save-refuse', token, never: false });
+}
+
 /**
- * Keeps a connection to the session host, which drops a card's confirmation when it ends with the
- * popup (§6.4, D371). It carries nothing. Returns the way to end it.
+ * Keeps a connection to the session host, which drops a card's confirmation and a save offer when it
+ * ends with the popup (§6.4, §6.5, D371, D372). It carries nothing. Returns the way to end it.
  */
 export function holdCards(runtime: PopupRuntime): () => void {
   const port = runtime.connect();
