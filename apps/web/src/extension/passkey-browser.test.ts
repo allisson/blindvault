@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { PASSKEY_SCRIPTS, passkeySwitch, windowToken } from './passkey-browser';
+import { PASSKEY_SCRIPTS, SITES_KEY, siteSwitch, windowToken } from './passkey-browser';
 
-function api(granted: boolean, registered: string[] = []) {
-  let held = granted;
+/** `held`: whether the permission is held at first, when it is not what a request answers. */
+function api(granted: boolean, registered: string[] = [], held = granted) {
   let scripts = [...registered];
   const calls: string[] = [];
   const listeners = { added: new Set<() => void>(), removed: new Set<() => void>() };
@@ -59,7 +59,22 @@ function api(granted: boolean, registered: string[] = []) {
   };
 }
 
-describe('passkeySwitch (extension.md §7.1)', () => {
+/** `localStorage` with the two switches as given; without them, as before D372. */
+function storage(sites?: { passkeys: boolean; offer: boolean } | string) {
+  let text = sites === undefined ? null : typeof sites === 'string' ? sites : JSON.stringify(sites);
+  return {
+    getItem: (key: string) => (key === SITES_KEY ? text : null),
+    setItem: (key: string, value: string) => {
+      expect(key).toBe(SITES_KEY);
+      text = value;
+    },
+    sites: () => (text === null ? undefined : (JSON.parse(text) as unknown)),
+  };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('siteSwitch (extension.md §7.1)', () => {
   it('registers both scripts at document_start in every frame, the first in the MAIN world', () => {
     expect(PASSKEY_SCRIPTS).toEqual([
       {
@@ -82,16 +97,16 @@ describe('passkeySwitch (extension.md §7.1)', () => {
 
   it('asks the permission first, and registers only once granted', async () => {
     const yes = api(true);
-    await expect(passkeySwitch(yes.api).enable()).resolves.toBe(true);
+    await expect(siteSwitch(yes.api, storage(), 'passkeys').enable()).resolves.toBe(true);
     expect(yes.calls).toEqual(['request', 'register passkey-main passkey-isolated']);
     const no = api(false);
-    await expect(passkeySwitch(no.api).enable()).resolves.toBe(false);
+    await expect(siteSwitch(no.api, storage(), 'passkeys').enable()).resolves.toBe(false);
     expect(no.calls).toEqual(['request']);
   });
 
   it('turns off by unregistering and giving the permission back', async () => {
     const a = api(true, ['passkey-main', 'passkey-isolated', 'other']);
-    const s = passkeySwitch(a.api);
+    const s = siteSwitch(a.api, storage(), 'passkeys');
     await s.disable();
     expect(a.calls).toEqual(['unregister passkey-main passkey-isolated', 'remove']);
     expect(a.scripts()).toEqual(['other']);
@@ -100,21 +115,21 @@ describe('passkeySwitch (extension.md §7.1)', () => {
 
   it('registers again at start when the permission is held, replacing what is there (D289)', async () => {
     const held = api(true, ['passkey-isolated']);
-    await passkeySwitch(held.api).restore();
+    await siteSwitch(held.api, storage(), 'passkeys').restore();
     expect(held.calls).toEqual([
       'unregister passkey-isolated',
       'register passkey-main passkey-isolated',
     ]);
     const none = api(false);
-    await passkeySwitch(none.api).restore();
+    await siteSwitch(none.api, storage(), 'passkeys').restore();
     expect(none.calls).toEqual([]);
   });
 });
 
-describe('passkeySwitch.watch (D338)', () => {
+describe('siteSwitch.watch (D338)', () => {
   it("calls back on every change of the browser's permissions, until stopped", async () => {
     const a = api(false);
-    const s = passkeySwitch(a.api);
+    const s = siteSwitch(a.api, storage(), 'passkeys');
     const seen: boolean[] = [];
     const stop = s.watch(() => {
       void s.on().then((on) => seen.push(on));
@@ -130,6 +145,107 @@ describe('passkeySwitch.watch (D338)', () => {
     a.set(true);
     await Promise.resolve();
     expect(seen).toEqual([true, false]);
+  });
+});
+
+describe('the access to sites shared by passkeys and the automatic offer (D372)', () => {
+  const IDS = ['passkey-main', 'passkey-isolated'];
+
+  it('keeps passkeys on, and the offer off, with the permission and no setting', async () => {
+    for (const stored of [storage(), storage('{'), storage('{"passkeys":1,"offer":true}')]) {
+      const a = api(true);
+      await expect(siteSwitch(a.api, stored, 'passkeys').on()).resolves.toBe(true);
+      await expect(siteSwitch(a.api, stored, 'offer').on()).resolves.toBe(false);
+    }
+  });
+
+  it('is on only with both its setting and the permission', async () => {
+    const both = storage({ passkeys: true, offer: true });
+    await expect(siteSwitch(api(false).api, both, 'offer').on()).resolves.toBe(false);
+    const offer = storage({ passkeys: false, offer: true });
+    await expect(siteSwitch(api(true).api, offer, 'offer').on()).resolves.toBe(true);
+    await expect(siteSwitch(api(true).api, offer, 'passkeys').on()).resolves.toBe(false);
+  });
+
+  it('turns the offer on alone, registering no passkey script', async () => {
+    const a = api(true, [], false);
+    const s = storage();
+    await expect(siteSwitch(a.api, s, 'offer').enable()).resolves.toBe(true);
+    expect(s.sites()).toEqual({ passkeys: false, offer: true });
+    expect(a.scripts()).toEqual([]);
+  });
+
+  it('changes nothing when the permission is refused', async () => {
+    const a = api(false);
+    const s = storage();
+    await siteSwitch(a.api, s, 'offer').enable();
+    expect(s.sites()).toBeUndefined();
+  });
+
+  it('gives the permission back only when both are off', async () => {
+    for (const [first, last] of [
+      ['passkeys', 'offer'],
+      ['offer', 'passkeys'],
+    ] as const) {
+      const a = api(true, IDS);
+      const s = storage({ passkeys: true, offer: true });
+      await siteSwitch(a.api, s, first).disable();
+      expect(a.calls).not.toContain('remove');
+      expect(a.scripts()).toEqual(first === 'passkeys' ? [] : IDS);
+      await expect(siteSwitch(a.api, s, last).on()).resolves.toBe(true);
+      await siteSwitch(a.api, s, last).disable();
+      expect(a.calls.at(-1)).toBe('remove');
+      expect(a.scripts()).toEqual([]);
+    }
+  });
+
+  it('never brings the other one back after the permission was revoked', async () => {
+    const a = api(true, IDS, false);
+    const s = storage({ passkeys: true, offer: true });
+    await siteSwitch(a.api, s, 'offer').enable();
+    expect(s.sites()).toEqual({ passkeys: false, offer: true });
+    expect(a.scripts()).toEqual([]);
+  });
+
+  it('turns both off when the browser revokes the permission, granted again or not', async () => {
+    const a = api(true, IDS);
+    const s = storage({ passkeys: true, offer: true });
+    await siteSwitch(a.api, s, 'passkeys').restore();
+    a.set(false);
+    await flush();
+    expect(s.sites()).toEqual({ passkeys: false, offer: false });
+    expect(a.scripts()).toEqual([]);
+    a.set(true);
+    await expect(siteSwitch(a.api, s, 'passkeys').on()).resolves.toBe(false);
+    await expect(siteSwitch(a.api, s, 'offer').on()).resolves.toBe(false);
+  });
+
+  it('turns both off at start when the permission went while the app was closed', async () => {
+    const a = api(false, IDS);
+    const s = storage({ passkeys: true, offer: true });
+    await siteSwitch(a.api, s, 'passkeys').restore();
+    expect(s.sites()).toEqual({ passkeys: false, offer: false });
+    expect(a.scripts()).toEqual([]);
+  });
+
+  it('registers at start only the scripts of what is on', async () => {
+    const a = api(true, IDS);
+    await siteSwitch(a.api, storage({ passkeys: false, offer: true }), 'passkeys').restore();
+    expect(a.scripts()).toEqual([]);
+  });
+
+  it('calls back on a switch that leaves the permission as it was', async () => {
+    const a = api(true);
+    const s = storage({ passkeys: false, offer: true });
+    const seen = vi.fn();
+    const stop = siteSwitch(a.api, s, 'passkeys').watch(seen);
+    await siteSwitch(a.api, s, 'passkeys').enable();
+    expect(seen).toHaveBeenCalledTimes(1);
+    await siteSwitch(a.api, s, 'passkeys').disable();
+    expect(seen).toHaveBeenCalledTimes(2);
+    stop();
+    await siteSwitch(a.api, s, 'passkeys').enable();
+    expect(seen).toHaveBeenCalledTimes(2);
   });
 });
 

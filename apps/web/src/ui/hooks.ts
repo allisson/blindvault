@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { DESKTOP_MIN_WIDTH, type Layout, TABLET_MIN_WIDTH } from '../app/layout';
-import { browserPasskeySwitch } from '../extension/passkey-browser';
+import { browserSiteSwitch } from '../extension/passkey-browser';
 
 const QUERIES = [
   `(min-width: ${String(TABLET_MIN_WIDTH)}px)`,
@@ -40,11 +40,11 @@ export function useFinePointer(): boolean {
 }
 
 /**
- * Whether Settings › Passkeys is off, as the browser holds it now (extension.md §7.1, D338):
+ * Whether Settings › Passkeys is off now (extension.md §7.1, D338):
  * `false` outside the extension, and until the browser answers.
  */
 export function useSitePasskeysOff(): boolean {
-  const scripts = useMemo(browserPasskeySwitch, []);
+  const scripts = useMemo(() => browserSiteSwitch('passkeys'), []);
   const [off, setOff] = useState(false);
   useEffect(() => {
     if (!scripts) return;

@@ -40,7 +40,7 @@ import {
   type VaultController,
 } from '../app/controller';
 import { type KeystoreStatus } from '../app/keystore';
-import { browserPasskeySwitch } from '../extension/passkey-browser';
+import { browserSiteSwitch } from '../extension/passkey-browser';
 import { fillShortcut, shortcutKeys } from '../extension/popup-client';
 import { useLanguage } from '../i18n/context';
 import { LANGUAGES, type Language, type Messages, format } from '../i18n/messages';
@@ -1100,14 +1100,14 @@ function KeystoreSettings({
 }
 
 /**
- * Settings › Passkeys (extension.md §7.1, D268): a switch, off by default, that shows the browser's
- * state; nothing is stored. Turning it on asks the host permission on the click and registers the
- * content scripts; turning it off unregisters them and gives the permission back. Passkeys already
- * saved stay in their items either way.
+ * Settings › Passkeys (extension.md §7.1, D268): a switch, off by default. Turning it on asks the
+ * host permission on the click and registers the content scripts; turning it off unregisters them,
+ * and gives the permission back unless the automatic offer needs it (D372). Passkeys already saved
+ * stay in their items either way.
  */
 function SitePasskeySettings() {
   const m = useLanguage().messages;
-  const scripts = useMemo(browserPasskeySwitch, []);
+  const scripts = useMemo(() => browserSiteSwitch('passkeys'), []);
   const [on, setOn] = useState<boolean>();
   const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1115,14 +1115,23 @@ function SitePasskeySettings() {
   const [keys, setKeys] = useState<readonly string[]>();
   useEffect(() => {
     let live = true;
-    void scripts?.on().then((held) => {
-      if (live) setOn(held);
-    });
+    const read = () => {
+      void scripts?.on().then(
+        (held) => {
+          if (live) setOn(held);
+        },
+        () => undefined,
+      );
+    };
+    read();
+    // The permission can be revoked in the browser with this page open (§7.1).
+    const stop = scripts?.watch(read);
     void fillShortcut().then((shortcut) => {
       if (live) setKeys(shortcut === undefined ? undefined : shortcutKeys(shortcut));
     });
     return () => {
       live = false;
+      stop?.();
     };
   }, [scripts]);
   if (!scripts || on === undefined) return null;

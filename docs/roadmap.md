@@ -734,9 +734,9 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Measure in Chrome and Firefox whether the popup opens with no click after a form is sent, and whether it takes the keys typed on the next page: it does both, so it closes on the first letter or digit typed, and the icon's mark alone remains where the browser refuses it (D373, `browser-matrix.md`)
 - [x] Spike on the A54: what Chrome hands `onSaveRequest` for a sign-up, a sign-in, a changed password and a sign-in in two steps, recorded in `android.md` §8 with no value kept: every case but the user name of a sign-in in two steps, so nothing leaves the phase
 - [x] "Save this login" in the popup, tests first, with their negative tests
-- [ ] The access to sites shared by passkeys and the automatic offer: each has its own switch, and the permission goes only when both are off, tests first
+- [x] The access to sites shared by passkeys and the automatic offer: each has its own switch, and the permission goes only when both are off, tests first
 - [ ] Local Config version 3 with the refused sites, tests first, with version 1 and 2 still read
-- [ ] The automatic offer in the extension, tests first, with their negative tests
+- [ ] The automatic offer in the extension, with its switch and its script, tests first, with their negative tests
 - [ ] Saving in the Android app, tests first, with their negative tests
 - [ ] Store listing, its permission texts and data disclosures, `PRIVACY.md` and `README.md` say what is read and when
 - [ ] Audit of the new screens in both themes: the popup's and the settings' in Chrome and Firefox, the Android window's on the A54

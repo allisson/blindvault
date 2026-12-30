@@ -462,14 +462,16 @@ keep working in the session host's views when the switch is off: they are fields
 The automatic offer (§6.5) asks for the same permission, so the permission alone no longer tells which
 feature is on (D372). `localStorage` keeps the two switches (`blindvault.extension.sites`), an
 installation setting holding no vault data, as §8.2's. A switch is on when its setting is on and the
-permission is held (`permissions.contains`). Turning one off unregisters its scripts, and the permission is removed only when
-both are off. An installation with the permission and no setting had passkeys on: it keeps them on, and
-the automatic offer off. Revoking the permission in the browser turns both off.
+permission is held (`permissions.contains`). Turning one off unregisters
+its scripts, and the permission is removed only when both are off. An installation with the permission and no setting had passkeys on: it keeps them on, and
+the automatic offer off. Revoking the permission in the browser turns both off and unregisters every
+script, at once or at the session host's next start, so granting it again, by the browser or by one
+switch, never brings the other back.
 
 While the switch is off and the unlocked vault holds a passkey in an item outside the trash, the
 vault's notices list one saying that sites are not offered these passkeys, with a button that opens
 Settings › Passkeys and "Not now", which hides it until the vault locks; the passkey's card in an
-item says the same in one line. Both follow the browser's state (`permissions.onAdded`,
+item says the same in one line. Both follow the switch and the permission (`permissions.onAdded`,
 `onRemoved`). The switch stays off by default, and the permission is asked only on its click (D338).
 
 ### 7.2 Interception
