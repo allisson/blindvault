@@ -27,7 +27,7 @@ import { UpdateMonitor } from './app/updates';
 import { VersionLock, vaultExists } from './app/version-lock';
 import { extensionTabs } from './extension/fill';
 import { focusHost, hostRuntime, serveHost } from './extension/host';
-import { browserPasskeySwitch, browserWindows, windowToken } from './extension/passkey-browser';
+import { browserSiteSwitch, browserWindows, windowToken } from './extension/passkey-browser';
 import { PasskeyHost } from './extension/passkey-host';
 import { nextId } from './extension/rpc';
 import { LanguageProvider } from './i18n/context';
@@ -159,8 +159,9 @@ function start(root: HTMLElement): void {
           now: Date.now,
         })
       : undefined;
-    // A registration lost in an update comes back at start (§7.1, D289).
-    void browserPasskeySwitch()
+    // A registration lost in an update comes back at start, and a revoked permission turns both
+    // switches off (§7.1, D289, D372).
+    void browserSiteSwitch('passkeys')
       ?.restore()
       .catch(() => undefined);
     serveHost(runtime, {

@@ -1,5 +1,5 @@
 // The browser's side of stored passkeys in the session host (extension.md §7.1, §7.4, D289): the
-// confirmation window, and the content scripts behind Settings › Passkeys. The `chrome.*` APIs are
+// confirmation window, and the content scripts behind the switches that need access to sites (D372). The `chrome.*` APIs are
 // declared here to the extent used, with no type package (§2).
 
 import { CONFIRM_PAGE } from './rpc';
@@ -26,7 +26,43 @@ export const PASSKEY_SCRIPTS = [
   },
 ] as const;
 
-const IDS = PASSKEY_SCRIPTS.map((s) => s.id);
+/** What needs access to every site, each with its own switch (§7.1, D372). */
+export type SiteFeature = 'passkeys' | 'offer';
+
+type Sites = Readonly<Record<SiteFeature, boolean>>;
+
+const FEATURES = ['passkeys', 'offer'] as const;
+
+const SCRIPTS: Readonly<Record<SiteFeature, readonly { readonly id: string }[]>> = {
+  passkeys: PASSKEY_SCRIPTS,
+  // The save script comes with the automatic offer (§6.5).
+  offer: [],
+};
+
+const IDS = FEATURES.flatMap((f) => SCRIPTS[f].map((s) => s.id));
+
+/** Where the two switches are kept: an installation setting, with no vault data (§7.1). */
+export const SITES_KEY = 'blindvault.extension.sites';
+
+const OFF: Sites = { passkeys: false, offer: false };
+
+/** Before D372 the permission alone meant passkeys, so with no readable setting it still does. */
+const UNSET: Sites = { passkeys: true, offer: false };
+
+function readSites(text: string | null): Sites {
+  if (text === null) return UNSET;
+  try {
+    const { passkeys, offer } = JSON.parse(text) as Record<string, unknown>;
+    return typeof passkeys === 'boolean' && typeof offer === 'boolean'
+      ? { passkeys, offer }
+      : UNSET;
+  } catch {
+    return UNSET;
+  }
+}
+
+/** Every `watch` of this page: one switch can change with the permission left as it was. */
+const watchers = new Set<() => void>();
 
 interface PermissionEvent {
   addListener(listener: () => void): void;
@@ -48,55 +84,79 @@ interface ScriptsApi {
   };
 }
 
-/** The switch of Settings › Passkeys: the browser's state, nothing stored (§7.1). */
-export interface PasskeySwitch {
-  /** Whether the host permission is held. */
+/** One switch over the access to sites: on with its own setting and the permission (§7.1, D372). */
+export interface SiteSwitch {
   on(): Promise<boolean>;
   /** Asks the permission, on the user's click, and registers the scripts once granted. */
   enable(): Promise<boolean>;
-  /** Unregisters the scripts and gives the permission back. */
+  /** Unregisters the scripts, and gives the permission back when the other switch is off too. */
   disable(): Promise<void>;
-  /** Registers the scripts again when the permission is held, as at start (D289). */
+  /**
+   * At the session host's start, for both switches: registers the scripts of those on (D289), and
+   * turns both off if the permission is gone, now or later.
+   */
   restore(): Promise<void>;
-  /** Calls back on every change of the extension's permissions; returns the way to stop (D338). */
+  /** Calls back on every change of a switch or of the permission; returns the way to stop (D338). */
   watch(listener: () => void): () => void;
 }
 
-/** The switch over the given browser APIs. */
-export function passkeySwitch(api: ScriptsApi): PasskeySwitch {
-  const unregister = async () => {
-    const held = await api.scripting.getRegisteredContentScripts({ ids: IDS });
-    if (held.length > 0) {
-      await api.scripting.unregisterContentScripts({ ids: held.map((s) => s.id) });
+/** The switch of `feature` over the given browser APIs. */
+export function siteSwitch(
+  api: ScriptsApi,
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  feature: SiteFeature,
+): SiteSwitch {
+  const held = () => api.permissions.contains({ origins: ALL_URLS });
+  const read = () => readSites(storage.getItem(SITES_KEY));
+  // The registered scripts are replaced whole: one lost in an update, left by an older version, or
+  // kept by the browser through a revoked permission, which would run again with the next grant.
+  const register = async (sites: Sites) => {
+    const found = await api.scripting.getRegisteredContentScripts({ ids: IDS });
+    if (found.length > 0) {
+      await api.scripting.unregisterContentScripts({ ids: found.map((s) => s.id) });
     }
+    const scripts = FEATURES.flatMap((f) => (sites[f] ? SCRIPTS[f] : []));
+    if (scripts.length > 0) await api.scripting.registerContentScripts(scripts);
   };
-  const register = async () => {
-    // A registration lost in an update, or left by an older one, is replaced whole.
-    await unregister();
-    await api.scripting.registerContentScripts(PASSKEY_SCRIPTS);
+  const write = async (sites: Sites) => {
+    storage.setItem(SITES_KEY, JSON.stringify(sites));
+    for (const l of [...watchers]) l();
+    await register(sites);
   };
   return {
-    on: () => api.permissions.contains({ origins: ALL_URLS }),
+    on: async () => read()[feature] && (await held()),
     enable: async () => {
-      // The first call of the click: the browser asks the permission only in a user gesture.
+      // Not awaited before the request: the browser asks the permission only in a user gesture.
+      const before = held();
       const granted = await api.permissions.request({ origins: ALL_URLS });
-      if (granted) await register();
+      // A permission that was gone had turned both off: the other switch does not come back.
+      if (granted) await write({ ...((await before) ? read() : OFF), [feature]: true });
       return granted;
     },
     disable: async () => {
-      await unregister();
-      await api.permissions.remove({ origins: ALL_URLS });
+      const sites = { ...read(), [feature]: false };
+      await write(sites);
+      if (!sites.passkeys && !sites.offer) await api.permissions.remove({ origins: ALL_URLS });
     },
     restore: async () => {
-      if (await api.permissions.contains({ origins: ALL_URLS })) await register();
+      const revoked = async () => {
+        if (!(await held())) await write(OFF);
+      };
+      api.permissions.onRemoved.addListener(() => {
+        revoked().catch(() => undefined);
+      });
+      if (await held()) await register(read());
+      else await write(OFF);
     },
     watch: (listener) => {
       const changed = () => {
         listener();
       };
+      watchers.add(changed);
       api.permissions.onAdded.addListener(changed);
       api.permissions.onRemoved.addListener(changed);
       return () => {
+        watchers.delete(changed);
         api.permissions.onAdded.removeListener(changed);
         api.permissions.onRemoved.removeListener(changed);
       };
@@ -105,9 +165,11 @@ export function passkeySwitch(api: ScriptsApi): PasskeySwitch {
 }
 
 /** The switch in an extension page; `undefined` elsewhere (the web app, the tests). */
-export function browserPasskeySwitch(): PasskeySwitch | undefined {
+export function browserSiteSwitch(feature: SiteFeature): SiteSwitch | undefined {
   const api = (globalThis as { chrome?: Partial<ScriptsApi> }).chrome;
-  return api?.permissions && api.scripting ? passkeySwitch(api as ScriptsApi) : undefined;
+  return api?.permissions && api.scripting
+    ? siteSwitch(api as ScriptsApi, localStorage, feature)
+    : undefined;
 }
 
 interface WindowsApi {
