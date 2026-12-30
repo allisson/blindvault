@@ -1115,14 +1115,23 @@ function SitePasskeySettings() {
   const [keys, setKeys] = useState<readonly string[]>();
   useEffect(() => {
     let live = true;
-    void scripts?.on().then((held) => {
-      if (live) setOn(held);
-    });
+    const read = () => {
+      void scripts?.on().then(
+        (held) => {
+          if (live) setOn(held);
+        },
+        () => undefined,
+      );
+    };
+    read();
+    // The permission can be revoked in the browser with this page open (§7.1).
+    const stop = scripts?.watch(read);
     void fillShortcut().then((shortcut) => {
       if (live) setKeys(shortcut === undefined ? undefined : shortcutKeys(shortcut));
     });
     return () => {
       live = false;
+      stop?.();
     };
   }, [scripts]);
   if (!scripts || on === undefined) return null;
