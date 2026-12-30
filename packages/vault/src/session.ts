@@ -123,6 +123,7 @@ import {
 } from './item';
 import {
   LOCAL_CONFIG_FORMAT_VERSION,
+  MAX_SAVE_REFUSED,
   DEFAULT_PREFERENCES,
   KEYSTORE_IV_LENGTH,
   KEYSTORE_SEALED_LENGTH,
@@ -135,6 +136,7 @@ import {
   preferencesValid,
   relaySettingsValid,
   readLocalConfigState,
+  saveRefusedValid,
 } from './local-config';
 import { incomingDeviceWins, incomingWins, sameVersion } from './merge';
 import { type RecordKey, type RecordStore, type StoredBlob, type StoredRecord } from './store';
@@ -824,6 +826,8 @@ interface Plan<T> {
   readonly lastSync?: readonly [Uint8Array, number];
   /** New relay settings, or `null` to remove them (sync-protocol.md §4.6). */
   readonly relay?: RelaySettings | null;
+  /** The whole new list of refused sites (extension.md §6.5). */
+  readonly saveRefused?: readonly string[];
   /** The blobs of new attachments, committed with the writes (attachments.md §4). */
   readonly blobs?: readonly StoredBlob[];
 }
@@ -1849,6 +1853,28 @@ export class VaultSession {
         result: undefined,
         ...(same ? {} : { relay: next ?? null }),
       };
+    });
+  }
+
+  /** The sites the user refused offers on, on this device, ascending (extension.md §6.5, D372). A copy. */
+  get saveRefused(): readonly string[] {
+    this.#unlocked();
+    return [...(this.#localState.saveRefused ?? [])];
+  }
+
+  /**
+   * Adds `origin` to the refused sites, or takes it out (extension.md §6.5, D372). An origin filling
+   * cannot use, or one more than the list holds, is refused with `RangeError`; no change writes
+   * nothing.
+   */
+  async setSaveRefused(origin: string, refused: boolean): Promise<void> {
+    if (!saveRefusedValid([origin])) throw new RangeError('not an origin filling can use');
+    await this.#run(() => {
+      const held = this.#localState.saveRefused ?? [];
+      if (held.includes(origin) === refused) return { writes: [], deletes: [], result: undefined };
+      if (refused && held.length >= MAX_SAVE_REFUSED) throw new RangeError('refused sites full');
+      const saveRefused = refused ? [...held, origin].sort() : held.filter((o) => o !== origin);
+      return { writes: [], deletes: [], result: undefined, saveRefused };
     });
   }
 
@@ -4033,12 +4059,14 @@ export class VaultSession {
     seen: Seen = {},
     lastSync?: readonly [Uint8Array, number],
     relay?: RelaySettings | null,
+    saveRefused: readonly string[] | undefined = this.#localState.saveRefused,
   ): { bytes: Uint8Array; localState: LocalConfigState } {
     const { relay: heldRelay, ...held } = this.#localState;
     const nextRelay = relay === undefined ? heldRelay : (relay ?? undefined);
     const localState: LocalConfigState = {
       ...held,
       ...(nextRelay ? { relay: nextRelay } : {}),
+      ...(saveRefused ? { saveRefused } : {}),
       ...seen,
       ...(lastSync ? { lastSyncByPeer: withSync(this.#localState.lastSyncByPeer, lastSync) } : {}),
       preferences,
@@ -4081,7 +4109,8 @@ export class VaultSession {
         plan.lastBackupAt !== undefined ||
         plan.seen !== undefined ||
         plan.lastSync !== undefined ||
-        plan.relay !== undefined;
+        plan.relay !== undefined ||
+        plan.saveRefused !== undefined;
       if (plan.writes.length === 0 && plan.deletes.length === 0 && !local) return plan.result;
       const localConfig = this.#localConfig(
         plan.cleartext,
@@ -4090,6 +4119,7 @@ export class VaultSession {
         plan.seen,
         plan.lastSync,
         plan.relay,
+        plan.saveRefused,
       );
       await this.#store.commit({
         put: plan.writes.map((w) => ({

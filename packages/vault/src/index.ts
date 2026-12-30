@@ -99,6 +99,7 @@ export {
   type LocalConfigState,
   MAX_RELAYS,
   MAX_RELAY_URL_LENGTH,
+  MAX_SAVE_REFUSED,
   PREFERENCE_RANGES,
   type Preferences,
   type RelayEntry,

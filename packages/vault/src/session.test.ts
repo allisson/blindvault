@@ -95,6 +95,7 @@ import { idKey } from './ids';
 import { type AttachmentValue, TITLE_MAX, itemToCbor } from './item';
 import {
   DEFAULT_PREFERENCES,
+  MAX_SAVE_REFUSED,
   type RelaySettings,
   localConfigStateToCbor,
   localConfigToCbor,
@@ -4331,6 +4332,8 @@ describe('lock (CRYPTO-INV-010)', () => {
       setPreferences: () => session.setPreferences(session.preferences),
       setRelay: () => session.setRelay(undefined),
       relay: () => session.relay,
+      setSaveRefused: () => session.setSaveRefused('https://a.example', true),
+      saveRefused: () => session.saveRefused,
       relayTopic: () => session.relayTopic(),
       openMesh: () => session.openMesh(),
       vaultId: () => session.vaultId,
@@ -4599,19 +4602,88 @@ describe('local settings (D151, D168)', () => {
     expect(session.relay).toBeUndefined();
   });
 
-  it('unlocks a version 1 Local Config and writes it as version 2 next (D164, D351)', async () => {
+  it.each([1, 2])(
+    'unlocks a version %i Local Config and writes it as version 3 next (D164, D351, D372)',
+    async (version) => {
+      const { session, store } = await create();
+      const relay: RelaySettings = { on: false, relays: [] };
+      if (version === 2) await session.setRelay(relay);
+      session.lock();
+      store.localConfig = encodeCbor(
+        new Map(localConfigToCbor(parseLocalConfig(store.localConfig))).set(
+          'localConfigFormatVersion',
+          version,
+        ),
+      );
+      expect(parseLocalConfig(store.localConfig).formatVersion).toBe(version);
+      const again = await unlock(store);
+      expect(again.saveRefused).toEqual([]);
+      await again.setPreferences({ ...DEFAULT_PREFERENCES, autoLockMinutes: 7 });
+      expect(parseLocalConfig(store.localConfig).formatVersion).toBe(3);
+      expect(again.relay).toEqual(version === 2 ? relay : undefined);
+    },
+  );
+
+  it('refuses sites, keeps them across unlocks and other writes, and takes them out (D372)', async () => {
     const { session, store } = await create();
+    expect(session.saveRefused).toEqual([]);
+    // Two at once: each is built on the one before it, so none is lost.
+    await Promise.all([
+      session.setSaveRefused('https://b.example', true),
+      session.setSaveRefused('https://a.example', true),
+    ]);
+    const both = ['https://a.example', 'https://b.example'];
+    expect(session.saveRefused).toEqual(both);
+    expect(store.commits.at(-1)?.put).toEqual([]);
+    const commits = store.commits.length;
+    await session.setSaveRefused('https://a.example', true);
+    await session.setSaveRefused('https://c.example', false);
+    expect(store.commits).toHaveLength(commits);
+    await session.setRelay({ on: false, relays: [] });
+    expect(session.saveRefused).toEqual(both);
+    session.lock();
+    // The list tells where the user has accounts, so no origin is in the stored bytes.
+    expect(Buffer.from(store.localConfig).includes('a.example')).toBe(false);
+    const again = await unlock(store);
+    expect(again.saveRefused).toEqual(both);
+    await again.setSaveRefused('https://a.example', false);
+    await again.setSaveRefused('https://b.example', false);
+    expect(again.saveRefused).toEqual([]);
+    expect(again.relay).toEqual({ on: false, relays: [] });
+    again.lock();
+    expect((await unlock(store)).saveRefused).toEqual([]);
+  });
+
+  it('refuses a site filling cannot use, or one past 1,000, writing nothing (D372)', async () => {
+    const { session, store } = await create();
+    for (const origin of ['http://a.example', 'https://a.example/login', 'null', '']) {
+      await expect(session.setSaveRefused(origin, true)).rejects.toThrow(RangeError);
+    }
+    await Promise.all(
+      Array.from({ length: MAX_SAVE_REFUSED }, (_, i) =>
+        session.setSaveRefused(`https://s${String(i)}.example`, true),
+      ),
+    );
+    const commits = store.commits.length;
+    await expect(session.setSaveRefused('https://a.example', true)).rejects.toThrow(RangeError);
+    expect(store.commits).toHaveLength(commits);
+    expect(session.saveRefused).toHaveLength(MAX_SAVE_REFUSED);
+    await session.setSaveRefused('https://s0.example', false);
+    await session.setSaveRefused('https://a.example', true);
+    expect(session.saveRefused).toContain('https://a.example');
+  });
+
+  it('reads refused sites in a version 2 Local Config as corrupt (D372)', async () => {
+    const { session, store } = await create();
+    await session.setSaveRefused('https://a.example', true);
     session.lock();
     store.localConfig = encodeCbor(
       new Map(localConfigToCbor(parseLocalConfig(store.localConfig))).set(
         'localConfigFormatVersion',
-        1,
+        2,
       ),
     );
-    expect(parseLocalConfig(store.localConfig).formatVersion).toBe(1);
-    const again = await unlock(store);
-    await again.setPreferences({ ...DEFAULT_PREFERENCES, autoLockMinutes: 7 });
-    expect(parseLocalConfig(store.localConfig).formatVersion).toBe(2);
+    await expect(unlock(store)).rejects.toThrow(new ContentInvalidError('saveRefused'));
   });
 
   it('reads relay settings in a version 1 Local Config as corrupt (D351)', async () => {

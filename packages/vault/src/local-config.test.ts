@@ -8,6 +8,7 @@ import {
   type LocalConfigState,
   MAX_RELAYS,
   MAX_RELAY_URL_LENGTH,
+  MAX_SAVE_REFUSED,
   type RelaySettings,
   UnsupportedLocalConfigError,
   localConfigStateToCbor,
@@ -18,6 +19,7 @@ import {
   readLocalConfigState,
   relaySettingsValid,
   relayUrlProblem,
+  saveRefusedValid,
 } from './local-config';
 
 const id = (byte: number) => new Uint8Array(16).fill(byte);
@@ -43,6 +45,7 @@ describe('Local Config writers (record-content.md §9)', () => {
           { kind: 'mqtt', url: 'wss://broker.example:8084/mqtt' },
         ],
       },
+      saveRefused: ['http://localhost:3000', 'https://a.example', 'https://b.example:8443'],
     };
     expect(readLocalConfigState(localConfigStateToCbor(state))).toEqual(state);
   });
@@ -56,8 +59,8 @@ describe('Local Config writers (record-content.md §9)', () => {
     ).toThrow(new ContentInvalidError('preferences'));
   });
 
-  it('writes format version 2 and reads 1 and 2; any other asks for an update (D164, D351)', () => {
-    expect(LOCAL_CONFIG_FORMAT_VERSION).toBe(2);
+  it('writes format version 3 and reads 1 to 3; any other asks for an update (D164, D351, D372)', () => {
+    expect(LOCAL_CONFIG_FORMAT_VERSION).toBe(3);
     const sealed = (byte: number, length: number) => ({
       n: new Uint8Array(24).fill(byte),
       c: new Uint8Array(length).fill(byte),
@@ -69,14 +72,15 @@ describe('Local Config writers (record-content.md §9)', () => {
       encrypted: sealed(5, 64),
     };
     const map = localConfigToCbor(base);
-    expect(map.get('localConfigFormatVersion')).toBe(2);
-    expect(readLocalConfig(map).formatVersion).toBe(2);
-    const v1 = new Map(map).set('localConfigFormatVersion', 1);
-    const read = readLocalConfig(v1);
-    expect(read.formatVersion).toBe(1);
-    // A version 1 becomes 2 at its next write.
-    expect(localConfigToCbor(read).get('localConfigFormatVersion')).toBe(2);
-    for (const version of [0, 3]) {
+    expect(map.get('localConfigFormatVersion')).toBe(3);
+    expect(readLocalConfig(map).formatVersion).toBe(3);
+    for (const version of [1, 2]) {
+      const read = readLocalConfig(new Map(map).set('localConfigFormatVersion', version));
+      expect(read.formatVersion).toBe(version);
+      // An older version becomes 3 at its next write.
+      expect(localConfigToCbor(read).get('localConfigFormatVersion')).toBe(3);
+    }
+    for (const version of [0, 4]) {
       expect(() => readLocalConfig(new Map(map).set('localConfigFormatVersion', version))).toThrow(
         UnsupportedLocalConfigError,
       );
@@ -110,7 +114,7 @@ describe('clearing replacesVaultId (D96)', () => {
     };
     const replacing = encodeCbor(localConfigToCbor({ ...base, prf, replacesVaultId: id(9) }));
     const cleared = localConfigWithoutReplaces(replacing);
-    expect(parseLocalConfig(cleared)).toEqual({ formatVersion: 2, ...base, prf });
+    expect(parseLocalConfig(cleared)).toEqual({ formatVersion: 3, ...base, prf });
     expect(cleared).toEqual(encodeCbor(localConfigToCbor({ ...base, prf })));
     const plain = encodeCbor(localConfigToCbor(base));
     expect(localConfigWithoutReplaces(plain)).toEqual(plain);
@@ -248,5 +252,60 @@ describe('relay settings (sync-protocol.md §4.6, D349, D351)', () => {
     expect(() => readLocalConfigState(map, 1)).toThrow(new ContentInvalidError('relay'));
     const without = localConfigStateToCbor({ preferences: DEFAULT_PREFERENCES, hlc });
     expect(readLocalConfigState(without, 1)).toEqual({ preferences: DEFAULT_PREFERENCES, hlc });
+  });
+});
+
+describe('refused sites (extension.md §6.5, D372)', () => {
+  const hlc = { physicalMs: 1_760_000_000_000, counter: 0, deviceId: id(0x44) };
+  const base: LocalConfigState = { preferences: DEFAULT_PREFERENCES, hlc };
+  const sites = (count: number) =>
+    Array.from({ length: count }, (_, i) => `https://s${String(i).padStart(4, '0')}.example`);
+  const corrupt = new ContentInvalidError('saveRefused');
+
+  it('keeps up to 1,000 origins', () => {
+    expect(MAX_SAVE_REFUSED).toBe(1000);
+    for (const saveRefused of [[], sites(1), sites(MAX_SAVE_REFUSED)]) {
+      const state = { ...base, saveRefused };
+      expect(readLocalConfigState(localConfigStateToCbor(state))).toEqual(state);
+    }
+  });
+
+  it.each([
+    ['more than 1,000', sites(1001)],
+    ['origins out of order', ['https://b.example', 'https://a.example']],
+    ['an origin twice', ['https://a.example', 'https://a.example']],
+    ['http:', ['http://a.example']],
+    ['a path', ['https://a.example/']],
+    ['a user name', ['https://me@a.example']],
+    ['the default port', ['https://a.example:443']],
+    ['a host not in lowercase', ['https://A.example']],
+    ['a host not in its ASCII form', ['https://é.example']],
+    ['a host alone', ['a.example']],
+    ['the opaque origin', ['null']],
+    ['an extension page', ['chrome-extension://abcdefghijklmnopabcdefghijklmnop']],
+    ['empty text', ['']],
+  ])('refuses %s when written and reads it as corrupt', (_name, saveRefused) => {
+    expect(saveRefusedValid(saveRefused)).toBe(false);
+    expect(() => localConfigStateToCbor({ ...base, saveRefused })).toThrow(corrupt);
+    const map = new Map(localConfigStateToCbor(base)).set('saveRefused', saveRefused);
+    expect(() => readLocalConfigState(map)).toThrow(corrupt);
+  });
+
+  it.each([
+    ['text', 'https://a.example'],
+    ['bytes in the list', [new Uint8Array(4)]],
+    ['a map', new Map<CborValue, CborValue>()],
+  ])('reads %s as corrupt', (_name, value: CborValue) => {
+    const map = new Map(localConfigStateToCbor(base)).set('saveRefused', value);
+    expect(() => readLocalConfigState(map)).toThrow(corrupt);
+  });
+
+  it('reads refused sites before version 3 as corrupt', () => {
+    const map = localConfigStateToCbor({ ...base, saveRefused: sites(1) });
+    expect(readLocalConfigState(map, 3).saveRefused).toEqual(sites(1));
+    for (const version of [1, 2]) {
+      expect(() => readLocalConfigState(map, version)).toThrow(corrupt);
+      expect(readLocalConfigState(localConfigStateToCbor(base), version)).toEqual(base);
+    }
   });
 });
