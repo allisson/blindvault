@@ -205,7 +205,7 @@ test('offers by itself the login a page took, and saves it once confirmed (D372,
   await d.run(host, offerOn);
   await d.reload(host);
   await createVault(d, host);
-  await until(async () => (await d.run(host, registered)) === 'save', 'the save script');
+  await expect.poll(() => d.run(host, registered), { timeout: 30_000 }).toBe('save');
   const url = `${site.origin}/login`;
   const login = await d.open(url);
   await d.run(login, singlePage);

@@ -53,6 +53,9 @@ function api(granted: boolean, registered: string[] = [], held = granted) {
           return Promise.resolve();
         }),
         unregisterContentScripts: vi.fn(({ ids }: { ids: string[] }) => {
+          if (ids.some((id) => !scripts.includes(id))) {
+            return Promise.reject(new Error('Nonexistent script ID'));
+          }
           calls.push(`unregister ${ids.join(' ')}`);
           scripts = scripts.filter((s) => !ids.includes(s));
           return Promise.resolve();
@@ -141,6 +144,30 @@ describe('siteSwitch (extension.md §7.1)', () => {
     const none = api(false);
     await siteSwitch(none.api, storage(), 'passkeys').restore();
     expect(none.calls).toEqual([]);
+  });
+});
+
+describe('two registrations at once (§7.1)', () => {
+  // A page reloaded while it still registers, or two switches changed in a row.
+  it('leaves the scripts of the last setting, whatever was there', async () => {
+    for (const there of [[], ['passkey-main', 'passkey-isolated'], ['save']]) {
+      for (let gap = 0; gap < 8; gap++) {
+        const a = api(true, there);
+        const s = storage({ passkeys: true, offer: false });
+        const first = siteSwitch(a.api, s, 'passkeys').restore();
+        for (let i = 0; i < gap; i++) await Promise.resolve();
+        s.setItem(SITES_KEY, JSON.stringify({ passkeys: false, offer: true }));
+        await Promise.all([first, siteSwitch(a.api, s, 'offer').restore()]);
+        expect(a.scripts()).toEqual(['save']);
+      }
+    }
+  });
+
+  it('gives up with the error of a browser that refuses every time', async () => {
+    const a = api(true);
+    a.api.scripting.registerContentScripts.mockRejectedValue(new Error('refused'));
+    await expect(siteSwitch(a.api, storage(), 'passkeys').restore()).rejects.toThrow('refused');
+    expect(a.api.scripting.registerContentScripts).toHaveBeenCalledTimes(5);
   });
 });
 

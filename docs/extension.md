@@ -464,8 +464,9 @@ Settings › Passkeys has a switch, off by default. Turning it on calls `permiss
 ['<all_urls>']})` on the user's click; once granted, the session host registers both content scripts
 with `scripting.registerContentScripts`, at `document_start`, in all frames, the MAIN-world one with
 `world: 'MAIN'`. Turning it off unregisters them. At start, the session host registers both scripts
-again when the switch is on, so a registration lost in an update comes back (D289). Stored passkeys
-keep working in the session host's views when the switch is off: they are fields of items.
+again when the switch is on, so a registration lost in an update comes back (D289). Each registration
+is read back and tried again, up to five times, until it matches the switches: one left running by a
+page being reloaded can undo it. Stored passkeys keep working in the session host's views when the switch is off: they are fields of items.
 
 The automatic offer (§6.5) asks for the same permission, so the permission alone no longer tells which
 feature is on (D372). `localStorage` keeps the two switches (`blindvault.extension.sites`), an
