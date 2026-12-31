@@ -146,7 +146,6 @@ describe('readLogin (extension.md §6.5, D372)', () => {
     [null, 'no-login'],
     [{ userName: 'ana' }, 'no-login'],
     [{ userName: 1, password: 'x', changed: false }, 'no-login'],
-    [{ userName: 'ana', password: 'x' }, 'no-login'],
     [{ userName: 'ana', password: '', changed: false }, 'no-login'],
     [{ userName: 'ana', password: 'x'.repeat(PASSWORD_MAX + 1), changed: false }, 'no-login'],
   ])('takes %j as %s', async (read, expected) => {
@@ -159,12 +158,10 @@ describe('readLogin (extension.md §6.5, D372)', () => {
     await expect(read(' ana ')).resolves.toEqual({
       userName: 'ana',
       password: ' x ',
-      changed: true,
     });
     await expect(read('a'.repeat(USER_NAME_MAX + 1))).resolves.toEqual({
       userName: '',
       password: ' x ',
-      changed: true,
     });
   });
 

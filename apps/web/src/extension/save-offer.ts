@@ -6,6 +6,7 @@
 import { type VaultSession, fillablePage } from '@blindvault/vault';
 
 import { type TabsPort, asksPassword } from './fill';
+import { type TypedLogin } from './inject';
 import { type SaveFrame, type SaveOffer } from './rpc';
 import { type HeldOffer, offerOf, typedOf } from './save';
 
@@ -74,7 +75,7 @@ export class AutomaticOffer {
   }
 
   /** Takes the login a frame read at its send, checking the same conditions again (step 3). */
-  async sent(frame: SaveFrame, read: unknown): Promise<void> {
+  async sent(frame: SaveFrame, read: TypedLogin): Promise<void> {
     const typed = typedOf(read);
     const allowed = typed && (await this.#allowed(frame));
     if (!allowed) return;
@@ -90,7 +91,7 @@ export class AutomaticOffer {
       tabId: frame.tabId,
       login: made.held,
       page: { origin, host },
-      changed: typed.changed,
+      changed: read.changed,
       ends: this.#deps.now() + OFFER_MS,
       offered: false,
       opening: false,
