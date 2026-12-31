@@ -148,13 +148,13 @@ timer.
 | popup, confirmation window | `open-host` | answered by the service worker: the session host focused or created (D286) |
 | popup | `new-item` `{tabId}` | done: the session host focused on a new item, the tab's origin kept for a Login (§5.1); or `locked`, `read-only` (D345) |
 | popup | `save-read` `{tabId}` | the offer made from that tab's fields (§6.5), or `locked`, `read-only`, `page`, `no-login` (nothing to save), `unclear` (which password is the new one), `saved` (already in the vault), `moved` or `not-found` (the page went elsewhere, or the popup closed, while it was read) (D372) |
-| popup | `save-offer` `{tabId}` | the automatic offer pending for that tab, or none, and whether `save-mark` opened this popup (§6.5, D372, D373) |
+| popup | `save-offer` `{tabId}` | the automatic offer pending for that tab, or none, and whether `save-mark` opened this popup, told once (§6.5, D372, D373) |
 | popup | `save-reveal` `{token}` | the offer's password, on the user's click (D372) |
 | popup | `save-confirm` `{token, userName, itemId?}` | done, a new login without `itemId`; or `locked`, `read-only`, `not-found` (D372) |
-| popup | `save-refuse` `{token, never}` | done; `never` adds the site to the refused list (D372), and is refused until the automatic offer exists |
+| popup | `save-refuse` `{token, never}` | done; `never`, for the automatic offer alone, adds the site to the refused list (D372), or `full` when the list takes no more |
 | service worker | `save-arm` `{tabId, frameId, origin, topOrigin}` | whether the frame may read a login at its next send (§6.5, D372) |
 | service worker | `save-sent` `{tabId, frameId, origin, topOrigin, userName?, password}` | done, whatever becomes of it, so the page's frame learns nothing (D372) |
-| session host, to the service worker | `save-mark` `{tabId, on, open}` | done: the icon's mark, and the popup opened when `open` (D372) |
+| session host, to the service worker | `save-mark` `{tabId, on, open}` | the icon's mark, and whether the popup opened, tried only when `open` and with that tab the active one of the focused window (D372) |
 | service worker | `command-fill` `{tabId}` | `filled`, or `popup`: the service worker opens the popup (§6.2) |
 | session host, to the service worker | `clipboard-clear` | done; carries nothing (§6.3) |
 | session host, to the popup | `locked` | none; the popup closes (§3.2) |
@@ -399,24 +399,30 @@ returns nothing unless `location.origin` is still the tab's origin. The popup sa
 nothing to save. An offer made this way is dropped when the popup closes.
 
 **The automatic offer.** Off by default. Settings has its switch, which asks for `<all_urls>` on the
-click (§7.1). While it is on, the save script runs in the isolated world, in all frames.
+click (§7.1). While it is on, the save script runs in the isolated world, in all frames. It is two
+files: `save.js`, and `save-read.js`, which the build writes from the function of §6.1, its types
+stripped by Node, so both ways read by the same rules.
 
 1. When a password field takes the focus, the script asks `save-arm`, with no value and no URL: the
    origin, the frame and the top frame's origin come from `MessageSender`, as in §7.2. The session host
    answers yes only when the vault is unlocked and not read-only, the page is of §5.1, the frame's
-   origin equals the top frame's, and the site is not on the refused list. With no session host the
-   answer is no, and none is created.
+   origin equals the top frame's, the automatic offer is on, and the site is not on the refused list.
+   With no session host the answer is no, and none is created.
 2. An armed script reads the fields once, at the send: a `submit` event, the Enter key in the
    password field, or a click on the form's button, each only when `isTrusted` and with the user's
    activation (`navigator.userActivation.isActive`). It never reads on `input`, `change` or a key
-   other than Enter, and it holds nothing after `save-sent`.
+   other than Enter, and it holds nothing after `save-sent`, when it asks `save-arm` again, for a page
+   that refuses the login and stays. A click is sent once its own handlers ran, unless it only turned
+   the password into text (D374).
 3. The session host checks step 1's conditions again on `save-sent`, drops a login already saved, and
    holds the rest as a candidate: one at a time, a newer one replacing it.
 4. The candidate becomes an offer when the tab has no usable password field left in a frame of the
-   top origin, which the session host probes after the tab loads a page or, with no navigation, for up
-   to 5 seconds after the send. A field still there when the wait ends drops it (D373).
+   top origin, which the session host probes every half second, except while the tab loads, for up to
+   5 seconds after the send or after a load. A field disabled, read-only or shown as text while the
+   site answers is still there. A field still there when the wait ends drops it (D373, D374).
 5. The session host sends `save-mark`: the icon shows the mark on that tab, and the popup opens once.
-   A refused opening is not an error: the mark stays.
+   A refused opening is not an error: the mark stays. It is shown again after each page the tab loads,
+   since the browser clears it.
 6. A popup opened this way closes itself on the first letter or digit typed, unless the user has put the
    focus in one of its fields: the user is typing on the page. The offer and the mark stay, for a click
    on the icon. The keys typed until it closes are discarded, never kept, sent or written to a field
@@ -446,7 +452,9 @@ for a new login, the user name in a field; an update keeps the item's own:
   it: the session host writes the one it holds.
 - "Not now" drops the offer. "Do not offer on this site", for the automatic offer only, adds the
   origin to the refused list, which Settings shows and edits. "Save this login" ignores the list.
-- Save counts as activity for the auto-lock. The send of a form, the offer and its refusal do not.
+- Save counts as activity for the auto-lock. The send of a form, the offer and its refusal do not, nor
+  what a popup opened by the offer asks as it loads (`status`, `matches`, an empty `search`), or a site
+  could hold the vault open (D374).
 
 ## 7. Stored passkeys (D268)
 
@@ -456,8 +464,9 @@ Settings › Passkeys has a switch, off by default. Turning it on calls `permiss
 ['<all_urls>']})` on the user's click; once granted, the session host registers both content scripts
 with `scripting.registerContentScripts`, at `document_start`, in all frames, the MAIN-world one with
 `world: 'MAIN'`. Turning it off unregisters them. At start, the session host registers both scripts
-again when the switch is on, so a registration lost in an update comes back (D289). Stored passkeys
-keep working in the session host's views when the switch is off: they are fields of items.
+again when the switch is on, so a registration lost in an update comes back (D289). Each registration
+is read back and tried again, up to five times, until it matches the switches: one left running by a
+page being reloaded can undo it. Stored passkeys keep working in the session host's views when the switch is off: they are fields of items.
 
 The automatic offer (§6.5) asks for the same permission, so the permission alone no longer tells which
 feature is on (D372). `localStorage` keeps the two switches (`blindvault.extension.sites`), an
@@ -795,7 +804,12 @@ Negative tests, each named in `security-invariants.md` (CRYPTO-INV-026 for filli
 - **Saving a login** (CRYPTO-INV-037). A cross-origin frame's password is never read; `http:`, a locked
   or a read-only vault reads nothing; a navigation before the read returns nothing; a token once used,
   refused, replaced, from before a lock or from a closed popup saves nothing; an item of another site,
-  trashed or read-only is refused; the password never leaves the session host without the reveal.
+  trashed or read-only is refused; the password never leaves the session host without the reveal. For the
+  automatic offer: no frame is armed, and no sent login held, with the vault locked or read-only, the
+  offer off, a refused site, a frame of another origin or `http:`; an event the page makes, or one with
+  no activation of the user, reads nothing; a page that still asks for the password makes no offer; an
+  offer ends at a lock, after 5 minutes, with its tab, when replaced or refused; `save-arm` and
+  `save-sent` are taken from the service worker alone, which takes no origin from a message.
 - **RPC.** Unknown `v`, `type` or key refused; a message without the extension's sender refused.
 - **Locks.** Browser without focus for the hidden-app time locks; the OS lock locks; browsing does
   not reset auto-lock, nor does a passkey request or a window loading its details; closing the

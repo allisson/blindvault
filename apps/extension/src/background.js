@@ -31,10 +31,13 @@
  * @property {(message: unknown) => Promise<unknown>} runtime.sendMessage
  * @property {Listened} runtime.onUpdateAvailable
  * @property {Listened} runtime.onMessage
- * @property {{ openPopup: () => Promise<void> }} action
+ * @property {object} action
+ * @property {() => Promise<void>} action.openPopup
+ * @property {(details: { tabId: number, text: string }) => Promise<void>} action.setBadgeText
  * @property {{ onCommand: Listened }} commands
  * @property {object} tabs
  * @property {(properties: { url: string, pinned: boolean, active?: boolean }) => Promise<unknown>} tabs.create
+ * @property {(tabId: number) => Promise<{ active?: boolean, windowId?: number }>} tabs.get
  * @property {(tabId: number, message: unknown, options: { frameId: number }) => Promise<unknown>} tabs.sendMessage
  * @property {(tabId: number, properties: { active: boolean }) => Promise<unknown>} tabs.update
  * @property {object} windows
@@ -145,6 +148,7 @@ const PAGES = /** @type {const} */ ({
   'open-host': [POPUP_PAGE, CONFIRM_PAGE],
   'clipboard-clear': [HOST_PAGE],
   'passkey-answer': [HOST_PAGE],
+  'save-mark': [HOST_PAGE],
 });
 /** The keys of each type beside `v`, `type` and `id` (§4, §7.7). */
 const KEYS = /** @type {const} */ ({
@@ -154,6 +158,9 @@ const KEYS = /** @type {const} */ ({
   'passkey-create': ['request', 'options'],
   'passkey-get': ['request', 'options'],
   'passkey-cancel': ['request'],
+  'save-arm': [],
+  'save-sent': ['userName', 'password'],
+  'save-mark': ['tabId', 'on', 'open'],
 });
 /** Every type of the extension's messages: the others are answered by another page. */
 const TYPES = [
@@ -171,6 +178,10 @@ const TYPES = [
   'save-reveal',
   'save-confirm',
   'save-refuse',
+  'save-offer',
+  'save-arm',
+  'save-sent',
+  'save-mark',
   'open-host',
   'clipboard-clear',
   'locked',
@@ -213,11 +224,30 @@ function originOf(url) {
 }
 
 /**
+ * The frame a content script's message comes from, as the browser reports it (§6.5, §7.2). `null` for a
+ * sender with no tab, which is not a page's.
+ * @param {Sender} sender
+ */
+function frameOf(sender) {
+  const tabId = sender.tab?.id;
+  const { frameId } = sender;
+  const origin = senderOrigin(sender);
+  const topOrigin = originOf(sender.tab?.url);
+  return index(tabId) && index(frameId) && origin !== undefined && topOrigin !== undefined
+    ? { tabId, frameId, origin, topOrigin }
+    : null;
+}
+
+/**
  * @typedef {{ type: 'open-host' | 'clipboard-clear' }
  *   | { type: 'passkey-answer', tabId: number, frameId: number, request: string, result: Record<string, unknown> }
  *   | { type: 'passkey-create' | 'passkey-get', request: string, options: Record<string, unknown>,
  *       tabId: number, frameId: number, origin: string, topOrigin: string }
- *   | { type: 'passkey-cancel', request: string, tabId: number, frameId: number }} Handled
+ *   | { type: 'passkey-cancel', request: string, tabId: number, frameId: number }
+ *   | { type: 'save-arm', tabId: number, frameId: number, origin: string, topOrigin: string }
+ *   | { type: 'save-sent', tabId: number, frameId: number, origin: string, topOrigin: string,
+ *       userName: string, password: string }
+ *   | { type: 'save-mark', tabId: number, on: boolean, open: boolean }} Handled
  */
 
 /**
@@ -243,15 +273,15 @@ export function parseRequest(message, sender, api) {
   if (t === 'passkey-create' || t === 'passkey-get') {
     const { request, options } = m;
     if (typeof request !== 'string' || !REQUEST.test(request) || !object(options)) return null;
-    const tabId = sender.tab?.id;
-    const { frameId } = sender;
-    const origin = senderOrigin(sender);
-    const topOrigin = originOf(sender.tab?.url);
-    // A message whose sender has no tab is not a page's: dropped.
-    if (!index(tabId) || !index(frameId) || origin === undefined || topOrigin === undefined) {
-      return null;
-    }
-    return { type: t, request, options, tabId, frameId, origin, topOrigin };
+    const frame = frameOf(sender);
+    return frame && { type: t, request, options, ...frame };
+  }
+  if (t === 'save-arm' || t === 'save-sent') {
+    const frame = frameOf(sender);
+    if (!frame || t === 'save-arm') return frame && { type: 'save-arm', ...frame };
+    const { userName, password } = m;
+    if (typeof userName !== 'string' || typeof password !== 'string') return null;
+    return { type: t, ...frame, userName, password };
   }
   if (t === 'passkey-cancel') {
     const { request } = m;
@@ -266,6 +296,11 @@ export function parseRequest(message, sender, api) {
   // outside a browser.
   const page = sender.url?.split(/[?#]/)[0];
   if (!PAGES[t].some((p) => api.runtime.getURL(p) === page)) return null;
+  if (t === 'save-mark') {
+    const { tabId, on, open } = m;
+    if (!index(tabId) || typeof on !== 'boolean' || typeof open !== 'boolean') return null;
+    return { type: t, tabId, on, open };
+  }
   if (t !== 'passkey-answer') return { type: t };
   const { tabId, frameId, request, result } = m;
   if (!index(tabId) || !index(frameId) || typeof request !== 'string' || !REQUEST.test(request)) {
@@ -420,6 +455,43 @@ export async function deliverAnswer(api, answer) {
 }
 
 /**
+ * Hands the save script's message to the session host (§6.5, D372): whether it armed the frame. With no
+ * session host the answer is no, and none is created.
+ * @param {Api} api
+ * @param {Extract<Handled, { type: 'save-arm' | 'save-sent' }>} message
+ */
+export async function forwardSave(api, message) {
+  if (!(await findHost(api))) return false;
+  const answer = await api.runtime.sendMessage({ v: 1, id: 0, ...message }).catch(() => undefined);
+  return (
+    object(answer) &&
+    answer.v === 1 &&
+    answer.id === 0 &&
+    answer.ok === true &&
+    answer.armed === true
+  );
+}
+
+/**
+ * Shows or clears the icon's mark on a tab, and opens the popup over it once (§6.5, D373): whether it
+ * opened. Only over the tab the user is looking at, whose offer the popup would show; a browser that
+ * refuses to open it leaves the mark alone.
+ * @param {Api} api
+ * @param {Extract<Handled, { type: 'save-mark' }>} mark
+ */
+export async function markTab(api, { tabId, on, open }) {
+  try {
+    await api.action.setBadgeText({ tabId, text: on ? '+' : '' });
+    if (!open || !(await pageFocused(api, { tab: await api.tabs.get(tabId) }))) return false;
+    await api.action.openPopup();
+    return true;
+  } catch {
+    // The tab is gone, or the browser refused.
+    return false;
+  }
+}
+
+/**
  * Registers the listeners, at the top level as Manifest V3 asks.
  * @param {Api} api
  * @param {Clipboard} [clipboard] Firefox's event page writes the clipboard itself.
@@ -477,6 +549,23 @@ export function start(api, clipboard) {
           .then((accepted) => {
             (accepted ? ok : refuse)();
           }, refuse);
+        return true;
+      }
+      if (request.type === 'save-arm') {
+        forwardSave(api, request).then((armed) => {
+          (armed ? ok : refuse)();
+        }, refuse);
+        return true;
+      }
+      if (request.type === 'save-sent') {
+        // The same answer whatever becomes of it: the page's frame learns nothing (§6.5).
+        forwardSave(api, request).then(ok, ok);
+        return true;
+      }
+      if (request.type === 'save-mark') {
+        void markTab(api, request).then((opened) => {
+          respond({ v: 1, id: answerId, ok: true, opened });
+        });
         return true;
       }
       const work = request.type === 'open-host' ? openHost(api) : clearClipboard(api, clipboard);

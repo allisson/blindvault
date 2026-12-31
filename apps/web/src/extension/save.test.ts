@@ -52,6 +52,7 @@ const probe = (origin: string, typed = true, focusedPassword = false) => ({
   identity: false,
   focusedIdentity: false,
   typed,
+  asks: true,
 });
 
 /** A tab at `url` whose fields a read answers with `read`. */

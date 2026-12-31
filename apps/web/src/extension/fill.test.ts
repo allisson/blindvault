@@ -28,6 +28,7 @@ function frame(
     identity?: boolean;
     focusedIdentity?: boolean;
     typed?: boolean;
+    asks?: boolean;
   } = {},
 ): FrameResult<unknown> {
   return {
@@ -44,6 +45,7 @@ function frame(
       identity: fields.identity ?? false,
       focusedIdentity: fields.focusedIdentity ?? false,
       typed: fields.typed ?? false,
+      asks: fields.asks ?? false,
     },
   };
 }

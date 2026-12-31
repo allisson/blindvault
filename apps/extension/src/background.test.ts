@@ -6,8 +6,10 @@ import {
   command,
   deliverAnswer,
   findHost,
+  markTab,
   cancelPasskey,
   forwardPasskey,
+  forwardSave,
   openHost,
   pageFocused,
   parseRequest,
@@ -35,11 +37,15 @@ function api(contexts: { documentUrl?: string; tabId: number; windowId: number }
       onUpdateAvailable: on('update'),
       onMessage: on('message'),
     },
-    action: { openPopup: vi.fn(() => Promise.resolve()) },
+    action: {
+      openPopup: vi.fn(() => Promise.resolve()),
+      setBadgeText: vi.fn(() => Promise.resolve()),
+    },
     commands: { onCommand: on('command') },
     tabs: {
       create: vi.fn(() => Promise.resolve()),
       update: vi.fn(() => Promise.resolve()),
+      get: vi.fn((tabId: number) => Promise.resolve({ active: tabId === 9, windowId: 1 })),
       sendMessage: vi.fn(() => Promise.resolve()),
     },
     windows: {
@@ -190,7 +196,7 @@ describe('the service worker’s messages (extension.md §4)', () => {
     expect(parseRequest({ v: 1, type: 'matches', id: 1, tabId: 2 }, POPUP, a)).toBeUndefined();
     // D345: answered by the session host, never refused here first.
     expect(parseRequest({ v: 1, type: 'new-item', id: 1, tabId: 2 }, POPUP, a)).toBeUndefined();
-    for (const type of ['save-read', 'save-reveal', 'save-confirm', 'save-refuse']) {
+    for (const type of ['save-read', 'save-reveal', 'save-confirm', 'save-refuse', 'save-offer']) {
       expect(parseRequest({ v: 1, type, id: 1 }, POPUP, a)).toBeUndefined();
     }
     // D371: answered by the session host, never refused here first.
@@ -568,5 +574,131 @@ describe('passkey requests (extension.md §7.2, §7.7, D289)', () => {
       false,
     );
     expect(forged).toHaveBeenCalledWith({ v: 1, id: 3, ok: false, error: 'invalid' });
+  });
+});
+
+describe('the automatic save offer (extension.md §6.5, D372, D373)', () => {
+  const ARM = { v: 1, type: 'save-arm', id: 3 };
+  const SENT = { v: 1, type: 'save-sent', id: 3, userName: 'ana', password: 'Tulip-Orbit-5528' };
+  const PLACE = {
+    tabId: 9,
+    frameId: 4,
+    origin: 'https://ads.example',
+    topOrigin: 'https://site.example',
+  };
+  const MARK = { v: 1, type: 'save-mark', id: 6, tabId: 9, on: true, open: true };
+
+  /** The answer the listener gives to `message` from `sender`. */
+  async function answered(a: ReturnType<typeof api>, message: object, sender: object) {
+    start(a);
+    const respond = vi.fn();
+    a.listeners.message?.(message, sender, respond);
+    await vi.waitFor(() => {
+      expect(respond).toHaveBeenCalledTimes(1);
+    });
+    return respond.mock.calls[0]?.[0] as unknown;
+  }
+
+  it('takes the origin, frame and top origin from the browser, never from the message', () => {
+    const a = api([]);
+    expect(parseRequest(ARM, FRAME, a)).toEqual({ type: 'save-arm', ...PLACE });
+    expect(parseRequest(SENT, FRAME, a)).toEqual({
+      type: 'save-sent',
+      ...PLACE,
+      userName: 'ana',
+      password: 'Tulip-Orbit-5528',
+    });
+    for (const forged of [{ origin: 'https://site.example' }, { tabId: 1 }, { password: 'x' }]) {
+      expect(parseRequest({ ...ARM, ...forged }, FRAME, a)).toBeNull();
+    }
+    expect(parseRequest({ ...SENT, origin: 'https://site.example' }, FRAME, a)).toBeNull();
+    expect(parseRequest({ ...SENT, password: 1 }, FRAME, a)).toBeNull();
+    for (const sender of [
+      { ...FRAME, tab: undefined },
+      { ...FRAME, origin: undefined },
+      { ...FRAME, id: 'xyz' },
+    ]) {
+      expect(parseRequest(ARM, sender, a)).toBeNull();
+      expect(parseRequest(SENT, sender, a)).toBeNull();
+    }
+  });
+
+  it('arms a frame only on the session host’s yes, and creates no session host', async () => {
+    const yes = api([HOST]);
+    yes.runtime.sendMessage.mockResolvedValue({ v: 1, id: 0, ok: true, armed: true } as never);
+    await expect(answered(yes, ARM, FRAME)).resolves.toEqual({ v: 1, id: 3, ok: true });
+    expect(yes.runtime.sendMessage).toHaveBeenCalledWith({
+      v: 1,
+      id: 0,
+      type: 'save-arm',
+      ...PLACE,
+    });
+    for (const answer of [
+      { v: 1, id: 0, ok: true, armed: false },
+      { v: 1, id: 0, ok: false },
+      undefined,
+    ]) {
+      const no = api([HOST]);
+      no.runtime.sendMessage.mockResolvedValue(answer as never);
+      await expect(answered(no, ARM, FRAME)).resolves.toMatchObject({ ok: false });
+    }
+    const none = api([OTHER]);
+    await expect(answered(none, ARM, FRAME)).resolves.toMatchObject({ ok: false });
+    expect(none.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(none.tabs.create).not.toHaveBeenCalled();
+  });
+
+  it('answers a sent login the same whatever becomes of it', async () => {
+    const taken = api([HOST]);
+    const failed = api([HOST]);
+    failed.runtime.sendMessage.mockRejectedValue(new Error('Receiving end does not exist.'));
+    for (const a of [taken, failed, api([])]) {
+      await expect(answered(a, SENT, FRAME)).resolves.toEqual({ v: 1, id: 3, ok: true });
+    }
+    await expect(forwardSave(taken, { type: 'save-arm', ...PLACE })).resolves.toBe(false);
+  });
+
+  it('takes save-mark from the session host only', () => {
+    const a = api([]);
+    expect(parseRequest(MARK, HOST_SENDER, a)).toEqual({
+      type: 'save-mark',
+      tabId: 9,
+      on: true,
+      open: true,
+    });
+    for (const sender of [POPUP, FRAME]) expect(parseRequest(MARK, sender, a)).toBeNull();
+    expect(parseRequest({ ...MARK, open: 1 }, HOST_SENDER, a)).toBeNull();
+    expect(parseRequest({ ...MARK, tabId: -1 }, HOST_SENDER, a)).toBeNull();
+  });
+
+  it('marks the tab and opens the popup over it once', async () => {
+    const a = api([HOST]);
+    await expect(answered(a, MARK, HOST_SENDER)).resolves.toEqual({
+      v: 1,
+      id: 6,
+      ok: true,
+      opened: true,
+    });
+    expect(a.action.setBadgeText).toHaveBeenCalledWith({ tabId: 9, text: '+' });
+    expect(a.action.openPopup).toHaveBeenCalledTimes(1);
+    await markTab(a, { type: 'save-mark', tabId: 9, on: false, open: false });
+    expect(a.action.setBadgeText).toHaveBeenLastCalledWith({ tabId: 9, text: '' });
+    expect(a.action.openPopup).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the mark alone when the popup cannot open over that tab', async () => {
+    const mark = { type: 'save-mark' as const, tabId: 9, on: true, open: true };
+    const away = api([HOST]);
+    await expect(markTab(away, { ...mark, tabId: 8 })).resolves.toBe(false);
+    expect(away.action.openPopup).not.toHaveBeenCalled();
+    const refused = api([HOST]);
+    refused.action.openPopup.mockRejectedValue(
+      new Error('Could not find an active browser window.'),
+    );
+    await expect(markTab(refused, mark)).resolves.toBe(false);
+    expect(refused.action.setBadgeText).toHaveBeenCalledWith({ tabId: 9, text: '+' });
+    const gone = api([HOST]);
+    gone.action.setBadgeText.mockRejectedValue(new Error('No tab with id: 9.'));
+    await expect(markTab(gone, mark)).resolves.toBe(false);
   });
 });

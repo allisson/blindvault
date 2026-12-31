@@ -11,6 +11,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -40,7 +41,7 @@ import {
   type VaultController,
 } from '../app/controller';
 import { type KeystoreStatus } from '../app/keystore';
-import { browserSiteSwitch } from '../extension/passkey-browser';
+import { type SiteFeature, browserSiteSwitch } from '../extension/passkey-browser';
 import { fillShortcut, shortcutKeys } from '../extension/popup-client';
 import { useLanguage } from '../i18n/context';
 import { LANGUAGES, type Language, type Messages, format } from '../i18n/messages';
@@ -93,7 +94,7 @@ const GROUPS: readonly (readonly [
   readonly SettingsPage[],
 ])[] = [
   ['preferences', ['appearance', 'language', 'locking']],
-  ['security', ['password', 'passkey', 'sitePasskeys', 'recovery', 'health']],
+  ['security', ['password', 'passkey', 'sitePasskeys', 'saveLogins', 'recovery', 'health']],
   ['data', ['copies', 'backup', 'merge', 'import', 'storage']],
   ['danger', ['refound', 'erase']],
   ['about', ['about']],
@@ -106,6 +107,7 @@ const PAGE_ICON: Readonly<Record<SettingsPage, IconName>> = {
   password: 'key-round',
   passkey: 'fingerprint',
   sitePasskeys: 'app-window',
+  saveLogins: 'key',
   recovery: 'shield-check',
   regenerate: 'refresh-cw',
   copies: 'history',
@@ -130,6 +132,7 @@ const BARE: ReadonlySet<SettingsPage> = new Set([
   'locking',
   'passkey',
   'sitePasskeys',
+  'saveLogins',
   'recovery',
   'regenerate',
   'copies',
@@ -153,9 +156,9 @@ function pageTitle(m: Messages, page: SettingsPage, keystore: boolean): string {
   return page === 'passkey' && keystore ? m.keystore.title : m.settings.pages[page];
 }
 
-/** Settings › Passkeys exists only in the extension, which holds the sites' passkeys (§7.1). */
+/** Settings › Passkeys and Save logins exist only in the extension, which works on sites (§6.5, §7.1). */
 function shown(page: SettingsPage): boolean {
-  return page !== 'sitePasskeys' || import.meta.env.MODE === 'extension';
+  return !['sitePasskeys', 'saveLogins'].includes(page) || import.meta.env.MODE === 'extension';
 }
 
 /**
@@ -374,6 +377,7 @@ function SettingsPageView({
         <PasskeySettings controller={controller} session={session} focus={focus === 'passkey'} />
       ),
     sitePasskeys: () => <SitePasskeySettings />,
+    saveLogins: () => <SaveLoginSettings session={session} />,
     recovery: () => <RecoveryPhraseSettings controller={controller} session={session} nav={nav} />,
     regenerate: () => (
       <RegeneratePhrase controller={controller} session={session} onClose={leave} />
@@ -400,6 +404,7 @@ function SettingsPageView({
     import: m.import.intro,
     passkey: controller.keystoreSupported ? m.keystore.intro : m.settings.passkeyIntro,
     sitePasskeys: m.settings.sitePasskeysIntro,
+    saveLogins: m.settings.saveLoginsIntro,
   };
   return (
     // Recovery lays its cards out in columns (D361); the other pages keep a reading width.
@@ -1100,19 +1105,29 @@ function KeystoreSettings({
 }
 
 /**
- * Settings › Passkeys (extension.md §7.1, D268): a switch, off by default. Turning it on asks the
- * host permission on the click and registers the content scripts; turning it off unregisters them,
- * and gives the permission back unless the automatic offer needs it (D372). Passkeys already saved
- * stay in their items either way.
+ * One switch over the access to sites (extension.md §7.1, D372), off by default. Turning it on asks the
+ * host permission on the click and registers its content scripts; turning it off unregisters them, and
+ * gives the permission back unless the other switch needs it.
  */
-function SitePasskeySettings() {
-  const m = useLanguage().messages;
-  const scripts = useMemo(() => browserSiteSwitch('passkeys'), []);
+function SiteSwitchCard({
+  feature,
+  label,
+  permission,
+  denied: deniedText,
+  kept,
+  testId,
+}: {
+  readonly feature: SiteFeature;
+  readonly label: string;
+  readonly permission: string;
+  readonly denied: string;
+  readonly kept: string;
+  readonly testId: string;
+}) {
+  const scripts = useMemo(() => browserSiteSwitch(feature), [feature]);
   const [on, setOn] = useState<boolean>();
   const [denied, setDenied] = useState(false);
   const [busy, setBusy] = useState(false);
-  // The fill shortcut's keys as the browser holds them: the user can change or clear them (D283).
-  const [keys, setKeys] = useState<readonly string[]>();
   useEffect(() => {
     let live = true;
     const read = () => {
@@ -1126,53 +1141,77 @@ function SitePasskeySettings() {
     read();
     // The permission can be revoked in the browser with this page open (§7.1).
     const stop = scripts?.watch(read);
-    void fillShortcut().then((shortcut) => {
-      if (live) setKeys(shortcut === undefined ? undefined : shortcutKeys(shortcut));
-    });
     return () => {
       live = false;
       stop?.();
     };
   }, [scripts]);
   if (!scripts || on === undefined) return null;
-  // The switch in a card, the shortcut in a second one (D316); the switch stays native (D312).
+  // The switch stays native (D312).
+  return (
+    <div className={CARD}>
+      <label className={`${TARGET} flex items-center justify-between gap-4 font-semibold`}>
+        {label}
+        <input
+          type="checkbox"
+          aria-label={label}
+          role="switch"
+          checked={on}
+          disabled={busy}
+          onChange={(e) => {
+            const next = e.target.checked;
+            setDenied(false);
+            setBusy(true);
+            // Called in the click itself: the browser asks the permission only in a user gesture.
+            const work = next ? scripts.enable() : scripts.disable().then(() => false);
+            void work
+              .then(
+                (held) => {
+                  if (next && !held) setDenied(true);
+                },
+                () => undefined,
+              )
+              .then(() => scripts.on())
+              .then(setOn, () => undefined)
+              .finally(() => {
+                setBusy(false);
+              });
+          }}
+          data-testid={testId}
+        />
+      </label>
+      <Notice icon="info">{permission}</Notice>
+      {denied ? <p role="status">{deniedText}</p> : null}
+      <p className="text-sm text-muted">{kept}</p>
+    </div>
+  );
+}
+
+/** Settings › Passkeys (extension.md §7.1, D268): its switch, and the fill shortcut's keys. */
+function SitePasskeySettings() {
+  const m = useLanguage().messages;
+  // The fill shortcut's keys as the browser holds them: the user can change or clear them (D283).
+  const [keys, setKeys] = useState<readonly string[]>();
+  useEffect(() => {
+    let live = true;
+    void fillShortcut().then((shortcut) => {
+      if (live) setKeys(shortcut === undefined ? undefined : shortcutKeys(shortcut));
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  // The switch in a card, the shortcut in a second one (D316).
   return (
     <section className="flex flex-col gap-4" data-section="site-passkeys">
-      <div className={CARD}>
-        <label className={`${TARGET} flex items-center justify-between gap-4 font-semibold`}>
-          {m.settings.sitePasskeysSwitch}
-          <input
-            type="checkbox"
-            aria-label={m.settings.sitePasskeysSwitch}
-            role="switch"
-            checked={on}
-            disabled={busy}
-            onChange={(e) => {
-              const next = e.target.checked;
-              setDenied(false);
-              setBusy(true);
-              // Called in the click itself: the browser asks the permission only in a user gesture.
-              const work = next ? scripts.enable() : scripts.disable().then(() => false);
-              void work
-                .then(
-                  (held) => {
-                    if (next && !held) setDenied(true);
-                  },
-                  () => undefined,
-                )
-                .then(() => scripts.on())
-                .then(setOn, () => undefined)
-                .finally(() => {
-                  setBusy(false);
-                });
-            }}
-            data-testid="site-passkeys-switch"
-          />
-        </label>
-        <Notice icon="info">{m.settings.sitePasskeysPermission}</Notice>
-        {denied ? <p role="status">{m.settings.sitePasskeysDenied}</p> : null}
-        <p className="text-sm text-muted">{m.settings.sitePasskeysKept}</p>
-      </div>
+      <SiteSwitchCard
+        feature="passkeys"
+        label={m.settings.sitePasskeysSwitch}
+        permission={m.settings.sitePasskeysPermission}
+        denied={m.settings.sitePasskeysDenied}
+        kept={m.settings.sitePasskeysKept}
+        testId="site-passkeys-switch"
+      />
       {keys === undefined ? null : (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-raised px-4 py-3 text-copy"
@@ -1191,6 +1230,65 @@ function SitePasskeySettings() {
           </span>
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * Settings › Save logins (extension.md §6.5, D372): the automatic offer's switch, and the sites the user
+ * refused it on, kept on this device alone, each with the way to be asked again.
+ */
+function SaveLoginSettings({ session }: { readonly session: VaultSession }) {
+  const m = useLanguage().messages;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [, setChanges] = useState(0);
+  const refused = session.saveRefused;
+  return (
+    <section className="flex flex-col gap-4" data-section="save-logins">
+      <SiteSwitchCard
+        feature="offer"
+        label={m.settings.saveLoginsSwitch}
+        permission={m.settings.saveLoginsPermission}
+        denied={m.settings.saveLoginsDenied}
+        kept={m.settings.saveLoginsKept}
+        testId="save-logins-switch"
+      />
+      <div className={CARD}>
+        <h2 ref={heading} tabIndex={-1} className="font-semibold outline-none">
+          {m.settings.saveRefused}
+        </h2>
+        <p className="text-sm text-muted">
+          {refused.length === 0 ? m.settings.saveRefusedNone : m.settings.saveRefusedIntro}
+        </p>
+        {refused.length === 0 ? null : (
+          <ul className="flex flex-col" data-testid="save-refused">
+            {refused.map((origin) => (
+              <li key={origin} className="flex items-center justify-between gap-3">
+                <span className="min-w-0 break-all">{origin}</span>
+                <Button
+                  small
+                  variant="quiet"
+                  aria-label={`${m.settings.saveRefusedRemove}: ${origin}`}
+                  onClick={() => {
+                    // A write that fails, as one a lock aborts, leaves the site listed.
+                    void session
+                      .setSaveRefused(origin, false)
+                      .catch(() => undefined)
+                      .then(() => {
+                        if (session.locked) return;
+                        // The button goes with its row: the focus stays on the list's heading.
+                        heading.current?.focus();
+                        setChanges((n) => n + 1);
+                      });
+                  }}
+                >
+                  {m.settings.saveRefusedRemove}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

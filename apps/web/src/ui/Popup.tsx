@@ -14,6 +14,7 @@ import {
   newItem,
   onLocked,
   openHost,
+  pendingOffer,
   saveConfirm,
   saveRead,
   saveRefuse,
@@ -73,6 +74,8 @@ export function Popup({
   const [asked, setAsked] = useState<CardAsk & { readonly item: Found }>();
   /** The login the user is asked to save (§6.5, D372). */
   const [offer, setOffer] = useState<Offer>();
+  /** That offer is the automatic one, which the popup starts with. */
+  const [automatic, setAutomatic] = useState(false);
   /** Counts the saves: each reads the lists again. */
   const [saves, setSaves] = useState(0);
   const [copied, setCopied] = useState<{ readonly text: string; readonly n: number }>();
@@ -119,17 +122,44 @@ export function Popup({
   useEffect(() => {
     // A lock clears the popup (§3.2).
     onLocked(runtime, close);
-    void status(runtime).then((s) => {
+    // Opened by the automatic offer, the popup took the keys the user is typing on the page: it closes
+    // on the first letter or digit, unless a field of its own has the focus. The key goes nowhere, and
+    // one typed before the offer is known counts too (§6.5, D373).
+    let opened = false;
+    let typed = false;
+    const onKey = (e: KeyboardEvent) => {
+      if (!/^[\p{L}\p{N}]$/u.test(e.key) || e.ctrlKey || e.metaKey) return;
+      if (e.target instanceof HTMLInputElement) return;
+      typed = true;
+      if (opened) close();
+    };
+    window.addEventListener('keydown', onKey);
+    void Promise.all([status(runtime), tab()]).then(async ([s, id]) => {
+      const pending =
+        s.state === 'unlocked' && id !== undefined ? await pendingOffer(runtime, id) : undefined;
+      opened = pending?.opened ?? false;
+      if (opened && typed) {
+        close();
+        return;
+      }
+      setOffer(pending?.offer);
+      setAutomatic(pending?.offer !== undefined);
       setReadOnly(s.readOnly);
       setState(s.state);
     });
-  }, [runtime, close]);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [runtime, tab, close]);
 
   useEffect(() => {
     // The popup opens on the user's click, to search at once. Without scrolling: Firefox focuses
     // while its popup is still short, and would open it scrolled past the header.
+    // An offer took the focus to its title.
     if (state === 'unlocked') {
-      main.current?.querySelector('input')?.focus({ preventScroll: true });
+      main.current
+        ?.querySelector<HTMLElement>('input[type=search]')
+        ?.focus({ preventScroll: true });
     }
   }, [state]);
 
@@ -277,6 +307,8 @@ export function Popup({
         return m.popup.unclear;
       case 'saved':
         return m.popup.alreadySaved;
+      case 'full':
+        return m.popup.refusedFull;
       case undefined:
         return m.popup.failed;
       default:
@@ -288,6 +320,7 @@ export function Popup({
   const endSave = () => {
     flushSync(() => {
       setOffer(undefined);
+      setAutomatic(false);
     });
     main.current?.querySelector('input')?.focus();
   };
@@ -432,9 +465,23 @@ export function Popup({
           reveal={() => saveReveal(runtime, offer.token)}
           save={(target) => saveLogin(offer, target)}
           refuse={() => {
-            void saveRefuse(runtime, offer.token);
-            endSave();
+            void saveRefuse(runtime, offer.token).then(automatic ? close : undefined);
+            if (!automatic) endSave();
           }}
+          never={
+            automatic
+              ? () => {
+                  void saveRefuse(runtime, offer.token, true).then((result) => {
+                    if (result === true) {
+                      close();
+                      return;
+                    }
+                    endSave();
+                    setNote(result === 'full' ? saveNote(result) : m.popup.failed);
+                  });
+                }
+              : undefined
+          }
         />
       ) : null}
       {state === 'unlocked' && !asked && !offer ? (

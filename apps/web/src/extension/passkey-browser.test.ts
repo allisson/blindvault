@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { PASSKEY_SCRIPTS, SITES_KEY, siteSwitch, windowToken } from './passkey-browser';
+import {
+  PASSKEY_SCRIPTS,
+  SAVE_SCRIPTS,
+  SITES_KEY,
+  siteSwitch,
+  windowToken,
+} from './passkey-browser';
 
 /** `held`: whether the permission is held at first, when it is not what a request answers. */
 function api(granted: boolean, registered: string[] = [], held = granted) {
@@ -47,6 +53,9 @@ function api(granted: boolean, registered: string[] = [], held = granted) {
           return Promise.resolve();
         }),
         unregisterContentScripts: vi.fn(({ ids }: { ids: string[] }) => {
+          if (ids.some((id) => !scripts.includes(id))) {
+            return Promise.reject(new Error('Nonexistent script ID'));
+          }
           calls.push(`unregister ${ids.join(' ')}`);
           scripts = scripts.filter((s) => !ids.includes(s));
           return Promise.resolve();
@@ -95,6 +104,18 @@ describe('siteSwitch (extension.md §7.1)', () => {
     ]);
   });
 
+  it('registers the save script after its reader, in every frame of the isolated world (§6.5)', () => {
+    expect(SAVE_SCRIPTS).toEqual([
+      {
+        id: 'save',
+        js: ['save-read.js', 'save.js'],
+        matches: ['<all_urls>'],
+        runAt: 'document_start',
+        allFrames: true,
+      },
+    ]);
+  });
+
   it('asks the permission first, and registers only once granted', async () => {
     const yes = api(true);
     await expect(siteSwitch(yes.api, storage(), 'passkeys').enable()).resolves.toBe(true);
@@ -123,6 +144,30 @@ describe('siteSwitch (extension.md §7.1)', () => {
     const none = api(false);
     await siteSwitch(none.api, storage(), 'passkeys').restore();
     expect(none.calls).toEqual([]);
+  });
+});
+
+describe('two registrations at once (§7.1)', () => {
+  // A page reloaded while it still registers, or two switches changed in a row.
+  it('leaves the scripts of the last setting, whatever was there', async () => {
+    for (const there of [[], ['passkey-main', 'passkey-isolated'], ['save']]) {
+      for (let gap = 0; gap < 8; gap++) {
+        const a = api(true, there);
+        const s = storage({ passkeys: true, offer: false });
+        const first = siteSwitch(a.api, s, 'passkeys').restore();
+        for (let i = 0; i < gap; i++) await Promise.resolve();
+        s.setItem(SITES_KEY, JSON.stringify({ passkeys: false, offer: true }));
+        await Promise.all([first, siteSwitch(a.api, s, 'offer').restore()]);
+        expect(a.scripts()).toEqual(['save']);
+      }
+    }
+  });
+
+  it('gives up with the error of a browser that refuses every time', async () => {
+    const a = api(true);
+    a.api.scripting.registerContentScripts.mockRejectedValue(new Error('refused'));
+    await expect(siteSwitch(a.api, storage(), 'passkeys').restore()).rejects.toThrow('refused');
+    expect(a.api.scripting.registerContentScripts).toHaveBeenCalledTimes(5);
   });
 });
 
@@ -172,7 +217,7 @@ describe('the access to sites shared by passkeys and the automatic offer (D372)'
     const s = storage();
     await expect(siteSwitch(a.api, s, 'offer').enable()).resolves.toBe(true);
     expect(s.sites()).toEqual({ passkeys: false, offer: true });
-    expect(a.scripts()).toEqual([]);
+    expect(a.scripts()).toEqual(['save']);
   });
 
   it('changes nothing when the permission is refused', async () => {
@@ -187,11 +232,11 @@ describe('the access to sites shared by passkeys and the automatic offer (D372)'
       ['passkeys', 'offer'],
       ['offer', 'passkeys'],
     ] as const) {
-      const a = api(true, IDS);
+      const a = api(true, [...IDS, 'save']);
       const s = storage({ passkeys: true, offer: true });
       await siteSwitch(a.api, s, first).disable();
       expect(a.calls).not.toContain('remove');
-      expect(a.scripts()).toEqual(first === 'passkeys' ? [] : IDS);
+      expect(a.scripts()).toEqual(first === 'passkeys' ? ['save'] : IDS);
       await expect(siteSwitch(a.api, s, last).on()).resolves.toBe(true);
       await siteSwitch(a.api, s, last).disable();
       expect(a.calls.at(-1)).toBe('remove');
@@ -204,7 +249,7 @@ describe('the access to sites shared by passkeys and the automatic offer (D372)'
     const s = storage({ passkeys: true, offer: true });
     await siteSwitch(a.api, s, 'offer').enable();
     expect(s.sites()).toEqual({ passkeys: false, offer: true });
-    expect(a.scripts()).toEqual([]);
+    expect(a.scripts()).toEqual(['save']);
   });
 
   it('turns both off when the browser revokes the permission, granted again or not', async () => {
@@ -231,7 +276,7 @@ describe('the access to sites shared by passkeys and the automatic offer (D372)'
   it('registers at start only the scripts of what is on', async () => {
     const a = api(true, IDS);
     await siteSwitch(a.api, storage({ passkeys: false, offer: true }), 'passkeys').restore();
-    expect(a.scripts()).toEqual([]);
+    expect(a.scripts()).toEqual(['save']);
   });
 
   it('calls back on a switch that leaves the permission as it was', async () => {

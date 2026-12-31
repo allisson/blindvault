@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { manifestOf } from '../../web/build/asset-manifest.ts';
 import { manifestJson } from './manifest';
-import { SOURCES, packageFiles, versionOf } from './package';
+import { SAVE_READER, SOURCES, packageFiles, saveReader, versionOf } from './package';
 
 const text = (s: string) => new TextEncoder().encode(s);
 
@@ -65,14 +65,30 @@ describe('versionOf', () => {
 });
 
 describe('SOURCES (extension.md §6.3, §7.1)', () => {
-  it('gives both the passkey content scripts, Chrome the offscreen document, and Firefox none', () => {
+  it('gives both the content scripts, Chrome the offscreen document, and Firefox none', () => {
     expect(SOURCES.chrome).toEqual([
       'background.js',
       'passkey-main.js',
       'passkey-isolated.js',
+      'save.js',
       'offscreen.html',
       'offscreen.js',
     ]);
-    expect(SOURCES.firefox).toEqual(['background.js', 'passkey-main.js', 'passkey-isolated.js']);
+    expect(SOURCES.firefox).toEqual([
+      'background.js',
+      'passkey-main.js',
+      'passkey-isolated.js',
+      'save.js',
+    ]);
+  });
+
+  it('writes the save script’s reader as a classic script declaring inPage (§6.5)', async () => {
+    const { path, bytes } = await saveReader();
+    expect(path).toBe(SAVE_READER);
+    const source = new TextDecoder().decode(bytes);
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- the shipped script, run as the browser runs it.
+    const declared = (new Function(`${source}return typeof inPage;`) as () => unknown)();
+    expect(declared).toBe('function');
+    expect(source).not.toMatch(/^(?:import|export)\b/m);
   });
 });

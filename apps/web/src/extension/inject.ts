@@ -80,6 +80,11 @@ export interface ProbeResult {
   readonly focusedIdentity: boolean;
   /** A password field holds a value: whether, never the value (§6.5, D372). */
   readonly typed: boolean;
+  /**
+   * The page still shows a password field, one disabled while the site answers or shown as text
+   * included: the site has not taken the login yet (§6.5, D373).
+   */
+  readonly asks: boolean;
 }
 
 /** The login typed in a frame (§6.5, D372); `userName` is empty when the page has none. */
@@ -139,14 +144,14 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
     return true;
   }
 
-  function usable(el: FormField, readOnly = false): boolean {
+  function shown(el: FormField): boolean {
     return (
-      !el.disabled &&
-      (readOnly || !('readOnly' in el && el.readOnly)) &&
-      el.getClientRects().length > 0 &&
-      getComputedStyle(el).visibility !== 'hidden' &&
-      visible(el)
+      el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && visible(el)
     );
+  }
+
+  function usable(el: FormField, readOnly = false): boolean {
+    return !el.disabled && (readOnly || !('readOnly' in el && el.readOnly)) && shown(el);
   }
 
   function autocomplete(el: FormField): string[] {
@@ -179,6 +184,9 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
   const passwords = all.filter((el) => el.type === 'password' && !declared(el));
   const texts = all.filter((el) => TEXT.includes(el.type) && !declared(el));
   const typed = passwords.filter((el) => el.value !== '');
+  // A password the page shows as text.
+  const asText = (el: HTMLInputElement) =>
+    autocomplete(el).some((token) => token.endsWith('-password'));
 
   // The focused password field, else the first one not meant for a new password (D287).
   const password =
@@ -236,6 +244,12 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
       identity: identities.length > 0,
       focusedIdentity: identities.some((el) => el === active),
       typed: typed.length > 0,
+      asks: every.some(
+        (el) =>
+          el instanceof HTMLInputElement &&
+          (el.type === 'password' ? !declared(el) : asText(el)) &&
+          shown(el),
+      ),
     };
   }
 
@@ -271,8 +285,7 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
         TEXT.includes(el.type) &&
         el.value !== '' &&
         !declared(el) &&
-        // A password the page shows as text.
-        !autocomplete(el).some((token) => token.endsWith('-password')) &&
+        !asText(el) &&
         usable(el, true),
     );
     return { userName: usernameOf(from, names)?.value ?? '', password: value };

@@ -220,9 +220,11 @@ export async function saveRead(
 ): Promise<SaveOffer | Refusal | undefined> {
   const a = await ask(runtime, { type: 'save-read', tabId });
   if (!a) return undefined;
-  const { site, token, userName, items, suggested } = a;
+  return (a.ok === true ? offered(a) : undefined) ?? refused(a);
+}
+
+function offered({ site, token, userName, items, suggested }: Fields): SaveOffer | undefined {
   if (
-    a.ok === true &&
     typeof site === 'string' &&
     typeof token === 'string' &&
     typeof userName === 'string' &&
@@ -233,7 +235,23 @@ export async function saveRead(
   ) {
     return { site, token, userName, items, suggested };
   }
-  return refused(a);
+  return undefined;
+}
+
+/**
+ * The automatic offer pending for the tab, and whether it opened this popup, which then closes on the
+ * first letter or digit typed (§6.5, D373).
+ */
+export async function pendingOffer(
+  runtime: PopupRuntime,
+  tabId: number,
+): Promise<{ readonly offer: SaveOffer | undefined; readonly opened: boolean }> {
+  const a = await ask(runtime, { type: 'save-offer', tabId });
+  const { offer } = a ?? {};
+  return {
+    offer: typeof offer === 'object' && offer !== null ? offered(offer as Fields) : undefined,
+    opened: a?.opened === true,
+  };
 }
 
 /** The offer's password, once the user asks to see it (§6.5, D372). */
@@ -262,9 +280,18 @@ export async function saveConfirm(
   return a.ok === true ? true : refused(a);
 }
 
-/** "Not now": the session host forgets the offer. */
-export async function saveRefuse(runtime: PopupRuntime, token: string): Promise<void> {
-  await ask(runtime, { type: 'save-refuse', token, never: false });
+/**
+ * "Not now": the session host forgets the offer; with `never`, it also stops offering on the site:
+ * `true` once done, or why not.
+ */
+export async function saveRefuse(
+  runtime: PopupRuntime,
+  token: string,
+  never = false,
+): Promise<true | Refusal | undefined> {
+  const a = await ask(runtime, { type: 'save-refuse', token, never });
+  if (!a) return undefined;
+  return a.ok === true ? true : refused(a);
 }
 
 /**

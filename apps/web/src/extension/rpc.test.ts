@@ -5,6 +5,8 @@ import { HOST_TYPES, POPUP_TYPES, QUERY_MAX, USER_NAME_MAX, fromPage, parseReque
 const ITEM = '0123456789abcdef0123456789abcdef';
 const TOKEN = 'c'.repeat(32);
 
+const FRAME = { tabId: 3, frameId: 0, origin: 'https://a.example', topOrigin: 'https://a.example' };
+
 describe('parseRequest (extension.md §4)', () => {
   it.each([
     [{ v: 1, type: 'status', id: 0 }],
@@ -26,6 +28,10 @@ describe('parseRequest (extension.md §4)', () => {
     [{ v: 1, type: 'save-confirm', id: 5, token: 'c'.repeat(32), userName: '' }],
     [{ v: 1, type: 'save-confirm', id: 5, token: 'c'.repeat(32), userName: 'ana', itemId: ITEM }],
     [{ v: 1, type: 'save-refuse', id: 5, token: 'c'.repeat(32), never: false }],
+    [{ v: 1, type: 'save-refuse', id: 5, token: 'c'.repeat(32), never: true }],
+    [{ v: 1, type: 'save-offer', id: 5, tabId: 3 }],
+    [{ v: 1, type: 'save-arm', id: 0, tabId: 3, frameId: 0, origin: 'null', topOrigin: 'a' }],
+    [{ v: 1, type: 'save-sent', id: 0, ...FRAME, userName: '', password: 'x' }],
   ])('takes %j', (message) => {
     expect(parseRequest(message, HOST_TYPES)).toEqual({ kind: 'request', request: message });
   });
@@ -101,8 +107,23 @@ describe('parseRequest (extension.md §4)', () => {
       0,
     ],
     ['a save-refuse with no never', { v: 1, type: 'save-refuse', id: 0, token: TOKEN }, 0],
-    // The refused sites arrive with the automatic offer.
-    ['a save-refuse for good', { v: 1, type: 'save-refuse', id: 0, token: TOKEN, never: true }, 0],
+    [
+      'a save-refuse with never as text',
+      { v: 1, type: 'save-refuse', id: 0, token: TOKEN, never: 'x' },
+      0,
+    ],
+    ['a save-arm carrying a value', { v: 1, type: 'save-arm', id: 0, ...FRAME, password: 'x' }, 0],
+    ['a save-arm with no origin', { v: 1, type: 'save-arm', id: 0, tabId: 1, frameId: 0 }, 0],
+    [
+      'a save-sent with no password',
+      { v: 1, type: 'save-sent', id: 0, ...FRAME, userName: 'a' },
+      0,
+    ],
+    [
+      'a save-sent with a tab as text',
+      { v: 1, type: 'save-sent', id: 0, ...FRAME, tabId: '3', userName: 'a', password: 'x' },
+      0,
+    ],
   ])('refuses %s', (_name, message, id) => {
     expect(parseRequest(message, HOST_TYPES)).toEqual(
       id === undefined ? { kind: 'invalid' } : { kind: 'invalid', id },
