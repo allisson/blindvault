@@ -47,10 +47,18 @@ const CARD = `<label>Card number <input autocomplete="cc-number"></label>
 const IDENTITY = `<label>Name <input autocomplete="name"></label>
   <label>Email <input type="email" autocomplete="email"></label>
   <label>Address <input autocomplete="address-line1"></label>`;
+/** A login's pages (D372): a sign-in with no navigation, and a change with no telling the new password. */
+const SIGN_IN = `<div id="app"><label>Email <input name="email" type="email"></label>
+  <label>Password <input name="pass" type="password"></label>
+  <button onclick="setTimeout(() => { app.textContent = 'Welcome'; }, 700)">Sign in</button></div>`;
+const CHANGE = `<form><label>Old <input name="old" type="password"></label>
+  <label>New <input name="new" type="password"></label></form>`;
 const FORMS: Readonly<Record<string, string>> = {
   '/pay': `<title>Pay</title><form>${CARD}</form>`,
   '/sign-up': `<title>Sign up</title><form>${IDENTITY}</form>`,
   '/checkout': `<title>Checkout</title><form>${IDENTITY}${CARD}</form>`,
+  '/app': `<title>Harbor Credit Union</title>${SIGN_IN}`,
+  '/change': `<title>Change</title>${CHANGE}`,
 };
 
 export interface Site {

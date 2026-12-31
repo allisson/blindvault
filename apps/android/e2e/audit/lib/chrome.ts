@@ -146,8 +146,8 @@ export async function tapSheet(labels: readonly string[]): Promise<void> {
   throw new Error(`no sheet with ${labels.join(' / ')}`);
 }
 
-/** Taps the field `selector` as a finger would, so autofill offers its list, then the list. */
-export async function tapAutofill(id: string, selector: string): Promise<void> {
+/** Taps the field `selector` as a finger would: autofill sees no focus set by a script. */
+async function tapField(id: string, selector: string): Promise<void> {
   front();
   await pause(1500);
   const at = await evaluate<[number, number, number]>(
@@ -163,6 +163,27 @@ export async function tapAutofill(id: string, selector: string): Promise<void> {
   );
   const top = Number(bar?.[1] ?? '0');
   shell('input', 'tap', String(Math.round(at[0] * at[2])), String(Math.round(top + at[1] * at[2])));
+}
+
+/** Types each value into its field, by selector, over ADB, which can lose keys: checked, and again. */
+export async function type(id: string, values: Readonly<Record<string, string>>): Promise<void> {
+  for (const [selector, value] of Object.entries(values)) {
+    const field = `document.querySelector(${JSON.stringify(selector)})`;
+    for (let tries = 0; ; tries++) {
+      if (tries === 5) throw new Error(`could not type into ${selector}`);
+      await evaluate(id, `void (${field}.value = '')`);
+      await tapField(id, selector);
+      await pause(1000);
+      shell('input', 'text', value);
+      await pause(1000);
+      if ((await evaluate<string>(id, `${field}.value`)) === value) break;
+    }
+  }
+}
+
+/** Taps the field `selector`, so autofill offers its list, then the list. */
+export async function tapAutofill(id: string, selector: string): Promise<void> {
+  await tapField(id, selector);
   for (let i = 0; i < 10; i++) {
     await pause(1000);
     const frame = /Autofill UI\}:[\s\S]*?frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(
