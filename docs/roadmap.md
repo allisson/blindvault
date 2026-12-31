@@ -740,6 +740,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Saving in the Android app, tests first, with their negative tests
 - [x] Store listing, its permission texts and data disclosures, `PRIVACY.md` and `README.md` say what is read and when
 - [x] Audit of the new screens in both themes: the popup's and the settings' in Chrome and Firefox, the Android window's on the A54
+- [x] The automatic offer for a changed password whose form comes back empty (D379), found by the test of D378, tests first, with their negative tests
 - [ ] Release v1.7.0
 
 ### Saving Gate

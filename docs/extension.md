@@ -420,6 +420,9 @@ stripped by Node, so both ways read by the same rules.
    top origin, which the session host probes every half second, except while the tab loads, for up to
    5 seconds after the send or after a load. A field disabled, read-only or shown as text while the
    site answers is still there. A field still there when the wait ends drops it (D373, D374).
+   A changed password, one read beside another value, the old one, also becomes an offer when those
+   fields are all empty again: many sites answer with the same form. Until then they hold what was
+   typed. The probe tells whether they hold a value, never the value (D379).
 5. The session host sends `save-mark`: the icon shows the mark on that tab, and the popup opens once.
    A refused opening is not an error: the mark stays. It is shown again after each page the tab loads,
    since the browser clears it.

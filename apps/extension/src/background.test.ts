@@ -579,7 +579,14 @@ describe('passkey requests (extension.md §7.2, §7.7, D289)', () => {
 
 describe('the automatic save offer (extension.md §6.5, D372, D373)', () => {
   const ARM = { v: 1, type: 'save-arm', id: 3 };
-  const SENT = { v: 1, type: 'save-sent', id: 3, userName: 'ana', password: 'Tulip-Orbit-5528' };
+  const SENT = {
+    v: 1,
+    type: 'save-sent',
+    id: 3,
+    userName: 'ana',
+    password: 'Tulip-Orbit-5528',
+    changed: true,
+  };
   const PLACE = {
     tabId: 9,
     frameId: 4,
@@ -607,12 +614,14 @@ describe('the automatic save offer (extension.md §6.5, D372, D373)', () => {
       ...PLACE,
       userName: 'ana',
       password: 'Tulip-Orbit-5528',
+      changed: true,
     });
     for (const forged of [{ origin: 'https://site.example' }, { tabId: 1 }, { password: 'x' }]) {
       expect(parseRequest({ ...ARM, ...forged }, FRAME, a)).toBeNull();
     }
     expect(parseRequest({ ...SENT, origin: 'https://site.example' }, FRAME, a)).toBeNull();
     expect(parseRequest({ ...SENT, password: 1 }, FRAME, a)).toBeNull();
+    expect(parseRequest({ ...SENT, changed: 'x' }, FRAME, a)).toBeNull();
     for (const sender of [
       { ...FRAME, tab: undefined },
       { ...FRAME, origin: undefined },

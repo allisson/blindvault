@@ -36,6 +36,8 @@ interface Held {
   readonly tabId: number;
   readonly login: HeldOffer;
   readonly page: { readonly origin: string; readonly host: string };
+  /** Sent beside the old password: the page may show its form again, empty, once it took it (D379). */
+  readonly changed: boolean;
   readonly ends: number;
   /** The page took it: the popup may show it. */
   offered: boolean;
@@ -88,6 +90,7 @@ export class AutomaticOffer {
       tabId: frame.tabId,
       login: made.held,
       page: { origin, host },
+      changed: typed.changed,
       ends: this.#deps.now() + OFFER_MS,
       offered: false,
       opening: false,
@@ -99,13 +102,16 @@ export class AutomaticOffer {
     void this.#watch(held);
   }
 
-  /** Waits for the page to stop asking for a password, then offers; else drops it (step 4). */
+  /**
+   * Waits for the page to stop asking for a password, or for a changed one to leave its form empty,
+   * then offers; else drops it (step 4).
+   */
   async #watch(held: Held): Promise<void> {
     const { browser, now } = this.#deps;
     let until = now() + LEAVE_MS;
     while (this.#held === held) {
       await new Promise((resolve) => setTimeout(resolve, LOOK_MS));
-      let asks: boolean | undefined;
+      let asks: Awaited<ReturnType<typeof asksPassword>>;
       try {
         if (await browser.loading(held.tabId)) {
           // The page the login leads to is not there yet: its time runs from its load.
@@ -121,7 +127,7 @@ export class AutomaticOffer {
         return;
       }
       if (this.#held !== held) return;
-      if (asks === false) {
+      if (asks === 'no' || (asks === 'empty' && held.changed)) {
         await this.#offer(held);
         return;
       }

@@ -108,6 +108,8 @@ export type Request =
       readonly id: number;
       readonly userName: string;
       readonly password: string;
+      /** The old password was typed beside it (D379). */
+      readonly changed: boolean;
     } & SaveFrame)
   | { readonly v: 1; readonly type: 'open-host'; readonly id: number }
   | { readonly v: 1; readonly type: 'clipboard-clear'; readonly id: number }
@@ -234,7 +236,7 @@ const KEYS: Readonly<Record<RequestType | WorkerType, readonly string[]>> = {
   'save-refuse': ['token', 'never'],
   'save-offer': ['tabId'],
   'save-arm': ['tabId', 'frameId', 'origin', 'topOrigin'],
-  'save-sent': ['tabId', 'frameId', 'origin', 'topOrigin', 'userName', 'password'],
+  'save-sent': ['tabId', 'frameId', 'origin', 'topOrigin', 'userName', 'password', 'changed'],
   'save-mark': ['tabId', 'on', 'open'],
   'open-host': [],
   'clipboard-clear': [],
@@ -347,13 +349,14 @@ export function parseRequest(value: unknown, accepted: readonly RequestType[]): 
     }
     case 'save-arm':
     case 'save-sent': {
-      const { tabId, frameId, origin, topOrigin, userName, password } = value;
+      const { tabId, frameId, origin, topOrigin, userName, password, changed } = value;
       if (!tabIdOf(tabId) || !tabIdOf(frameId)) return invalid;
       if (typeof origin !== 'string' || typeof topOrigin !== 'string') return invalid;
       const frame = { v: 1, id, tabId, frameId, origin, topOrigin } as const;
       if (t === 'save-arm') return { kind: 'request', request: { type: t, ...frame } };
       if (typeof userName !== 'string' || typeof password !== 'string') return invalid;
-      return { kind: 'request', request: { type: t, ...frame, userName, password } };
+      if (typeof changed !== 'boolean') return invalid;
+      return { kind: 'request', request: { type: t, ...frame, userName, password, changed } };
     }
     case 'save-reveal':
     case 'confirm-details': {

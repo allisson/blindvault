@@ -7,7 +7,7 @@ import { AutomaticOffer, LEAVE_MS, LOOK_MS, OFFER_MS } from './save-offer';
 
 const SITE = 'https://mail.example.com';
 const TYPED = 'Tulip-Orbit-5528';
-const LOGIN = { userName: 'ana', password: TYPED };
+const LOGIN = { userName: 'ana', password: TYPED, changed: false };
 const FRAME = { tabId: 3, frameId: 0, origin: SITE, topOrigin: SITE };
 const POPUP = 'chrome-extension://abc/popup.html';
 const WORKER = 'chrome-extension://abc/background.js';
@@ -35,6 +35,8 @@ function setup() {
   const page = {
     url: `${SITE}/login` as string | undefined,
     asks: true,
+    /** Its password fields still hold what was typed. */
+    holds: true,
     loading: false,
     gone: false,
     /** Whether the browser lets the popup open. */
@@ -96,6 +98,7 @@ function setup() {
           focusedIdentity: false,
           typed: false,
           asks: page.asks,
+          holds: page.asks && page.holds,
         },
       },
     ]),
@@ -271,8 +274,8 @@ describe('save-arm and save-sent (extension.md §6.5, D372)', () => {
     const s = setup();
     s.vault.items = [login('ana', TYPED)];
     await s.sent();
-    await s.sent({ userName: 'ana', password: '' });
-    await s.sent({ userName: 'ana', password: 'x'.repeat(4097) });
+    await s.sent({ ...LOGIN, password: '' });
+    await s.sent({ ...LOGIN, password: 'x'.repeat(4097) });
     s.page.asks = false;
     await vi.advanceTimersByTimeAsync(LEAVE_MS * 2);
     expect(s.mark).not.toHaveBeenCalled();
@@ -299,6 +302,30 @@ describe('the wait for the page (extension.md §6.5, D373)', () => {
   it('drops the login when the page still asks for one at the end', async () => {
     const s = setup();
     await s.sent();
+    await vi.advanceTimersByTimeAsync(LEAVE_MS + LOOK_MS);
+    s.page.asks = false;
+    await vi.advanceTimersByTimeAsync(LEAVE_MS);
+    expect(s.mark).not.toHaveBeenCalled();
+  });
+
+  it('offers a changed password once its form comes back empty (D379)', async () => {
+    const s = setup();
+    await s.sent({ ...LOGIN, userName: '', changed: true });
+    await vi.advanceTimersByTimeAsync(LOOK_MS * 2);
+    expect(s.mark).not.toHaveBeenCalled();
+    s.page.holds = false;
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    expect(s.mark.mock.calls).toEqual([[3, true, true]]);
+    expect(s.createItem).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a login or a sign-up, its form back and empty', false, false],
+    ['a changed password still in its form', true, true],
+  ])('drops %s (D379)', async (_name, changed, holds) => {
+    const s = setup();
+    await s.sent({ ...LOGIN, changed });
+    s.page.holds = holds;
     await vi.advanceTimersByTimeAsync(LEAVE_MS + LOOK_MS);
     s.page.asks = false;
     await vi.advanceTimersByTimeAsync(LEAVE_MS);
@@ -475,14 +502,14 @@ describe('the end of an automatic offer (extension.md §6.5, D372)', () => {
     s.offers.closed(3);
     await dead(s, first?.token);
     const second = (await s.offered()).offer;
-    await s.sent({ userName: 'bia', password: 'x' });
+    await s.sent({ ...LOGIN, userName: 'bia', password: 'x' });
     await dead(s, second?.token);
   });
 
   it('ends when the same tab then sends a login the vault has, not another tab', async () => {
     const s = setup();
     s.vault.items = [login('bia', 'b')];
-    const known = { userName: 'bia', password: 'b' };
+    const known = { userName: 'bia', password: 'b', changed: false };
     const { offer } = await s.offered();
     await s.sent(known, { tabId: 4 });
     expect(s.offers.held(offer?.token ?? '')).toBeDefined();

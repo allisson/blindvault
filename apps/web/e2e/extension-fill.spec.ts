@@ -64,6 +64,7 @@ test('fills the user name before the password field and the password, and never 
     focusedIdentity: false,
     typed: false,
     asks: true,
+    holds: false,
   });
   await expect(fill(page, { username: 'ana@example.com', password: 'hunter2' })).resolves.toBe(
     'filled',
@@ -219,6 +220,7 @@ test('never targets a cross-origin iframe, even with its password field focused'
     focusedIdentity: false,
     typed: false,
     asks: false,
+    holds: false,
   });
   await expect(fill(page, { password: 'p' })).resolves.toBe('no-target');
 });
@@ -668,7 +670,11 @@ test('reads the user name and the password typed, changing nothing on the page (
   const probed = await run(page, { kind: 'probe' });
   expect(probed).toMatchObject({ typed: true });
   expect(JSON.stringify(probed)).not.toContain('hunter2');
-  await expect(read(page)).resolves.toEqual({ userName: 'ana@example.com', password: 'hunter2' });
+  await expect(read(page)).resolves.toEqual({
+    userName: 'ana@example.com',
+    password: 'hunter2',
+    changed: false,
+  });
   expect(await seen(page)).toEqual([]);
 });
 
@@ -695,7 +701,9 @@ test('takes the new password of several, or says it is unclear (D372)', async ({
     await page.unrouteAll();
     await open(page, `<form><input name="user" value="ana">${body}</form>`);
     expect(await read(page), body).toEqual(
-      expected === 'unclear' ? expected : { userName: 'ana', password: expected },
+      expected === 'unclear'
+        ? expected
+        : { userName: 'ana', password: expected, changed: body.includes('value="old"') },
     );
   }
 });
@@ -740,6 +748,23 @@ test('still sees a password field disabled, read-only or shown as text, none hid
   }
 });
 
+test('tells whether a shown password field holds a value, one disabled included (D379)', async ({
+  page,
+}) => {
+  for (const [body, holds] of [
+    ['<input type="password">', false],
+    ['<input type="password"><input type="password" value="x">', true],
+    ['<input type="password" value="x" disabled>', true],
+    ['<input type="text" value="x" autocomplete="new-password">', true],
+    ['<input type="password"><input type="password" value="x" hidden>', false],
+    ['<input value="ana"><input type="password">', false],
+  ] as const) {
+    await page.unrouteAll();
+    await open(page, `<form>${body}</form>`);
+    expect(await run(page, { kind: 'probe' }), body).toMatchObject({ asks: true, holds });
+  }
+});
+
 test('finds the user name of that password’s form, read-only ones included (D372)', async ({
   page,
 }) => {
@@ -758,6 +783,10 @@ test('finds the user name of that password’s form, read-only ones included (D3
       page,
       `<input value="outside"><form>${body}<input type="password" value="hunter2"></form>`,
     );
-    expect(await read(page), body).toEqual({ userName: expected, password: 'hunter2' });
+    expect(await read(page), body).toEqual({
+      userName: expected,
+      password: 'hunter2',
+      changed: false,
+    });
   }
 });

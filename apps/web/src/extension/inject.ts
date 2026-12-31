@@ -85,12 +85,16 @@ export interface ProbeResult {
    * included: the site has not taken the login yet (§6.5, D373).
    */
   readonly asks: boolean;
+  /** One of those fields holds a value: whether, never the value (§6.5, D379). */
+  readonly holds: boolean;
 }
 
 /** The login typed in a frame (§6.5, D372); `userName` is empty when the page has none. */
 export interface TypedLogin {
   readonly userName: string;
   readonly password: string;
+  /** Another password was typed beside it: the old one, in a form that changes it (D379). */
+  readonly changed: boolean;
 }
 
 /** What a read found: `unclear` when it cannot tell which password is the new one. */
@@ -188,6 +192,14 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
   const asText = (el: HTMLInputElement) =>
     autocomplete(el).some((token) => token.endsWith('-password'));
 
+  // The password fields the page shows, usable or not.
+  const asking = every.filter(
+    (el) =>
+      el instanceof HTMLInputElement &&
+      (el.type === 'password' ? !declared(el) : asText(el)) &&
+      shown(el),
+  );
+
   // The focused password field, else the first one not meant for a new password (D287).
   const password =
     passwords.find((el) => el === active) ??
@@ -244,12 +256,8 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
       identity: identities.length > 0,
       focusedIdentity: identities.some((el) => el === active),
       typed: typed.length > 0,
-      asks: every.some(
-        (el) =>
-          el instanceof HTMLInputElement &&
-          (el.type === 'password' ? !declared(el) : asText(el)) &&
-          shown(el),
-      ),
+      asks: asking.length > 0,
+      holds: asking.some((el) => el.value !== ''),
     };
   }
 
@@ -288,7 +296,11 @@ export function inPage(order: InPageOrder): ProbeResult | FillResult | DeclaredF
         !asText(el) &&
         usable(el, true),
     );
-    return { userName: usernameOf(from, names)?.value ?? '', password: value };
+    return {
+      userName: usernameOf(from, names)?.value ?? '',
+      password: value,
+      changed: values.some((v) => v !== value),
+    };
   }
 
   function changed(el: FormField): void {

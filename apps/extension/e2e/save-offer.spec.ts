@@ -28,6 +28,9 @@ const PAGES: Readonly<Record<string, string>> = {
   // A single page: the button's script takes the form away, with no navigation.
   '/app': `<div id="app"><input name="email" type="email"><input name="pass" type="password">
     <button onclick="setTimeout(() => { app.textContent = 'Welcome'; }, 700)">Sign in</button></div>`,
+  // The account's page: the same form again, empty, once it changed the password (D379).
+  '/account': `<form action="/account"><input name="old" type="password">
+    <input name="new" type="password" autocomplete="new-password"><button>Change</button></form>`,
   '/home': '<p>Welcome</p>',
 };
 
@@ -196,6 +199,23 @@ test('offers nothing for a refused login, a shown password, an ad’s frame or a
   await signIn(page, '/login');
   await expect(page.getByText('Welcome')).toBeVisible();
   await quiet(1500);
+});
+
+test('offers a changed password when the page shows its form again, empty (D379)', async ({
+  context,
+  extensionId,
+  worker,
+}) => {
+  test.setTimeout(60_000);
+  await serve(context);
+  await host(context, extensionId);
+  const page = await context.newPage();
+  await page.goto(`${SITE}/account`);
+  await page.locator('[name=old]').fill('old-one');
+  await page.locator('[name=new]').fill(TYPED);
+  await page.getByRole('button', { name: 'Change' }).click();
+  await expect.poll(() => mark(worker)).toBe('+');
+  await expect(page.locator('[name=new]')).toHaveValue('');
 });
 
 test('“Do not offer on this site” ends it there, until Settings takes the site out (D372)', async ({

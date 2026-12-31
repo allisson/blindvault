@@ -37,18 +37,19 @@
     if (ask === asked) armed = yes;
   }
 
-  /** @returns {{ userName: string, password: string } | undefined} */
+  /** @returns {{ userName: string, password: string, changed: boolean } | undefined} */
   function login() {
     const found = read({ kind: 'read', origin: window.location.origin });
     return typeof found === 'object' ? found : undefined;
   }
 
-  /** @param {{ userName: string, password: string } | undefined} typed */
+  /** @param {{ userName: string, password: string, changed: boolean } | undefined} typed */
   function sent(typed) {
     if (!armed || !typed) return;
     armed = false;
     sends++;
-    void send({ type: 'save-sent', userName: typed.userName, password: typed.password });
+    const { userName, password, changed } = typed;
+    void send({ type: 'save-sent', userName, password, changed });
     // A site may refuse the login and keep its page: the next send is another one.
     void arm();
   }

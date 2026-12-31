@@ -14,7 +14,7 @@ import { type SaveOffer, USER_NAME_MAX } from './rpc';
 export const PASSWORD_MAX = 4096;
 
 /** An offer waiting for the user, in the session host's memory alone. */
-export interface HeldOffer extends TypedLogin {
+export interface HeldOffer extends Omit<TypedLogin, 'changed'> {
   readonly token: string;
   readonly origin: string;
   /** The page's host: a new login's title. */
@@ -23,8 +23,9 @@ export interface HeldOffer extends TypedLogin {
 
 function typedLogin(value: unknown): value is TypedLogin {
   if (typeof value !== 'object' || value === null) return false;
-  const { userName, password } = value as Record<string, unknown>;
+  const { userName, password, changed } = value as Record<string, unknown>;
   return (
+    typeof changed === 'boolean' &&
     typeof userName === 'string' &&
     typeof password === 'string' &&
     password !== '' &&
@@ -36,7 +37,11 @@ function typedLogin(value: unknown): value is TypedLogin {
 export function typedOf(value: unknown): TypedLogin | undefined {
   if (!typedLogin(value)) return undefined;
   const userName = value.userName.trim();
-  return { userName: userName.length > USER_NAME_MAX ? '' : userName, password: value.password };
+  return {
+    userName: userName.length > USER_NAME_MAX ? '' : userName,
+    password: value.password,
+    changed: value.changed,
+  };
 }
 
 /** The login typed in the tab whose top frame has `origin`, from one frame of that origin. */
@@ -79,7 +84,7 @@ function valueOf(view: Login, role: string): string {
 export function offerOf(
   items: readonly ItemView[],
   page: { readonly origin: string; readonly host: string },
-  { userName, password }: TypedLogin,
+  { userName, password }: Omit<TypedLogin, 'changed'>,
   token = windowToken(),
 ): { readonly held: HeldOffer; readonly offer: SaveOffer } | 'saved' {
   const logins = matching(items, page.origin);
