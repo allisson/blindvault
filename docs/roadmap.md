@@ -741,15 +741,15 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] Store listing, its permission texts and data disclosures, `PRIVACY.md` and `README.md` say what is read and when
 - [x] Audit of the new screens in both themes: the popup's and the settings' in Chrome and Firefox, the Android window's on the A54
 - [x] The automatic offer for a changed password whose form comes back empty (D379), found by the test of D378, tests first, with their negative tests
-- [ ] Release v1.7.0
+- [x] Release v1.7.0
 
 ### Saving Gate
 
-- [ ] CRYPTO-INV-037 has its negative tests: another origin, a frame of another origin, `http:`, a locked vault, an offer declined, a lock with an offer open, and a message forged by the page
-- [ ] Nothing is written to the vault without the user's confirmation, and no typed value reaches storage or a log before it
-- [ ] No record, backup or protocol format changes: the frozen backups still restore
-- [ ] The extension still ships with no required host permission, and with the automatic offer off it reads a page only on the user's gesture
-- [ ] axe, the keyboard and the screen reader (the accessibility tree, D241) cover the new states, in both themes
+- [x] CRYPTO-INV-037 has its negative tests: another origin, a frame of another origin, `http:`, a locked vault, an offer declined, a lock with an offer open, and a message forged by the page
+- [x] Nothing is written to the vault without the user's confirmation, and no typed value reaches storage or a log before it
+- [x] No record, backup or protocol format changes: the frozen backups still restore
+- [x] The extension still ships with no required host permission, and with the automatic offer off it reads a page only on the user's gesture
+- [x] axe, the keyboard and the screen reader (the accessibility tree, D241) cover the new states, in both themes
 - [ ] The owner approves the release after a hands-on test in Chrome, Firefox and the A54, with a new login and a changed password on at least one real site, or on a real application run locally (D378)
 
 ---
