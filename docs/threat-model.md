@@ -39,7 +39,7 @@ encrypted backups and synchronized records (§3).
 | Reads the local password saved by the browser | Partially protected | Depends on how the browser protects saved passwords; the UI warns against saving it wherever a local password is set (D175) | overview §5.3 |
 | Tampers with a record header (LWW, deletion, replay) | Protected | Whole header bound through AAD (D21) | `crypto-spec.md` §8, §9.5 |
 | Tampers with Local Config | Protected | Encrypted part under a Master Key subkey; local wraps bound to `localConfigId`, so no part moves to another device of the vault (D58, D121) | `crypto-spec.md` §12 |
-| Learns whether a relay is set, or which | Protected | The relay setting sits in the encrypted part of Local Config, and every Local Config is written with `localConfigFormatVersion` 2, set or not (D351) | `sync-protocol.md` §4.6 |
+| Learns whether a relay is set, or which | Protected | The relay setting sits in the encrypted part of Local Config, and every Local Config is written with `localConfigFormatVersion` 3, set or not (D351, D372) | `sync-protocol.md` §4.6 |
 | Tampers with Argon2id parameters to exhaust memory | Protected | Accepted range checked before deriving | `crypto-spec.md` §6 |
 | Reads a copy of the storage taken before a local password change or a passkey removal | Accepted | The copy still opens with the old password or passkey; a change protects later copies only (D266) | overview §5.3 |
 | Points the STUN list at its own server, with write access to `localStorage` | Limited, accepted | The list is not authenticated; the screen shows the list in use, and the server learns the public IP at the next pairing or sync (D209, D266) | overview §9.2 |

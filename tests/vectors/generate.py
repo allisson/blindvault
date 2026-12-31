@@ -22,6 +22,7 @@ import hmac
 import json
 import math
 import os
+import re
 import struct
 import unicodedata
 import urllib.request
@@ -820,13 +821,13 @@ def is_sealed(x, c_len: int | None = None) -> bool:
 def classify_local_cleartext(lc) -> str:
     if not isinstance(lc, dict) or not all(isinstance(k, str) for k in lc):
         return "corrupt"
-    if is_uint(lc.get("localConfigFormatVersion")) and lc["localConfigFormatVersion"] not in (1, 2):
+    if is_uint(lc.get("localConfigFormatVersion")) and lc["localConfigFormatVersion"] not in (1, 2, 3):
         return "unsupported-version"
     allowed = {"localConfigFormatVersion", "vaultId", "localConfigId", "kek", "prf", "keystore", "replacesVaultId",
                "encrypted"}
     kek, prf, ks = lc.get("kek"), lc.get("prf"), lc.get("keystore")
     ok = (
-        lc.get("localConfigFormatVersion") in (1, 2) and not set(lc) - allowed
+        lc.get("localConfigFormatVersion") in (1, 2, 3) and not set(lc) - allowed
         and is_id(lc.get("vaultId")) and is_id(lc.get("localConfigId"))
         and isinstance(kek, dict) and set(kek) == {"salt", "opslimit", "memlimit", "mkWrap"}
         and isinstance(kek["salt"], bytes) and len(kek["salt"]) == 16
@@ -865,11 +866,19 @@ def relay_valid(relay) -> bool:
         u.startswith("wss://") and len(u) <= 256 and "#" not in u and "@" not in u for u in urls)
 
 
+def save_refused_valid(origins) -> bool:
+    """record-content.md §9, for the origins of these vectors: a lowercase ASCII host, no default port."""
+    return (isinstance(origins, list) and len(origins) <= 1000
+            and all(isinstance(o, str) and re.fullmatch(
+                r"(https://[a-z0-9.-]+|http://localhost)(:(?!443$)[0-9]+)?", o) for o in origins)
+            and strictly_ascending(origins))
+
+
 def classify_local_encrypted(part) -> str:
     if not isinstance(part, dict) or not all(isinstance(k, str) for k in part):
         return "corrupt"
     allowed = {"deviceIdentity", "preferences", "hlc", "lastBackupAt", "lastPhraseId", "lastSyncByPeer",
-               "seenDevices", "seenRetiredDevices", "rejectedPeers", "relay"}
+               "seenDevices", "seenRetiredDevices", "rejectedPeers", "relay", "saveRefused"}
     ident, prefs, hlc = part.get("deviceIdentity"), part.get("preferences"), part.get("hlc")
     def id_list(k):
         return k not in part or (isinstance(part[k], list) and all(is_id(x) for x in part[k])
@@ -894,6 +903,7 @@ def classify_local_encrypted(part) -> str:
             and strictly_ascending([p[0] for p in peers])))
         and id_list("seenDevices") and id_list("seenRetiredDevices") and id_list("rejectedPeers")
         and ("relay" not in part or relay_valid(part["relay"]))
+        and ("saveRefused" not in part or save_refused_valid(part["saveRefused"]))
     )
     return "valid" if ok else "corrupt"
 
@@ -1166,7 +1176,8 @@ LOCAL_CLEARTEXT = [
     ("valid", "with PRF and Keystore KEK states", {**_LOCAL, "prf": _PRF, "keystore": _KEYSTORE}),
     ("valid", "with replacesVaultId", {**_LOCAL, "replacesVaultId": seq(0xA1, 16)}),
     ("valid", "localConfigFormatVersion 2", {**_LOCAL, "localConfigFormatVersion": 2}),
-    ("unsupported-version", "localConfigFormatVersion 3", {**_LOCAL, "localConfigFormatVersion": 3}),
+    ("valid", "localConfigFormatVersion 3", {**_LOCAL, "localConfigFormatVersion": 3}),
+    ("unsupported-version", "localConfigFormatVersion 4", {**_LOCAL, "localConfigFormatVersion": 4}),
     ("corrupt", "unknown cleartext key", {**_LOCAL, "nickname": "home"}),
     ("corrupt", "missing localConfigId", {k: v for k, v in _LOCAL.items() if k != "localConfigId"}),
     ("corrupt", "salt of 15 bytes", {**_LOCAL, "kek": {**_LOCAL["kek"], "salt": seq(0xF0, 15)}}),
@@ -1194,6 +1205,8 @@ LOCAL_ENCRYPTED = [
     ("valid", "with relay settings", {**_E, "relay": {"on": True, "relays": [
         {"kind": "nostr", "url": "wss://relay.example/"}, {"kind": "mqtt", "url": "wss://broker.example:8084/mqtt"}]}}),
     ("valid", "with relay settings off and no relay", {**_E, "relay": {"on": False, "relays": []}}),
+    ("valid", "with refused sites", {**_E, "saveRefused": [
+        "http://localhost:3000", "https://a.example", "https://b.example:8443"]}),
     ("valid", "preferences at their limits", {**_E, "preferences": {"autoLockMinutes": 60, "hiddenLockSeconds": 0,
                                                                      "clipboardClearSeconds": 120}}),
     ("corrupt", "unknown key", {**_E, "theme": "dark"}),
@@ -1215,6 +1228,13 @@ LOCAL_ENCRYPTED = [
         {"kind": "nostr", "url": "wss://relay.example/"}, {"kind": "mqtt", "url": "wss://relay.example/"}]}}),
     ("corrupt", "relay URL with a fragment", {**_E, "relay": {"on": False, "relays": [
         {"kind": "nostr", "url": "wss://relay.example/#a"}]}}),
+    ("corrupt", "refused sites not ascending", {**_E, "saveRefused": ["https://b.example", "https://a.example"]}),
+    ("corrupt", "refused site twice", {**_E, "saveRefused": ["https://a.example", "https://a.example"]}),
+    ("corrupt", "refused site over http:", {**_E, "saveRefused": ["http://a.example"]}),
+    ("corrupt", "refused site with a path", {**_E, "saveRefused": ["https://a.example/"]}),
+    ("corrupt", "refused site with the default port", {**_E, "saveRefused": ["https://a.example:443"]}),
+    ("corrupt", "refused site as bytes", {**_E, "saveRefused": [b"https://a.example"]}),
+    ("corrupt", "refused sites above 1,000", {**_E, "saveRefused": [f"https://s{i:04}.example" for i in range(1001)]}),
     ("corrupt", "lastSyncByPeer not ascending", {**_E, "lastSyncByPeer": [[seq(0x02, 16), 1], [seq(0x01, 16), 1]]}),
 ]
 
@@ -1263,7 +1283,7 @@ def content_vectors() -> dict:
 
     return {
         "recordFormatVersion": RECORD_FORMAT_VERSION,
-        "localConfigFormatVersion": 2,
+        "localConfigFormatVersion": 3,
         "generator": "tests/vectors/generate.py",
         "items": items,
         "itemVersions": versions,

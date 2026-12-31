@@ -604,8 +604,12 @@ every project through the references in the root `tsconfig.json`.
   envelopes it wrote, Item Versions included, as `SyncResult.written`, which the mesh forwards to
   its other live sessions; a record already held writes nothing, so forwarding ends by itself.
   `VaultSession.relayTopic()` gives the vault's relay topic from `K_relayTopic`, and `relay` and
-  `setRelay` read and write the `relay` key of Local Config, now written as format version 2 while
-  version 1 is still read (`record-content.md` §9, `sync-protocol.md` §4.6).
+  `setRelay` read and write the `relay` key of Local Config, which came with format version 2
+  (`record-content.md` §9, `sync-protocol.md` §4.6).
+- **Refused sites (Phase 15, `packages/vault`, D372).** `saveRefused` and `setSaveRefused` read and
+  write the `saveRefused` key of Local Config, now written as format version 3 while 1 and 2 are
+  still read. A change adds or takes out one origin inside the session's queue, so two at once lose
+  none (`record-content.md` §9, `extension.md` §6.5).
 - **The mesh router (Phase 12, `packages/sync`, D349).** `src/mesh.ts` sits on a `Mailbox` and
   hands each session a `PayloadDelivery`, so a session runs over the relay as over the manual
   delivery. It tries each payload as an answer under the offers awaiting one, matching their

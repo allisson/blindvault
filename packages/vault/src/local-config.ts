@@ -12,11 +12,12 @@ import {
 
 import { ContentInvalidError } from './errors';
 import { checkHlc } from './hlc';
+import { fillablePage } from './match';
 import { compareBytes, isBytes, isId, isTextKeyed, isUint, uintIn } from './text';
 
-/** Written by this app; version 1 is still read and becomes 2 at its next write (D164, D351). */
-export const LOCAL_CONFIG_FORMAT_VERSION = 2;
-const READ_FORMAT_VERSIONS: readonly number[] = [1, 2];
+/** Written by this app; 1 and 2 are still read and become 3 at their next write (D164, D351, D372). */
+export const LOCAL_CONFIG_FORMAT_VERSION = 3;
+const READ_FORMAT_VERSIONS: readonly number[] = [1, 2, 3];
 
 /** Thrown for a `localConfigFormatVersion` this app does not know (D164). */
 export class UnsupportedLocalConfigError extends ContentInvalidError {
@@ -124,6 +125,22 @@ export function relaySettingsValid(relay: RelaySettings): boolean {
   );
 }
 
+export const MAX_SAVE_REFUSED = 1000;
+
+/**
+ * Whether `origins` keeps the rules of `saveRefused` (record-content.md §9): origins filling can
+ * use, as the URL parser serializes them, so ASCII, ascending and each once.
+ */
+export function saveRefusedValid(origins: readonly string[]): boolean {
+  return (
+    origins.length <= MAX_SAVE_REFUSED &&
+    origins.every((o, i) => {
+      const previous = origins[i - 1];
+      return (previous === undefined || previous < o) && fillablePage(o)?.origin === o;
+    })
+  );
+}
+
 /** The encrypted part without its device identity, which only `packages/crypto` reads as bytes. */
 export interface LocalConfigState {
   readonly preferences: Preferences;
@@ -134,8 +151,10 @@ export interface LocalConfigState {
   readonly seenDevices?: readonly Uint8Array[];
   readonly seenRetiredDevices?: readonly Uint8Array[];
   readonly rejectedPeers?: readonly Uint8Array[];
-  /** Only in format version 2 (D351). */
+  /** Only from format version 2 (D351). */
   readonly relay?: RelaySettings;
+  /** The refused sites (`extension.md` §6.5); only in format version 3 (D372). */
+  readonly saveRefused?: readonly string[];
 }
 
 export interface LocalConfigEncrypted extends LocalConfigState {
@@ -250,6 +269,7 @@ const STATE_KEYS = [
   'seenRetiredDevices',
   'rejectedPeers',
   'relay',
+  'saveRefused',
 ] as const;
 const ENCRYPTED_KEYS = ['deviceIdentity', ...STATE_KEYS] as const;
 
@@ -295,7 +315,8 @@ function readRelay(value: CborValue | undefined): RelaySettings {
 
 /**
  * The encrypted part as `openLocalConfigPart` returns it: everything but the device identity.
- * `formatVersion` is the cleartext's: `relay` is refused in version 1 (D351).
+ * `formatVersion` is the cleartext's: `relay` is refused before version 2 (D351), `saveRefused`
+ * before version 3 (D372).
  */
 export function readLocalConfigState(
   value: CborValue,
@@ -347,6 +368,17 @@ export function readLocalConfigState(
   if (value.has('relay')) {
     check(formatVersion >= 2, 'relay');
     out.relay = readRelay(value.get('relay'));
+  }
+  if (value.has('saveRefused')) {
+    check(formatVersion >= 3, 'saveRefused');
+    const origins = value.get('saveRefused');
+    check(
+      Array.isArray(origins) &&
+        origins.every((o) => typeof o === 'string') &&
+        saveRefusedValid(origins),
+      'saveRefused',
+    );
+    out.saveRefused = origins;
   }
   return out;
 }
@@ -443,6 +475,7 @@ export function localConfigStateToCbor(state: LocalConfigState): CborMap {
       ]),
     );
   }
+  if (state.saveRefused) map.set('saveRefused', [...state.saveRefused]);
   readLocalConfigState(map);
   return map;
 }

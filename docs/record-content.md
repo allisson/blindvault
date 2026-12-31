@@ -283,7 +283,7 @@ Phase 12 came after v1 and takes version 2 (D351), and `saveRefused`, of Phase 1
 | `seenRetiredDevices` | array of ID, optional | 4 | Device records seen as retired, ascending |
 | `rejectedPeers` | array of ID, optional | 5 | peers whose records were rejected for format or type, ascending (D68, D81, D115) |
 | `relay` | map, optional | 12 | `on` and `relays`, this device's relay settings (`sync-protocol.md` §4.6, D349, D351); only from format version 2 |
-| `saveRefused` | array of text, optional | 15 | origins where the extension does not offer to save a login, ascending, each once, at most 1,000 (`extension.md` §6.5, D372); only in format version 3 |
+| `saveRefused` | array of text, optional | 15 | origins where the extension does not offer to save a login, `https:` or `http://localhost`, as the URL parser serializes them, ascending, each once, at most 1,000; one more is refused when written (`extension.md` §6.5, D372); only in format version 3 |
 
 `preferences` always holds its three keys, written with their defaults at creation. A preference
 outside its range is refused when written and makes unlock report the Local Config as corrupt when
