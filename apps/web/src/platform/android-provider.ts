@@ -13,6 +13,8 @@ import {
   toBase64url,
 } from '../extension/passkey-options';
 import { type PasskeyResult } from '../extension/rpc';
+import { type TypedLogin } from '../extension/inject';
+import { typedOf } from '../extension/save';
 import { type ShellAnswer } from './android-bridge';
 
 /** The longest `requestJson` the window parses, as the shell bounds it. */
@@ -76,7 +78,13 @@ export type ProviderRequest =
       readonly kind: 'identity';
       readonly caller: Caller;
       readonly fields: readonly DeclaredAsked<IdentityAskedField>[];
-    };
+    }
+  /** A login typed on a site, which the user accepted to save (§8, D372): only a browser's. */
+  | { readonly kind: 'save'; readonly caller: BrowserCaller; readonly typed: TypedLogin | Problem };
+
+/** Why the page gave no login to save (§7.7, D375). */
+const PROBLEMS = ['unclear', 'no-login'] as const;
+export type Problem = (typeof PROBLEMS)[number];
 
 const FILL_FIELDS = ['userName', 'password', 'code'] as const;
 export type FillField = (typeof FILL_FIELDS)[number];
@@ -143,6 +151,8 @@ export type ProviderOutcome =
   | FillResult
   | CardResult
   | IdentityResult
+  /** The vault holds the login of a save request (§8, D372). */
+  | { readonly kind: 'saved' }
   | { readonly kind: 'cancelled' };
 
 type WithoutClientData<T> = T extends { readonly clientDataJSON: string }
@@ -316,6 +326,16 @@ function allAsked<F extends string>(
   return new Set(asked.map((f) => f.field)).size === asked.length ? asked : undefined;
 }
 
+/** A save request's login, or why there is none: one of the two, never both. */
+function typedToSave(fields: Fields): TypedLogin | Problem | undefined {
+  if (hasKeys(fields, ['kind', 'caller', 'problem'])) {
+    return PROBLEMS.find((p) => p === fields.problem);
+  }
+  const { login } = fields;
+  if (!hasKeys(fields, ['kind', 'caller', 'login']) || !plain(login)) return undefined;
+  return hasKeys(login, ['userName', 'password']) ? typedOf(login) : undefined;
+}
+
 /**
  * The answer to `provider-request`, or `undefined` when any key is missing, unknown or out of range:
  * the window then ends the request with `NotAllowedError`.
@@ -346,6 +366,11 @@ export function parseProviderRequest(answer: ShellAnswer): ProviderRequest | und
     }
     const asked = allAsked(fields.fields, IDENTITY_FORMATS);
     return asked && { kind, caller, fields: asked };
+  }
+  if (kind === 'save') {
+    if (caller.kind !== 'browser') return undefined;
+    const typed = typedToSave(fields);
+    return typed && { kind, caller, typed };
   }
   if (kind !== 'create' && kind !== 'get') return undefined;
   const browser = caller.kind === 'browser';

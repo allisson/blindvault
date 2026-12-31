@@ -1,6 +1,7 @@
 // The autofill service's decisions that need no Android object (android.md §8, D304, D371): the user name, password and
 // code fields of a structure, or a card's or an identity's, who asks, and the requests the shell keeps for the provider window under a random token.
-// Pure Kotlin, so the JVM tests run it as the app does. Nothing here reads, logs or stores a field's value.
+// Pure Kotlin, so the JVM tests run it as the app does. Nothing here reads, logs or stores a field's value: only a
+// save carries them (Saving.kt).
 package io.github.allisson.blindvault
 
 /** A node of the `AssistStructure`, as `FillService` copies it; `id` is its autofill ID, `null` when it has none. */
@@ -27,6 +28,8 @@ class StructureNode<T>(
     /** The HTML `placeholder` or a view's hint, or `null`. */
     val placeholder: String? = null,
     val visible: Boolean = true,
+    /** What the field holds, copied for a save the user accepted only (Saving.kt); `null` for a fill. */
+    val value: String? = null,
 )
 
 /** A text input or a list with an autofill ID, with the web domain and scheme of the nearest node that sets a domain. */
@@ -45,6 +48,7 @@ class FieldNode<T>(
     val options: List<String>?,
     val placeholder: String?,
     val visible: Boolean,
+    val value: String?,
 )
 
 /** The fields to fill, at least one of them, of one kind, a card's and an identity's with what each takes, and the domain they share. */
@@ -73,7 +77,8 @@ private val USER_NAME_HINTS = setOf("username", "emailaddress", "email")
 private val CODE_HINTS = setOf("one-time-code", "2faappotpcode")
 
 /** Declarations of a value that is neither the user name nor the current password, with `cc-*` and `creditCard*`. */
-private val OTHER_HINTS = CODE_HINTS + setOf("smsotpcode", "emailotpcode", "new-password", "newpassword")
+private val ANY_CODE_HINTS = CODE_HINTS + setOf("smsotpcode", "emailotpcode")
+private val OTHER_HINTS = ANY_CODE_HINTS + setOf("new-password", "newpassword")
 
 /** The shortest code (`TotpValue`): a field that takes fewer characters is one box of several, or something else. */
 private const val CODE_MIN = 6
@@ -135,7 +140,7 @@ fun <T> flatten(roots: List<StructureNode<T>>): List<FieldNode<T>> {
             val inPage = form?.first == d && form?.second == s
             fields += FieldNode(
                 id, node.focused, node.hints, node.htmlType, node.htmlAutocomplete, node.inputType, d, s, inPage,
-                node.maxLength, node.options, node.placeholder, node.visible,
+                node.maxLength, node.options, node.placeholder, node.visible, node.value,
             )
         }
         node.children.forEach { walk(it, d, s, form) }
@@ -148,10 +153,14 @@ private fun autocomplete(field: FieldNode<*>): List<String> =
     field.htmlAutocomplete?.lowercase()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() } ?: emptyList()
 
 /** What the field declares, lowercase: Chrome gives the tokens of `autocomplete` as hints, never as an attribute. */
-private fun declared(field: FieldNode<*>): List<String> = field.hints.map { it.lowercase() } + autocomplete(field)
+internal fun declared(field: FieldNode<*>): List<String> = field.hints.map { it.lowercase() } + autocomplete(field)
 
 private fun declaresOther(field: FieldNode<*>): Boolean =
     declared(field).any { it in OTHER_HINTS || it.startsWith("cc-") || it.startsWith("creditcard") }
+
+/** What holds neither a user name nor a password, a new one included (Saving.kt). */
+internal fun declaresCodeOrCard(field: FieldNode<*>): Boolean =
+    declared(field).any { it in ANY_CODE_HINTS || it.startsWith("cc-") || it.startsWith("creditcard") }
 
 /** A field that declares an app's one-time code, never one of a frame of another domain (§8 "Fields", D371). */
 private fun isCode(field: FieldNode<*>): Boolean =
@@ -316,14 +325,14 @@ fun autofillCallerOf(
 class PendingAutofill<T>(val caller: Caller, val fields: Map<FillField, T>, val shapes: Map<FillField, FieldShape> = emptyMap())
 
 /**
- * The autofill requests waiting for the window, each under a random token of 32 bytes the authentication intent
+ * The autofill requests, or the saves, waiting for the window, each under a random token of 32 bytes the authentication intent
  * carries in its data, which a fill-in cannot replace (D304). Each is taken once; past `max`, the oldest is dropped.
  */
-class AutofillRequests<T>(private val max: Int, private val random: () -> ByteArray) {
-    private val pending = LinkedHashMap<String, PendingAutofill<T>>()
+class AutofillRequests<R>(private val max: Int, private val random: () -> ByteArray) {
+    private val pending = LinkedHashMap<String, R>()
 
     @Synchronized
-    fun put(request: PendingAutofill<T>): String {
+    fun put(request: R): String {
         val token = base64url(random())
         pending[token] = request
         while (pending.size > max) pending.remove(pending.keys.first())
@@ -331,5 +340,5 @@ class AutofillRequests<T>(private val max: Int, private val random: () -> ByteAr
     }
 
     @Synchronized
-    fun take(token: String): PendingAutofill<T>? = pending.remove(token)
+    fun take(token: String): R? = pending.remove(token)
 }

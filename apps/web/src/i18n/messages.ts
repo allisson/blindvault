@@ -182,6 +182,8 @@ const en = {
     ended: 'This request has ended.',
     close: 'Close',
     failed: 'BlindVault did not answer. Try again.',
+    notSavedTitle: 'Nothing to save',
+    saveReadOnly: 'The vault is read-only for now, so the login cannot be saved.',
     noVault:
       'BlindVault on this phone holds no vault it can open. Create, restore or pair one in the app first.',
     app: 'App',
@@ -1941,6 +1943,8 @@ const ptBR: Messages = {
     ended: 'Este pedido terminou.',
     close: 'Fechar',
     failed: 'O BlindVault não respondeu. Tente de novo.',
+    notSavedTitle: 'Nada a salvar',
+    saveReadOnly: 'O cofre está somente leitura por enquanto, então o login não pode ser salvo.',
     noVault:
       'O BlindVault deste celular não tem um cofre que possa abrir. Crie, restaure ou pareie um no app antes.',
     app: 'App',

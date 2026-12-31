@@ -1,6 +1,6 @@
 // The provider window (android.md §7.1, §8, §9, D301, D303, D304): `ProviderActivity` runs apps/web's provider.html
 // in the same WebView as the main window's, for one passkey or password request Credential Manager passed, or one
-// autofill request the autofill service keeps under the token of the intent's data, from a privileged browser or
+// autofill request, or one login to save (D372), the autofill service keeps under the token of the intent's data, from a privileged browser or
 // an app. The window unlocks, asks
 // the user and answers with `provider-result`; the shell checks it against the request and its caller,
 // answers Credential Manager and finishes. Exactly one answer per activity: Back, the window stopped or
@@ -16,6 +16,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.WindowManager
 import android.view.autofill.AutofillId
 import android.view.autofill.AutofillManager
@@ -60,6 +63,9 @@ class ProviderActivity : Activity() {
     /** An autofill request (§8): its fields, filled on a `fill` result; `null` for Credential Manager's. */
     private var autofill: PendingAutofill<AutofillId>? = null
 
+    /** Ends a save when its login's time is over (§8 "Values"). */
+    private val expiry = Handler(Looper.getMainLooper())
+
     /** `provider-request` answered: it is answered once. */
     private var requested = false
 
@@ -96,7 +102,13 @@ class ProviderActivity : Activity() {
         current = this
 
         val uri = intent.data
-        if (uri != null) {
+        if (uri?.scheme == SAVE_SCHEME) {
+            // A login to save (§8, D372): by its token too, taken once.
+            kind = RequestKind.SAVE
+            val pending = saveRequests.take(uri.schemeSpecificPart) ?: return end(CallerAnswer.Cancelled)
+            request = saveRequestOf(pending)
+            expiry.postDelayed({ end(CallerAnswer.Cancelled) }, pending.ends - SystemClock.elapsedRealtime())
+        } else if (uri != null) {
             // An autofill request (§8, D304): only by its token, taken once; the extras and the appended structure
             // are not read.
             val pending = uri.takeIf { it.scheme == AUTOFILL_SCHEME }?.schemeSpecificPart?.let { autofillRequests.take(it) }
@@ -167,7 +179,7 @@ class ProviderActivity : Activity() {
             }
         }
         // Not Credential Manager's: it comes by its token.
-        RequestKind.FILL, RequestKind.CARD, RequestKind.IDENTITY -> null
+        RequestKind.FILL, RequestKind.CARD, RequestKind.IDENTITY, RequestKind.SAVE -> null
         RequestKind.CREATE -> {
             val passed = PendingIntentHandler.retrieveProviderCreateCredentialRequest(intent)
             if (passed == null) {
@@ -284,6 +296,10 @@ class ProviderActivity : Activity() {
     private fun end(answer: CallerAnswer) {
         if (ended) return
         ended = true
+        // A save's login is not kept past its window.
+        request = null
+        expiry.removeCallbacksAndMessages(null)
+        if (kind == RequestKind.SAVE) return finish()
         autofill?.let { return endAutofill(it, answer) }
         val data = Intent()
         val code = when (answer) {
@@ -329,8 +345,8 @@ class ProviderActivity : Activity() {
                 }
                 RESULT_OK
             }
-            // "Use another authenticator": Android shows its sheet again. A `Fill` answers an autofill request only.
-            CallerAnswer.UseAnother, is CallerAnswer.Fill -> RESULT_CANCELED
+            // "Use another authenticator": Android shows its sheet again. A `Fill` or a `Saved` answers no request of its.
+            CallerAnswer.UseAnother, is CallerAnswer.Fill, CallerAnswer.Saved -> RESULT_CANCELED
         }
         if (code == RESULT_OK) setResult(code, data) else setResult(code)
         finish()

@@ -34,6 +34,9 @@ enum class RequestKind(val wire: String) {
 
     /** An autofill request's fields, from an Identity item: to any app, as a card's (§8, D371). */
     IDENTITY("identity"),
+
+    /** A login typed on a site, which the user accepted to save: nothing goes out (§8, D372). */
+    SAVE("save"),
 }
 
 /** A value an autofill request may ask for, and the kind of request that does (§7.7, D371). */
@@ -132,7 +135,12 @@ class ProviderRequest(
     val fields: Set<FillField> = emptySet(),
     /** A card or identity request's fields, each with what it takes; empty for any other. */
     val shapes: Map<FillField, FieldShape> = emptyMap(),
+    /** What a save read from the page; `null` for any other. */
+    val save: SaveRead? = null,
 )
+
+/** A save for the window (§8, D372). */
+fun saveRequestOf(pending: PendingSave) = ProviderRequest(RequestKind.SAVE, pending.caller, null, null, save = pending.read)
 
 /**
  * An autofill request for the window (§8, D371), of the kind its fields share: a card's or an identity's comes with
@@ -154,7 +162,7 @@ fun fillRequestOf(caller: Caller, fields: Set<FillField>, shapes: Map<FillField,
  * hash. A password request has neither options JSON nor hash: both are ignored, whoever asks (§7.7).
  */
 fun providerRequestOf(kind: RequestKind, caller: Caller, requestJson: String?, clientDataHash: ByteArray?): ProviderRequest? {
-    if (caller === Caller.Refused || kind == RequestKind.FILL || kind in TO_ANY_APP) return null
+    if (caller === Caller.Refused || kind == RequestKind.FILL || kind == RequestKind.SAVE || kind in TO_ANY_APP) return null
     if (kind == RequestKind.PASSWORD) return ProviderRequest(kind, caller, null, null)
     if (requestJson == null || requestJson.toByteArray(Charsets.UTF_8).size > REQUEST_JSON_MAX) return null
     val hash = if (caller is Caller.Browser) {
@@ -191,6 +199,7 @@ fun providerRequestFields(request: ProviderRequest): JSONObject {
         fields.put("fields", JSONArray(shaped))
     }
     if (request.fields.isNotEmpty()) fields.put("fields", JSONArray(request.fields.map { it.wire }))
+    request.save?.let { putSaveRead(fields, it) }
     return fields
 }
 
@@ -219,6 +228,9 @@ sealed interface CallerAnswer {
 
     /** The values of an autofill request's fields, at least one (§8, D371). */
     class Fill(val values: Map<FillField, String>) : CallerAnswer
+
+    /** The vault holds the login the user confirmed (§8, D372). */
+    data object Saved : CallerAnswer
 
     /** The public-key DOM exception of that name. */
     data class Dom(val error: DomError) : CallerAnswer
@@ -294,7 +306,7 @@ fun requestRpId(kind: RequestKind, requestJson: String?): String? {
     val rpId = when (kind) {
         RequestKind.GET -> json.opt("rpId")
         RequestKind.CREATE -> json.optJSONObject("rp")?.opt("id")
-        RequestKind.PASSWORD, RequestKind.FILL, RequestKind.CARD, RequestKind.IDENTITY -> null
+        RequestKind.PASSWORD, RequestKind.FILL, RequestKind.CARD, RequestKind.IDENTITY, RequestKind.SAVE -> null
     }
     return (rpId as? String)?.takeIf { it.isNotEmpty() }
 }
@@ -470,6 +482,7 @@ fun parseCallerAnswer(
                 else -> null
             }
         }
+        "saved" -> if (kind == RequestKind.SAVE && keys == setOf("kind")) CallerAnswer.Saved else null
         "cancelled" -> if (keys == setOf("kind")) CallerAnswer.Cancelled else null
         "browser" -> if (keys == setOf("kind")) CallerAnswer.UseAnother else null
         else -> null

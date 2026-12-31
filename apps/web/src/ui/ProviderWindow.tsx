@@ -10,6 +10,7 @@ import {
 import { type VaultController } from '../app/controller';
 import {
   type AskedCard,
+  type NotSaved,
   type ProviderFlow,
   type ProviderState,
   type Unbound,
@@ -19,6 +20,7 @@ import { useMessages } from '../i18n/context';
 import { type Messages, format, roleName } from '../i18n/messages';
 import { Brand, Button, Card, Field, LiveNotice, Notice, TARGET } from './components';
 import { ConfirmRequest, FACTS, Row } from './Confirm';
+import { SaveOffer } from './SaveOffer';
 import { Unlock } from './Start';
 
 /** A login, a card or an identity of the window's lists. */
@@ -35,6 +37,20 @@ function why(m: Messages, unbound: Unbound): string | undefined {
       return m.confirm.unboundNetwork;
     case undefined:
       return undefined;
+  }
+}
+
+/** Why the window saves nothing (§8, D375). */
+function notSaved(m: Messages, why: NotSaved): string {
+  switch (why) {
+    case 'unclear':
+      return m.popup.unclear;
+    case 'no-login':
+      return m.popup.noLogin;
+    case 'saved':
+      return m.popup.alreadySaved;
+    case 'read-only':
+      return m.confirm.saveReadOnly;
   }
 }
 
@@ -155,6 +171,41 @@ export function ProviderWindow({
           {browser}
           {cancel}
         </Identities>
+      );
+    case 'save':
+      return (
+        <main data-testid="provider" className="flex min-h-dvh flex-col bg-surface text-fg">
+          <header className="px-4 pt-4">
+            <Brand />
+          </header>
+          <SaveOffer
+            offer={state.offer}
+            reveal={() => Promise.resolve(flow.revealed())}
+            save={(target) => flow.save(target)}
+            refuse={() => {
+              flow.choose({ choice: 'cancel' });
+            }}
+          />
+          <div className="px-4 pb-4">
+            <LiveNotice>{state.failed ? m.popup.saveFailed : undefined}</LiveNotice>
+          </div>
+        </main>
+      );
+    case 'not-saved':
+      return (
+        <Asking title={m.confirm.notSavedTitle} caller={state.caller}>
+          <p className="text-copy" data-testid="provider-not-saved">
+            {notSaved(m, state.why)}
+          </p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              flow.choose({ choice: 'cancel' });
+            }}
+          >
+            {m.confirm.close}
+          </Button>
+        </Asking>
       );
   }
 }

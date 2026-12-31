@@ -23,10 +23,18 @@ import {
 } from '../extension/inject';
 import { type Checked, TIMEOUT_DEFAULT, checkRequest, timeoutOf } from '../extension/passkey';
 import { NOT_ALLOWED, carryOut, confirmState } from '../extension/passkey-confirm';
-import { type ConfirmChoice, type ConfirmState, type Found, type Refusal } from '../extension/rpc';
+import {
+  type ConfirmChoice,
+  type ConfirmState,
+  type Found,
+  type Refusal,
+  type SaveOffer,
+} from '../extension/rpc';
+import { type HeldOffer, offerOf, saveOffer } from '../extension/save';
 import {
   type Caller,
   type DeclaredAsked,
+  type Problem,
   type ProviderOutcome,
   type ProviderRequest,
   type ProviderResult,
@@ -121,7 +129,19 @@ export type ProviderState =
       readonly caller: Caller;
       readonly identities: readonly ListedIdentity[];
     }
+  | {
+      /** A login typed on a site (§8, D372): nothing is written before the user's tap on Save. */
+      readonly kind: 'save';
+      readonly caller: Caller;
+      readonly offer: SaveOffer;
+      readonly busy: boolean;
+      readonly failed: boolean;
+    }
+  /** Nothing to save, and why (D375). */
+  | { readonly kind: 'not-saved'; readonly caller: Caller; readonly why: NotSaved }
   | { readonly kind: 'ended' };
+
+export type NotSaved = Problem | 'saved' | 'read-only';
 
 /** The card the user confirms, and its values the fields do not take. */
 export interface AskedCard {
@@ -137,6 +157,7 @@ export interface ListedIdentity {
 
 const CANCELLED: ProviderOutcome = { kind: 'cancelled' };
 
+type SaveRequest = Extract<ProviderRequest, { kind: 'save' }>;
 type PickRequest = Extract<ProviderRequest, { kind: 'password' | 'fill' }>;
 
 /** The Login items found that answer the request. */
@@ -253,6 +274,8 @@ export class ProviderFlow {
   #query = '';
   /** The card the user tapped, not confirmed yet (§8). */
   #asked: string | undefined;
+  /** The login the window asks about: its password leaves memory with the request. */
+  #held: HeldOffer | undefined;
 
   constructor(deps: ProviderFlowDeps) {
     this.#deps = deps;
@@ -310,6 +333,11 @@ export class ProviderFlow {
         });
         return;
       }
+    }
+    if (request.kind === 'save' && typeof request.typed === 'string') {
+      // Nothing to write: no unlock for it.
+      this.#set({ kind: 'not-saved', caller: request.caller, why: request.typed });
+      return;
     }
     this.#unsubscribe = this.#deps.app.subscribe(() => {
       this.#follow();
@@ -453,6 +481,31 @@ export class ProviderFlow {
     if (written.length > 0) this.#end({ kind: 'identity', ...Object.fromEntries(written) });
   }
 
+  /** The password asked about, once the user asks to see it. */
+  revealed(): string | undefined {
+    return this.#state.kind === 'save' ? this.#held?.password : undefined;
+  }
+
+  /** The user's confirmation: a new login with `userName`, or the password of the login `itemId` (§8, D372). */
+  async save(target: { readonly userName: string } | { readonly itemId: string }): Promise<void> {
+    const state = this.#state;
+    const session = this.#session();
+    const held = this.#held;
+    if (state.kind !== 'save' || state.busy || !session?.writable || !held) return;
+    this.#set({ ...state, busy: true, failed: false });
+    const written =
+      'itemId' in target
+        ? saveOffer(session, held, '', target.itemId)
+        : saveOffer(session, held, target.userName);
+    const saved = await written.catch(() => 'failed' as const);
+    if (saved === true) {
+      this.#end({ kind: 'saved' });
+      return;
+    }
+    const now = this.#state;
+    if (now.kind === 'save') this.#set({ ...now, busy: false, failed: true });
+  }
+
   async #bind(domain: string): Promise<Binding> {
     try {
       return await this.#deps.shell.assetlinks(domain);
@@ -532,6 +585,10 @@ export class ProviderFlow {
       this.#set({ kind: 'identity', caller: request.caller, identities });
       return;
     }
+    if (request.kind === 'save') {
+      this.#showSave(request, session);
+      return;
+    }
     if (request.kind !== 'passkey') {
       const items = session.items();
       const { caller } = request;
@@ -566,12 +623,33 @@ export class ProviderFlow {
     });
   }
 
+  /** The question, or that there is nothing to save. A write under way keeps the question it answers. */
+  #showSave(request: SaveRequest, session: VaultSession): void {
+    const { caller, typed } = request;
+    const shown = this.#state;
+    if (typeof typed === 'string' || (shown.kind === 'save' && shown.busy)) return;
+    const { origin } = caller;
+    const made = session.writable
+      ? offerOf(session.items(), { origin, host: new URL(origin).host }, typed, this.#held?.token)
+      : 'read-only';
+    if (typeof made === 'string') {
+      this.#held = undefined;
+      this.#set({ kind: 'not-saved', caller, why: made });
+      return;
+    }
+    this.#held = made.held;
+    const failed = shown.kind === 'save' && shown.failed;
+    this.#set({ kind: 'save', caller, offer: made.offer, busy: false, failed });
+  }
+
   #end(outcome: ProviderOutcome): void {
     if (this.#state.kind === 'ended') return;
     this.#set({ kind: 'ended' });
     clearTimeout(this.#timer);
     this.#unsubscribe?.();
     this.#deps.shell.result(providerResult(outcome, this.#request?.caller));
+    this.#held = undefined;
+    this.#request = undefined;
     // No session outlives the answer (§7.1).
     this.#deps.app.lock();
   }
