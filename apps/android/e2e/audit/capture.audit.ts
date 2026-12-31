@@ -24,7 +24,16 @@ import { TAGS } from '../../../web/e2e/axe';
 import { createVault } from '../../../web/e2e/create';
 import { RELAY, list, newLogin, nostrRelay, pair, turnOn } from '../../../web/e2e/relay';
 import { PAIRING_URL } from '../../../web/playwright.config';
-import { click, closeTab, openTab, reload, setBody, tapAutofill, tapSheet } from './lib/chrome';
+import {
+  click,
+  closeTab,
+  openTab,
+  reload,
+  setBody,
+  tapAutofill,
+  tapSheet,
+  type,
+} from './lib/chrome';
 import { Device, adb, freshStart, launch, notify, prepare, restore, setTheme } from './lib/device';
 import {
   APK,
@@ -42,8 +51,8 @@ import {
 const LANGUAGE_KEY = 'blindvault.language';
 /** The extension's unpacked Chrome package, as its own e2e loads it. */
 const EXTENSION = fileURLToPath(new URL('../../../extension/dist/chrome', import.meta.url));
-/** How long the capture waits for a step the owner takes on the phone. */
-const OWNER = 600_000;
+/** How long the capture waits for a step the owner takes on the phone; saving asks for none. */
+const OWNER = process.env.AUDIT_ONLY === 'save' ? 120_000 : 600_000;
 
 /** axe-core's source, from the package the web's audit already uses. */
 function axeSource(): string {
@@ -590,6 +599,88 @@ async function filling(c: Capture, page: Page, english: boolean): Promise<void> 
 }
 
 /**
+ * Forms whose button takes them away with no navigation, after a request that carries nothing typed:
+ * Chrome takes a form that leaves with no request as not sent, and Android does not ask.
+ */
+const SENT = `<p><button type="button" onclick="fetch('/login').then(() => {
+  document.body.textContent = 'Welcome'; })">Send</button></p>`;
+const SIGN_IN_FORM = `<form><p><input id="user" autocomplete="username" placeholder="User"></p>
+  <p><input id="pass" type="password" placeholder="Password"></p>${SENT}</form>`;
+const CHANGE_FORM = `<form><p><input id="old" type="password" placeholder="Old"></p>
+  <p><input id="new" type="password" placeholder="New"></p>${SENT}</form>`;
+/** Android's own question, in the A54's language or in English. */
+const SAVE = ['Salvar', 'Save', 'Atualizar', 'Update'];
+
+/**
+ * Saving a typed login (android.md §8, D372, D375), each from a form sent in Chrome: a new one, a
+ * changed password, one already saved, and passwords with no telling the new one. AUDIT_ONLY=save,
+ * on a new vault, with no step of the owner's.
+ */
+async function saving(c: Capture): Promise<void> {
+  const user = c.run.name;
+  const send = (
+    state: string,
+    form: string,
+    values: Readonly<Record<string, string>>,
+    ready: (win: Page) => Locator,
+    act: (win: Page) => Promise<void>,
+  ) =>
+    c.part([state], async () => {
+      const id = await openTab(`${FILL_SITE}/login`);
+      try {
+        await setBody(id, form);
+        await provider(c, {
+          state,
+          start: async () => {
+            await type(id, values);
+            await click(id, 'Send');
+            await tapSheet(SAVE);
+          },
+          instruction: 'No Chrome, preencha o formulário, toque em Send e aceite salvar.',
+          ready,
+          act,
+        });
+      } finally {
+        await closeTab(id);
+      }
+    });
+  const save = (win: Page) => win.locator('button:not(:disabled)', { hasText: L('Save') }).first();
+  const leave = (en: string) => (win: Page) => button(win, en).click();
+  const why = (win: Page) => win.getByTestId('provider-not-saved');
+  await send(
+    'provider-save-new',
+    SIGN_IN_FORM,
+    { '#user': user, '#pass': 'Willow-7731' },
+    save,
+    async (win) => {
+      await win.waitForTimeout(1000);
+      await save(win).click();
+    },
+  );
+  await send(
+    'provider-save-update',
+    SIGN_IN_FORM,
+    { '#user': user, '#pass': 'Basalt-4410' },
+    save,
+    leave('Not now'),
+  );
+  await send(
+    'provider-save-already',
+    SIGN_IN_FORM,
+    { '#user': user, '#pass': 'Willow-7731' },
+    why,
+    leave('Close'),
+  );
+  await send(
+    'provider-save-unclear',
+    CHANGE_FORM,
+    { '#old': 'Willow-7731', '#new': 'Basalt-4410' },
+    why,
+    leave('Close'),
+  );
+}
+
+/**
  * Automatic sync (D355): a PWA in Chromium on this Mac makes the vault and pairs the phone, both
  * reach the Nostr relay the test serves (`routeWebSocket` over the WebView's DevTools), and the
  * phone shows the relay page, the bar, its row and the result. AUDIT_ONLY=relay, with the web's
@@ -757,7 +848,10 @@ async function capture(device: Device): Promise<void> {
     return;
   }
 
-  if (process.env.AUDIT_ONLY === 'fill') {
+  const only = process.env.AUDIT_ONLY;
+  if (only === 'fill' || only === 'save') {
+    const run = (page: Page, english: boolean) =>
+      only === 'save' ? saving(c) : filling(c, page, english);
     c.use(en);
     freshStart();
     const page = await device.page('index.html');
@@ -766,13 +860,13 @@ async function capture(device: Device): Promise<void> {
     }, LANGUAGE_KEY);
     await page.reload();
     await create(c, page);
-    await filling(c, page, true);
+    await run(page, true);
     launch();
     await unlock(page);
     await settingsPage(page, 'language');
     await page.locator('select').selectOption('pt-BR');
     c.use(pt);
-    await filling(c, page, false);
+    await run(page, false);
     return;
   }
 

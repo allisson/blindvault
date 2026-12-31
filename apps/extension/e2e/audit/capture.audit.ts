@@ -6,7 +6,7 @@
 // apps/extension/audit-results/, beside the prototype's artboard by sheets.audit.ts. A state a run
 // cannot reach is a line of skips.jsonl, with why; nothing here asserts what a screen looks like.
 // `pnpm --filter @blindvault/extension audit:capture`, outside the test run. AUDIT_ONLY=fill takes
-// the popup's cards and identities (D371) alone.
+// the popup's cards and identities (D371) alone, and AUDIT_ONLY=save the saving of logins (D372).
 
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,7 +31,18 @@ import {
   waitGone,
 } from './lib/driver';
 import { firefox } from './lib/firefox';
-import { CONFIRM, DEBUG, HOST, OUT, POPUP, RUNS, type Run, type Size, THEMES } from './lib/env';
+import {
+  CONFIRM,
+  DEBUG,
+  HOST,
+  OUT,
+  POPUP,
+  RUNS,
+  type Run,
+  SECRET,
+  type Size,
+  THEMES,
+} from './lib/env';
 import { type Site, serveSite } from './lib/site';
 import { createVault, newItem, newLogin } from './lib/vault';
 
@@ -186,6 +197,108 @@ async function filling(c: Capture, site: Site, host: Tab): Promise<void> {
   });
 }
 
+/** Saving a typed login: from the popup, offered by itself, and its settings (extension.md §6.5). */
+async function saving(c: Capture, site: Site, host: Tab): Promise<void> {
+  const { d } = c;
+  const typed = 'Willow-Ember-7731-Basalt';
+  const save = `${tid('popup-save')} button:not(:disabled)`;
+  const over = async (path: string, fields: Readonly<Record<string, string>>) => {
+    const page = c.track(await d.open(`${site.origin}${path}`));
+    for (const [name, value] of Object.entries(fields))
+      await d.fill(page, `input[name="${name}"]`, value);
+    return page;
+  };
+  const popupOver = async (page: Tab) => c.track(await d.openBehind(d.page('popup.html'), page));
+  const settings = async () => {
+    await d.click(host, button('Settings'));
+    await d.click(host, tid('settings-saveLogins'));
+    await waitFor(d, host, tid('save-logins-switch'));
+  };
+
+  await c.part(['popup-save-link', 'popup-save-update', 'popup-save-shown'], async () => {
+    const page = await over('/login', { email: 'ana.lima', pass: typed });
+    const popup = await popupOver(page);
+    await waitFor(d, popup, button('Save this login'));
+    await c.snap(popup, 'popup-save-link', POPUP);
+    await d.click(popup, button('Save this login'));
+    await waitFor(d, popup, save);
+    await c.snap(popup, 'popup-save-update', POPUP);
+    await d.click(popup, button('Show password'));
+    await waitFor(d, popup, text(typed));
+    await c.snap(popup, 'popup-save-shown', POPUP);
+    await d.close(popup);
+    await d.close(page);
+  });
+  await c.part(['popup-save-new', 'popup-saved', 'popup-save-already'], async () => {
+    const page = await over('/login', { email: 'ana.lima+household@example.com', pass: typed });
+    const popup = await popupOver(page);
+    await waitFor(d, popup, button('Save this login'));
+    await d.click(popup, button('Save this login'));
+    await waitFor(d, popup, tid('popup-save'));
+    await c.snap(popup, 'popup-save-new', POPUP);
+    // Save takes no click at first (input-delay.ts).
+    await pause(1000);
+    await d.click(popup, button('Save', 'popup-save'));
+    await waitFor(d, popup, tid('toast'));
+    await c.snap(popup, 'popup-saved', POPUP);
+    await d.close(popup);
+    const again = await popupOver(page);
+    await waitFor(d, again, button('Save this login'));
+    await d.click(again, button('Save this login'));
+    await waitFor(d, again, text('This login is already in the vault.'));
+    await c.snap(again, 'popup-save-already', POPUP);
+    await d.close(again);
+    await d.close(page);
+  });
+  await c.part(['popup-save-choose'], async () => {
+    const page = await over('/login', { pass: typed.toLowerCase() });
+    const popup = await popupOver(page);
+    await waitFor(d, popup, button('Save this login'));
+    await d.click(popup, button('Save this login'));
+    await waitFor(d, popup, tid('popup-save'));
+    await c.snap(popup, 'popup-save-choose', POPUP);
+    await d.close(popup);
+    await d.close(page);
+  });
+  await c.part(['popup-save-unclear'], async () => {
+    const page = await over('/change', { old: SECRET, new: typed });
+    const popup = await popupOver(page);
+    await waitFor(d, popup, button('Save this login'));
+    await d.click(popup, button('Save this login'));
+    await waitFor(
+      d,
+      popup,
+      text('This page has several passwords, and it is not clear which one is the new one.'),
+    );
+    await c.snap(popup, 'popup-save-unclear', POPUP);
+    await d.close(popup);
+    await d.close(page);
+  });
+  await c.part(['host-save', 'host-save-on', 'popup-save-offer', 'host-save-refused'], async () => {
+    await settings();
+    await c.snap(host, 'host-save', HOST);
+    await d.click(host, tid('save-logins-switch'));
+    await waitFor(d, host, `${tid('save-logins-switch')}:checked`);
+    await c.snap(host, 'host-save-on', HOST);
+    await d.click(host, button('All items'));
+    const page = await over('/app', { email: 'novo@example.com', pass: typed });
+    await d.click(page, button('Sign in'));
+    await waitFor(d, page, text('Welcome'));
+    await pause(1500);
+    const popup = await popupOver(page);
+    await waitFor(d, popup, button('Do not offer on this site'));
+    await c.snap(popup, 'popup-save-offer', POPUP);
+    await d.click(popup, button('Do not offer on this site'));
+    await waitGone(d, popup, tid('popup-save'));
+    await settings();
+    await waitFor(d, host, tid('save-refused'));
+    await c.snap(host, 'host-save-refused', HOST);
+    await d.click(host, button('All items'));
+    await d.close(popup);
+    await d.close(page);
+  });
+}
+
 async function capture(c: Capture, site: Site): Promise<void> {
   const { d } = c;
   const popupUrl = d.page('popup.html');
@@ -195,6 +308,14 @@ async function capture(c: Capture, site: Site): Promise<void> {
     await createVault(d, host);
     await newLogin(d, host, 'Harbor Credit Union', `${site.origin}/login`);
     await filling(c, site, host);
+    return;
+  }
+  if (process.env.AUDIT_ONLY === 'save') {
+    const host = c.track(await d.open(d.page('index.html')));
+    await createVault(d, host);
+    await newLogin(d, host, 'Harbor Credit Union', `${site.origin}/login`);
+    await d.click(host, button('All items'));
+    await saving(c, site, host);
     return;
   }
   const login = `${site.origin}/login`;
@@ -369,6 +490,8 @@ async function capture(c: Capture, site: Site): Promise<void> {
     await c.snap(again, 'confirm-ended', CONFIRM, 'Passkey-encerrado');
     await d.close(again);
   });
+
+  await saving(c, site, host);
 
   await c.part(['confirm-locked'], async () => {
     // The popup's Lock locks the session host and closes the popup.
