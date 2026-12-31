@@ -488,7 +488,7 @@ class AutofillTest {
 
     @Test
     fun aRequestIsTakenOnceByItsToken() {
-        val requests = AutofillRequests<String>(4) { ByteArray(32).also { java.security.SecureRandom().nextBytes(it) } }
+        val requests = AutofillRequests<PendingAutofill<String>>(4) { ByteArray(32).also { java.security.SecureRandom().nextBytes(it) } }
         val pending = PendingAutofill(Caller.App("org.example", listOf("ab")), mapOf(FillField.USER_NAME to "u", FillField.PASSWORD to "p"))
         val token = requests.put(pending)
         val other = requests.put(pending)
@@ -501,7 +501,7 @@ class AutofillTest {
     @Test
     fun theOldestRequestIsDroppedPastTheBound() {
         var n = 0
-        val requests = AutofillRequests<String>(2) { ByteArray(32) { (++n).toByte() } }
+        val requests = AutofillRequests<PendingAutofill<String>>(2) { ByteArray(32) { (++n).toByte() } }
         val pending = PendingAutofill(Caller.App("org.example", listOf("ab")), mapOf(FillField.PASSWORD to "p"))
         val first = requests.put(pending)
         val second = requests.put(pending)
@@ -513,7 +513,7 @@ class AutofillTest {
 
     @Test
     fun tokensAreUrlSafeAnd32Bytes() {
-        val requests = AutofillRequests<String>(1) { ByteArray(32) { 0xff.toByte() } }
+        val requests = AutofillRequests<PendingAutofill<String>>(1) { ByteArray(32) { 0xff.toByte() } }
         val token = requests.put(PendingAutofill(Caller.App("a", listOf("ab")), mapOf(FillField.PASSWORD to "p")))
         assertEquals(43, token.length)
         assertEquals(token, token.filter { it.isLetterOrDigit() || it == '-' || it == '_' })

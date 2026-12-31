@@ -435,3 +435,38 @@ describe('providerResult (android.md §7.7, D301)', () => {
     expect(providerResult({ kind: 'browser' })).toEqual({ kind: 'browser' });
   });
 });
+
+describe('parseProviderRequest: a save (android.md §8, D372, D375, CRYPTO-INV-037)', () => {
+  const save = (extra: object, caller: unknown = BROWSER) =>
+    parseProviderRequest(answer({ kind: 'save', caller, ...extra }));
+  const login = { userName: 'ana', password: 'pw' };
+
+  it('takes a site’s login, or why there is none', () => {
+    expect(save({ login })).toEqual({ kind: 'save', caller: BROWSER, typed: login });
+    expect(save({ login: { userName: '', password: 'pw' } })).toMatchObject({
+      typed: { userName: '', password: 'pw' },
+    });
+    for (const problem of ['unclear', 'no-login']) {
+      expect(save({ problem })).toEqual({ kind: 'save', caller: BROWSER, typed: problem });
+    }
+  });
+
+  it('refuses an app’s, and any other shape', () => {
+    const app = { kind: 'app', packageName: 'com.example.app', certSha256: ['ab'.repeat(32)] };
+    expect(save({ login }, app)).toBeUndefined();
+    for (const bad of [
+      {},
+      { login, problem: 'unclear' },
+      { problem: 'other' },
+      { login, fields: ['password'] },
+      { login: 'pw' },
+      { login: { password: 'pw' } },
+      { login: { ...login, origin: 'https://evil.example' } },
+      { login: { userName: 'ana', password: '' } },
+      { login: { userName: 'ana', password: 1 } },
+      { login: { userName: 'ana', password: 'p'.repeat(4097) } },
+    ]) {
+      expect(save(bad)).toBeUndefined();
+    }
+  });
+});

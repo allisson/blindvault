@@ -959,3 +959,153 @@ describe('ProviderFlow: an identity (android.md §8, D371, CRYPTO-INV-036)', () 
     expect(h.results).toEqual([{ kind: 'cancelled' }]);
   });
 });
+
+describe('ProviderFlow: a login to save (android.md §8, D372, D375, CRYPTO-INV-037)', () => {
+  const URL_FIELD: Field = { type: 'url', role: 'url', value: ORIGIN };
+  const saved = (n: number, userName: string, password: string, url: Field = URL_FIELD) =>
+    view(
+      n,
+      login(`Login ${String(n)}`, [
+        { type: 'text', role: 'username', value: userName },
+        { type: 'secret', role: 'password', value: password },
+        url,
+      ]),
+    );
+  const save = (extra: object = { login: { userName: 'ana', password: 'typed' } }) => ({
+    v: 1,
+    id: 1,
+    ok: true,
+    kind: 'save',
+    caller: BROWSER,
+    ...extra,
+  });
+  const run = async (
+    items: ItemView[] = [],
+    request: unknown = save(),
+    options: { status?: string; writable?: boolean } = {},
+  ) => {
+    const h = harness(request, { status: 'unlocked', items, ...options });
+    void h.flow.start();
+    await settle();
+    return h;
+  };
+  const updateItemOf = (session: VaultSession) =>
+    (session as unknown as { updateItem: ReturnType<typeof vi.fn> }).updateItem;
+  const written = (h: ReturnType<typeof harness>) =>
+    createItemOf(h.session).mock.calls.length + updateItemOf(h.session).mock.calls.length;
+
+  it('asks for the unlock, then shows the site and where the login goes, and writes nothing yet', async () => {
+    const h = await run([], save(), { status: 'locked' });
+    expect(h.flow.getState()).toEqual({ kind: 'unlock' });
+    expect(h.flow.revealed()).toBeUndefined();
+    h.set('unlocked');
+    const state = h.flow.getState();
+    expect(state).toMatchObject({
+      kind: 'save',
+      offer: { site: 'login.example.com', userName: 'ana', items: [], suggested: 'new' },
+      busy: false,
+    });
+    expect(JSON.stringify(state)).not.toContain('typed');
+    expect(h.flow.revealed()).toBe('typed');
+    expect(written(h)).toBe(0);
+  });
+
+  it('saves a new login once, with the page’s origin and the user name confirmed', async () => {
+    const h = await run();
+    const first = h.flow.save({ userName: 'ana.lima' });
+    await h.flow.save({ userName: 'ana.lima' });
+    await first;
+    expect(createItemOf(h.session).mock.calls).toEqual([
+      [
+        {
+          templateId: 'login',
+          templateVersion: 1,
+          title: 'login.example.com',
+          fields: [
+            { type: 'text', role: 'username', value: 'ana.lima' },
+            { type: 'secret', role: 'password', value: 'typed' },
+            { type: 'url', role: 'url', value: ORIGIN },
+          ],
+          tags: [],
+        },
+      ],
+    ]);
+    expect(h.results).toEqual([{ kind: 'saved' }]);
+    expect(h.lock).toHaveBeenCalled();
+    expect(h.flow.revealed()).toBeUndefined();
+  });
+
+  it('suggests the login of that user name, and changes its password alone', async () => {
+    const h = await run([saved(1, 'ana', 'old'), saved(2, 'eva', 'x')]);
+    expect(h.flow.getState()).toMatchObject({ offer: { suggested: hex(id(1)) } });
+    await h.flow.save({ itemId: hex(id(1)) });
+    const [[target, input]] = updateItemOf(h.session).mock.calls as [[Uint8Array, ItemInput]];
+    expect(target).toEqual(id(1));
+    expect(input.fields.map((f) => f.value)).toEqual(['ana', 'typed', ORIGIN]);
+    expect(createItemOf(h.session)).not.toHaveBeenCalled();
+  });
+
+  it('never lists nor writes a login of another site, or one in the trash', async () => {
+    const other: Field = { type: 'url', role: 'url', value: 'https://other.example' };
+    const h = await run([
+      saved(1, 'ana', 'old', other),
+      { ...saved(2, 'ana', 'old'), inTrash: true },
+    ]);
+    expect(h.flow.getState()).toMatchObject({ offer: { items: [], suggested: 'new' } });
+    for (const n of [1, 2, 9]) await h.flow.save({ itemId: hex(id(n)) });
+    expect(written(h)).toBe(0);
+    expect(h.results).toEqual([]);
+    expect(h.flow.getState()).toMatchObject({ kind: 'save', busy: false, failed: true });
+  });
+
+  it('says why it saves nothing: already saved, or a read-only vault', async () => {
+    const already = await run([saved(1, 'ana', 'typed')]);
+    expect(already.flow.getState()).toMatchObject({ kind: 'not-saved', why: 'saved' });
+    const readOnly = await run([], save(), { writable: false });
+    expect(readOnly.flow.getState()).toMatchObject({ kind: 'not-saved', why: 'read-only' });
+    for (const h of [already, readOnly]) {
+      await h.flow.save({ userName: 'ana' });
+      h.flow.choose({ choice: 'cancel' });
+      expect(written(h)).toBe(0);
+      expect(h.results).toEqual([{ kind: 'cancelled' }]);
+    }
+  });
+
+  it('says there is no telling the new password with no unlock asked', async () => {
+    for (const problem of ['unclear', 'no-login']) {
+      const h = await run([], save({ problem }), { status: 'locked' });
+      expect(h.flow.getState()).toMatchObject({ kind: 'not-saved', why: problem });
+      h.set('unlocked');
+      expect(h.flow.getState()).toMatchObject({ kind: 'not-saved', why: problem });
+    }
+  });
+
+  it('saves nothing after Cancel, a lock or the end of the time', async () => {
+    const cancelled = await run();
+    cancelled.flow.choose({ choice: 'cancel' });
+    const locked = await run();
+    locked.set('locked');
+    const late = await run();
+    await vi.advanceTimersByTimeAsync(300_000);
+    for (const h of [cancelled, locked, late]) {
+      await h.flow.save({ userName: 'ana' });
+      expect(h.flow.revealed()).toBeUndefined();
+      expect(written(h)).toBe(0);
+      expect(h.results).toEqual([{ kind: 'cancelled' }]);
+    }
+  });
+
+  it('keeps the question when the write fails, for another try', async () => {
+    const h = await run();
+    createItemOf(h.session).mockRejectedValueOnce(new Error('storage'));
+    await h.flow.save({ userName: 'ana' });
+    expect(h.flow.getState()).toMatchObject({ kind: 'save', busy: false, failed: true });
+    await h.flow.save({ userName: 'ana' });
+    expect(h.results).toEqual([{ kind: 'saved' }]);
+  });
+
+  it('serves no app', async () => {
+    const h = await run([], { ...save(), caller: APP });
+    expect(h.results).toEqual([{ kind: 'error', name: 'NotAllowedError' }]);
+  });
+});

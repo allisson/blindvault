@@ -377,11 +377,13 @@ another login or cancels. The request's time is 300 s (`extension.md` §7.4's de
 
 | Key | Value |
 | --- | --- |
-| `kind` | `get`, `create`, `password` (D303), or, for an autofill request (§8, D371), `fill` for a login, `card` for a card and `identity` for an identity |
+| `kind` | `get`, `create`, `password` (D303), or, for an autofill request (§8, D371), `fill` for a login, `card` for a card and `identity` for an identity; `save` for a login to save (§8, D372) |
 | `caller` | `{kind: "browser", origin, packageName}`, a privileged browser and the origin it set (§7.3); or `{kind: "app", packageName, certSha256}`, the SHA-256 of every signing certificate, lowercase hex |
-| `requestJson` | the WebAuthn options JSON as the caller sent it, at most 64 KiB; absent for `password`, `fill`, `card` and `identity` |
+| `requestJson` | the WebAuthn options JSON as the caller sent it, at most 64 KiB; absent for `password`, `fill`, `card`, `identity` and `save` |
 | `clientDataHash` | 32 bytes, base64url, from a privileged browser only |
 | `fields` | `fill`: the fields found, at least one of `userName`, `password` and `code`. `card` and `identity`: at least one `{field, format?, maxLength?, options?, multiline?}`, each `field` once (below) |
+| `login` | `save`, when the page gave one: `{userName, password}`, the user name trimmed and at most 1,024 characters, empty when there is none, the password 1 to 4,096 |
+| `problem` | `save` with no `login`: `unclear`, no telling which password is the new one, or `no-login` (D375) |
 
 A `card` request's `field` is `number`, `cardholder`, `expiry`, `expiryMonth`, `expiryYear` or `cvv`.
 `format` is set for the three expiry fields only: `MM/YY`, `MM/YYYY` or `YYYY-MM` for `expiry`, `MM` for
@@ -405,7 +407,8 @@ answers Credential Manager and finishes the activity:
 | `created` | `id`, `attestationObject`, `authenticatorData`, `publicKey`, `publicKeyAlgorithm`, and `clientDataJSON` for an app | `CreatePublicKeyCredentialResponse` |
 | `asserted` | `id`, `authenticatorData`, `signature`, `userHandle`, and `clientDataJSON` for an app | `GetCredentialResponse` with a `PublicKeyCredential` |
 | `error` | `name`: `NotAllowedError` or `InvalidStateError` (create only) | the public-key DOM exception of that name |
-| `cancelled` | — | a cancellation exception |
+| `saved` | —; a `save` request only (D372) | none: the activity finishes |
+| `cancelled` | — | a cancellation exception; for a `save` request, the activity finishes |
 | `password` | `userName`, `password`, each 1 to 16384 characters; a `password` request only (D303) | `GetCredentialResponse` with a `PasswordCredential` |
 | `fill` | at least one of the request's `fields`, no other: `userName`, `password`, as above; `code`, 6 to 8 digits; a `fill` request only (D371) | none: the dataset of §8 |
 | `card` | at least one of the request's `fields`, no other, each a text: `number` and `cvv` digits, an expiry field in its `format`, none longer than its `maxLength`; for a list, one of its options, which no other option equals; a `card` request only (D371) | none: the dataset of §8 |
@@ -434,7 +437,7 @@ with "Autofill using another service" chosen in its settings.
 
 - `onFillRequest` finds the login's, the card's or the identity's fields in the `AssistStructure`, and answers one
   dataset, BlindVault, with a menu presentation, whose authentication opens the provider window. It
-  answers nothing when the structure holds no such field. No inline suggestion and no settings
+  answers no dataset when the structure holds no such field. No inline suggestion and no settings
   activity.
 - **Who asks.** The package of the structure's activity, with its signing certificates from
   `PackageManager`. When a `CallingAppInfo` made of that package, its certificates and the origin
@@ -584,7 +587,8 @@ with the code.
 
 - **Asking.** The response to `onFillRequest` carries a `SaveInfo`, with no flag, also with no dataset, as on a
   sign-up. Its required fields are the ones declared `new-password`, else every password field; the user name's
-  and the other password fields are optional. Android draws its own "save" question; the service gets no
+  and the other password fields are optional. Only visible fields are required: Android never asks while one is
+  empty. With the focus in a frame of another domain there is no `SaveInfo`. Android draws its own "save" question; the service gets no
   value before the user accepts it.
 - **After a refused sign-in.** Android asks at the send and does not wait for the password field to leave the
   page, as the extension does, so it may ask to save a password the site refused. The user decides at the
@@ -592,13 +596,16 @@ with the code.
 - **Who.** Only a site in a privileged browser, on `https`, by the checks of **Who asks** above, and only fields
   of the page's own domain (**Frames** above). An app gets no `SaveInfo`.
 - **Which password.** As `extension.md` §6.5: the declared new one, else the value exactly two fields repeat, else
-  nothing.
+  nothing. The user name follows it too. The last structure alone is read, and a field hidden by then counts, since
+  the page may have taken its form away. The user has already accepted Android's question, so with nothing to save
+  the window opens and says why, with no unlock (D375).
 - **Window.** `onSaveRequest` answers `onSuccess` with an `IntentSender` that opens the provider window,
   which unlocks and shows the confirmation of `extension.md` §6.5. Nothing is written before the tap on
-  Save. A login already saved is said so, since the service could not know it.
+  Save. A login already saved is said so, since the service could not know it, and so is a read-only vault.
 - **Values.** Between the request and the window they are held in the app's memory only, under a random token taken once, as the
   autofill request above, one at a time, and dropped when the window ends or after 5 minutes. They are never logged.
-- **Refusing.** The window's Cancel, Back, a lock, or the window stopped saves nothing. There is no list of
+- **Address.** The structure gives no port, so a site on another port than 443 is saved, and matched, without it.
+- **Refusing.** The window's "Not now", Back, a lock, or the window stopped saves nothing. There is no list of
   refused sites: the service holds no session, and the list would be in the clear.
 
 **What Chrome hands over to save** (the spike). On the A54 (Android 16, Chrome 159), 2026-12-28: a throwaway
@@ -624,7 +631,12 @@ over ADB; it recorded which of them each field held, never the value.
   sent, another one. A sign-in in two steps follows D372: without a user name on its page, the window asks
   for it.
 
-Not measured: `https`, a form in a frame, a field the `SaveInfo` does not name, and other browsers. What a frame's fields declare is above.
+On `https`, 2026-12-31, the debug build on the same A54, in Chrome 159, on a public test page: it saved a new
+login, sent and refused by the site, and an update; it showed the declared new password of a change, said so for
+two different passwords and for a login already saved, and wrote nothing on "Not now". A password sent from a
+`sandbox` frame brought no question, nor did a login filled by BlindVault and sent unchanged.
+
+Not measured by the spike: `https`, a form in a frame, a field the `SaveInfo` does not name, and other browsers. What a frame's fields declare is above.
 
 ## 9. Bridge (D290)
 
@@ -654,13 +666,13 @@ Not measured: `https`, a form in a frame, a field the `SaveInfo` does not name, 
 | window | `build-info` | `{versionName, versionCode, certSha256}` (§10) |
 | window | `lifecycle-watch` | `{state: "shown" \| "hidden"}`, the state now (§4.2, D293) |
 | shell, to the window | `lifecycle` `{state: "hidden" \| "shown" \| "screen-off"}` | none (§4.2) |
-| provider window | `provider-request` | `{kind, caller, requestJson?, clientDataHash?, fields?}` (§7.7) |
+| provider window | `provider-request` | `{kind, caller, requestJson?, clientDataHash?, fields?, login?, problem?}` (§7.7) |
 | provider window | `provider-assetlinks` `{domain}` | `bound`, `unbound`, `network` or `redirect` (§7.4) |
 | provider window | `provider-result` `{result}` | none; the shell answers the caller and finishes the activity (§7.7) |
 
 The shell never holds the Master Key, a record key or an item's content: the Keystore secret passes
 through it at setup and unlock, and a password, a user name or a signed response passes through it
-toward the caller that asked.
+toward the caller that asked. A login typed on a site passes through it the other way, toward the window (§8, D372).
 
 ## 10. Distribution, signing and updates (D270, D274)
 
@@ -758,7 +770,7 @@ on a site (D372), out of v1, are in §8.
   `webauthn.io`, refused (D303).
 
 Negative tests, each named in `security-invariants.md` under CRYPTO-INV-028 (Keystore KEK),
-CRYPTO-INV-029 (provider and autofill) and CRYPTO-INV-036 (cards and identities).
+CRYPTO-INV-029 (provider and autofill), CRYPTO-INV-036 (cards and identities) and CRYPTO-INV-037 (saving a login).
 
 ## 14. Threat model
 

@@ -78,7 +78,7 @@ class ProviderTest {
 
     /** The `requestJson` of a passkey request for `rpId`, as Credential Manager passes it; none for a password. */
     private fun requestJson(kind: RequestKind, rpId: String? = "example.com"): String? = when (kind) {
-        RequestKind.PASSWORD, RequestKind.FILL, RequestKind.CARD, RequestKind.IDENTITY -> null
+        RequestKind.PASSWORD, RequestKind.FILL, RequestKind.CARD, RequestKind.IDENTITY, RequestKind.SAVE -> null
         RequestKind.GET -> JSONObject().put("challenge", "AA").also { if (rpId != null) it.put("rpId", rpId) }.toString()
         RequestKind.CREATE -> JSONObject().put("challenge", "AA").put("rp", JSONObject().also { if (rpId != null) it.put("id", rpId) }).toString()
     }
@@ -923,7 +923,7 @@ class ProviderTest {
 
     @Test
     fun theWireNamesAreThoseOfTheDocument() {
-        assertEquals(listOf("get", "create", "password", "fill", "card", "identity"), RequestKind.entries.map { it.wire })
+        assertEquals(listOf("get", "create", "password", "fill", "card", "identity", "save"), RequestKind.entries.map { it.wire })
         assertEquals(
             listOf("userName", "password", "code", "number", "cardholder", "expiry", "expiryMonth", "expiryYear", "cvv", "name", "firstName", "lastName", "email", "phone",
                 "birthDate", "address", "addressLine1"),
