@@ -739,7 +739,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] The automatic offer in the extension, with its switch and its script, tests first, with their negative tests
 - [x] Saving in the Android app, tests first, with their negative tests
 - [x] Store listing, its permission texts and data disclosures, `PRIVACY.md` and `README.md` say what is read and when
-- [ ] Audit of the new screens in both themes: the popup's and the settings' in Chrome and Firefox, the Android window's on the A54
+- [x] Audit of the new screens in both themes: the popup's and the settings' in Chrome and Firefox, the Android window's on the A54
 - [ ] Release v1.7.0
 
 ### Saving Gate

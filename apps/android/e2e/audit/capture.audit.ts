@@ -51,8 +51,8 @@ import {
 const LANGUAGE_KEY = 'blindvault.language';
 /** The extension's unpacked Chrome package, as its own e2e loads it. */
 const EXTENSION = fileURLToPath(new URL('../../../extension/dist/chrome', import.meta.url));
-/** How long the capture waits for a step the owner takes on the phone. */
-const OWNER = 600_000;
+/** How long the capture waits for a step the owner takes on the phone; saving asks for none. */
+const OWNER = process.env.AUDIT_ONLY === 'save' ? 120_000 : 600_000;
 
 /** axe-core's source, from the package the web's audit already uses. */
 function axeSource(): string {
@@ -598,8 +598,12 @@ async function filling(c: Capture, page: Page, english: boolean): Promise<void> 
   );
 }
 
-/** Forms whose button takes them away with no navigation, as a site that took the login does. */
-const SENT = `<p><button type="button" onclick="document.body.textContent = 'Welcome'">Send</button></p>`;
+/**
+ * Forms whose button takes them away with no navigation, after a request that carries nothing typed:
+ * Chrome takes a form that leaves with no request as not sent, and Android does not ask.
+ */
+const SENT = `<p><button type="button" onclick="fetch('/login').then(() => {
+  document.body.textContent = 'Welcome'; })">Send</button></p>`;
 const SIGN_IN_FORM = `<form><p><input id="user" autocomplete="username" placeholder="User"></p>
   <p><input id="pass" type="password" placeholder="Password"></p>${SENT}</form>`;
 const CHANGE_FORM = `<form><p><input id="old" type="password" placeholder="Old"></p>

@@ -6,6 +6,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { type Browser, type Page, chromium } from '@playwright/test';
 
@@ -57,8 +58,11 @@ export interface Saved {
   readonly night: boolean;
 }
 
-/** What `prepare` read, until `restore` sets it back: a run stopped midway leaves it behind. */
-const SAVED = `${OUT}../device-settings.json`;
+/**
+ * What `prepare` read, until `restore` sets it back: a run stopped midway leaves it behind. The path
+ * holds no `..`, or it would not be found once the capture's directory is deleted.
+ */
+const SAVED = join(OUT, '../device-settings.json');
 
 /**
  * Points autofill and Credential Manager at the debug build and keeps the screen on, after setting
@@ -70,7 +74,7 @@ export function prepare(): Saved {
     settings: SETTINGS.map(([ns, key]) => [ns, key, shell('settings', 'get', ns, key)] as const),
     night: shell('cmd', 'uimode', 'night').endsWith('yes'),
   };
-  mkdirSync(`${OUT}..`, { recursive: true });
+  mkdirSync(dirname(SAVED), { recursive: true });
   writeFileSync(SAVED, JSON.stringify(saved));
   for (const [ns, key, value] of SETTINGS) shell('settings', 'put', ns, key, value);
   return saved;
