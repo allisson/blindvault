@@ -31,6 +31,7 @@ The extension is a device of your vault in the browser:
 - Fill a login, with its current 2-step code, into the current page from the toolbar or with Ctrl+Shift+L (Command+Shift+L on macOS).
 - Fill a payment card or an identity from the toolbar, into the fields the page declares for them. A card asks you to confirm the site first, and its PIN is never filled.
 - It never submits the form for you, and never fills a frame of another site. Many shops take the card in a payment provider's frame: there, copy the card's fields from the popup.
+- Save the login you typed on a page with "Save this login" in the popup, or let BlindVault offer it after you sign in or change a password. The offer is off until you turn it on in Settings › Save logins, and nothing is saved until you confirm.
 - Copy a user name, a password or a 2-step code; BlindVault tries to clear the clipboard after the time you set.
 - Sign in with passkeys stored in your vault, each request confirmed in its own window. Off until you turn it on in Settings › Passkeys.
 - Pair with the BlindVault web app or the Android app by six digits, and sync on demand.
@@ -44,7 +45,7 @@ Your data stays yours: nothing is collected, nothing is sent to the developer, a
 ## 2. Single purpose (Chrome Web Store)
 
 ```text
-BlindVault is a password manager: it keeps the user's logins, passkeys, payment cards and identities in an encrypted local vault and fills them into web pages on the user's request.
+BlindVault is a password manager: it keeps the user's logins, passkeys, payment cards and identities in an encrypted local vault and fills them into web pages on the user's request, and saves the logins the user types there once the user confirms.
 ```
 
 ## 3. Permissions
@@ -54,23 +55,32 @@ permissions from the manifest; the reviewer notes (§6) carry these texts.
 
 | Permission | Justification |
 | --- | --- |
-| `activeTab` | Filling: on the user's click on the toolbar button or the keyboard shortcut, the extension reads the current tab's address to list the matching logins, and which fields the page declares, to offer payment cards or identities where it asks for them. It writes the item the user chose into the page: a login with its one-time code, a card after a second confirmation that names the site, or an identity. No access to a tab without that gesture. |
-| `scripting` | Filling: injects the functions that find the current tab's fields and write the chosen login, card or identity into them, under `activeTab`. Passkeys: registers the two content scripts that answer a site's passkey requests, only once the user turned stored passkeys on. |
+| `activeTab` | Filling: on the user's click on the toolbar button or the keyboard shortcut, the extension reads the current tab's address to list the matching logins, and which fields the page declares, to offer payment cards or identities where it asks for them. It writes the item the user chose into the page: a login with its one-time code, a card after a second confirmation that names the site, or an identity. Saving: when the user clicks "Save this login" in the popup, it reads the user name and the password typed in the page, and saves them once the user confirms. No access to a tab without that gesture. |
+| `scripting` | Filling: injects the functions that find the current tab's fields and write the chosen login, card or identity into them, and the one that reads the login the user asked to save, under `activeTab`. Passkeys and the offer to save logins: registers the content scripts of each, only once the user turned it on. For that offer, it also checks whether the password field left the page, a sign that the site took the login. |
 | `idle` | Locks the vault at once when the computer locks (Chrome; Firefox's `idle` never reports it). |
 | `clipboardWrite` | Clears a copied password or code from the clipboard after the time the user sets, when no page of the extension has the focus. |
 | `offscreen` (Chrome) | Clears the clipboard: Chrome lets a service worker write to it only through an offscreen document with the reason `CLIPBOARD`. |
 | `unlimitedStorage` (Chrome) | Keeps the encrypted vault from being evicted: Chrome refuses `navigator.storage.persist()` to an extension. |
-| Optional host permission `<all_urls>` | Asked only when the user turns on stored passkeys in Settings › Passkeys, and removed when they turn them off. A site may ask for a passkey from any page and any frame, so the passkey content scripts must run in all of them at `document_start`, before the site calls `navigator.credentials`. |
+| Optional host permission `<all_urls>` | Asked only when the user turns on stored passkeys (Settings › Passkeys) or the offer to save logins (Settings › Save logins), and removed when both are off. Passkeys: a site may ask for a passkey from any page and any frame, so the passkey content scripts must run in all of them at `document_start`, before the site calls `navigator.credentials`. Saving: a user may sign in on any site, so the save scripts must be there when the form is sent. They read the user name and the password only then, with the vault unlocked, never while the user types, and nothing is saved until the user confirms. |
 
 **Remote code (Chrome Web Store):** No. Every script is in the package; the extension pages' CSP is
 `script-src 'self' 'wasm-unsafe-eval'` (WebAssembly for libsodium, shipped in the package).
 
 ## 4. Data use
 
-**Chrome Web Store, "What user data do you plan to collect":** none of the categories is checked.
-The extension reads the current page's address and the fields it declares, writes logins, one-time
-codes, payment cards and identities into it on the user's request, and keeps the vault on the device,
-encrypted; none of it is collected, which the store defines as transmitted off the device.
+**Chrome Web Store, "What user data do you plan to collect":** three categories are checked, since
+the store asks for what an extension handles "even when data is processed or stored locally"
+([User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq), D376):
+
+| Category | Why |
+| --- | --- |
+| Authentication information | the logins, one-time codes and passkeys the vault keeps and fills, and the user name and password read in a page to save them (`extension.md` §6.5) |
+| Financial and payment information | the payment cards the vault keeps and fills |
+| Personally identifiable information | the identities the vault keeps and fills |
+
+None of it reaches the developer or a third party: it stays encrypted on the user's devices. The
+current tab's address is read to match logins and no history of it is kept, so web history stays
+unchecked.
 
 The three certifications, all checked:
 
@@ -78,7 +88,8 @@ The three certifications, all checked:
 - I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
 - I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-**AMO:** the Firefox manifest declares `data_collection_permissions.required: ["none"]`.
+**AMO:** the Firefox manifest declares `data_collection_permissions.required: ["none"]`: a login read
+in a page stays in the extension, and nothing is sent to the developer or a third party.
 
 ## 5. Distribution
 
@@ -92,14 +103,15 @@ The three certifications, all checked:
 ## 6. Notes to reviewers
 
 ```text
-BlindVault is an open-source, local-first password manager: https://github.com/allisson/blindvault. The extension has no server. Its network use is WebRTC between the user's own devices for pairing and sync, with STUN servers the user can edit, and WebSocket (wss:) connections to the Nostr or MQTT relays the user enters in Settings › Relay, only in two cases: when the user turns on automatic sync there (off by default), and the connections then carry only a topic and end-to-end encrypted payloads; or when the user presses Test relays there, which opens one connection to each relay typed and sends random bytes to a random topic. There is no default or official relay.
+BlindVault is an open-source, local-first password manager: https://github.com/allisson/blindvault. It has no server. Network use: WebRTC between the user's own devices for pairing and sync, with STUN servers the user can edit; and wss: connections to the Nostr or MQTT relays the user enters in Settings › Relay, only with automatic sync on (off by default; a topic and end-to-end encrypted payloads) or on Test relays (random bytes to a random topic). There is no default relay.
 
-- The package is built reproducibly from the tagged source; every file and its SHA-256 are listed in asset-manifest.txt, and the release publishes the same archive.
-- <all_urls> is an optional host permission, requested only when the user turns on stored passkeys in Settings › Passkeys (permissions.request on that click) and removed when they turn them off. No host permission is granted at install.
-- With that permission, the extension registers two content scripts at document_start in all frames. passkey-main.js runs in the MAIN world because it must replace navigator.credentials.create and get, which only the page's own world can do; it keeps the originals and hands every call it does not serve back to them (no publicKey, conditional mediation, or a request the user cancels). passkey-isolated.js relays the request to the service worker, which takes the origin only from the message sender. Each request is shown in a confirmation window, and nothing happens without the user's choice there.
-- Filling uses activeTab and scripting on the user's gesture (toolbar button or Ctrl+Shift+L), never submits a form, and never fills a frame of another origin than the top page. The shortcut fills only a login and its one-time code.
-- Payment cards and identities are filled only from the popup, only into fields whose autocomplete attribute names the value (cc-number, given-name and so on). A card needs a second step that shows the site's host and the card's last four digits; its PIN is never filled.
-- To try it: open the extension's page from the toolbar, choose "Create a new vault", set a password, add a Login item for a site, then open that site and click the toolbar button. For a card or an identity, add an item of that type and open any page with a checkout or sign-up form that declares those fields.
+- The build is reproducible from the tagged source; asset-manifest.txt lists every file's SHA-256.
+- <all_urls> is optional, requested only on the click that turns on stored passkeys (Settings › Passkeys) or the offer to save logins (Settings › Save logins), both off by default, and removed when both are off.
+- Passkeys on: two content scripts at document_start in all frames. passkey-main.js runs in the MAIN world to replace navigator.credentials.create and get, and hands every call it does not serve back to the originals. passkey-isolated.js relays the request to the service worker, which takes the origin only from the message sender. Nothing happens without the user's choice in a confirmation window.
+- Offer to save logins on: save.js and save-read.js run in the isolated world in all frames. They read one user name and password only when the user sends the form, with the vault unlocked, in a frame of the top page's origin; never while typing. The login stays in memory, 5 minutes at most, until the user confirms it in the popup. "Save this login" in the popup does the same on a click, under activeTab.
+- Filling uses activeTab and scripting on the user's gesture (toolbar button or Ctrl+Shift+L), never submits a form, and never fills a frame of another origin. The shortcut fills only a login and its code.
+- Cards and identities are filled only from the popup, into fields whose autocomplete attribute names the value. A card needs a second step showing the site and its last four digits; its PIN is never filled.
+- To try it: open the extension's page from the toolbar, choose "Create a new vault", set a password, add a Login item for a site, open that site and click the toolbar button. To save one, type a login on a site and choose "Save this login" in the popup.
 ```
 
 AMO adds, in the same field, the build of §7. The field takes 3,000 characters, both texts together.

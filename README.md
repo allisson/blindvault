@@ -99,7 +99,8 @@ Recovery Phrase opens your `.bvault` backup on a brand-new device.
 
 - **The web app**, installed from the browser.
 - **A browser extension** for Chrome 127+ and Firefox 149+ that fills logins and their 2-step
-  codes from its popup or a keyboard shortcut, and cards and identities from its popup.
+  codes from its popup or a keyboard shortcut, and cards and identities from its popup. It saves
+  the logins you type, too.
 - **An Android app**, for Android 14 and later, that offers your logins, 2-step codes, cards,
   identities and passkeys to other apps and browsers through Credential Manager and autofill, and
   unlocks with biometrics.
@@ -120,6 +121,16 @@ Recovery Phrase opens your `.bvault` backup on a brand-new device.
 - A card or an identity never goes into a frame of another site. Many shops take the card in one:
   copy its fields there.
 - No form is ever submitted for you.
+
+**Saving, only when you confirm**
+
+- Sign in or change a password on a site, and save the login without typing it again. You see the
+  site and where it goes first; a changed password keeps the old one in the item's history.
+- In the extension, choose "Save this login" in the popup, or turn on the offer in Settings › Save
+  logins. It is off by default, asks for access to all sites, and reads the login only when you send
+  it, with the vault unlocked.
+- On Android, the system asks after you sign in on a site in a supported browser, and BlindVault
+  opens to confirm. Logins typed in apps are not saved.
 
 **Passkeys, both ways**
 
