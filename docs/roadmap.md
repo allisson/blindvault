@@ -749,7 +749,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [ ] No record, backup or protocol format changes: the frozen backups still restore
 - [ ] The extension still ships with no required host permission, and with the automatic offer off it reads a page only on the user's gesture
 - [ ] axe, the keyboard and the screen reader (the accessibility tree, D241) cover the new states, in both themes
-- [ ] The owner approves the release after a hands-on test in Chrome, Firefox and the A54, with a new login and a changed password on at least one real site
+- [ ] The owner approves the release after a hands-on test in Chrome, Firefox and the A54, with a new login and a changed password on at least one real site, or on a real application run locally (D378)
 
 ---
 
