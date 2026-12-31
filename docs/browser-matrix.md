@@ -184,6 +184,7 @@ provider and autofill rows come with their task.
 | Passkey create and get on `webauthn.io` in Chrome and Firefox, through the provider window (§7, D301) | by hand, debug build; by hand, debug build (D336) |
 | "Use another authenticator" shows the system sheet again; Cancel, before or after the unlock, and Back end the call (§7.1) | by hand, debug build |
 | An app `webauthn.io`'s `assetlinks.json` does not bind gets no password and no passkey; the passkey's refusal comes before the unlock (§7.4, D303) | by hand, debug build |
+| Saving a login typed in Chrome: new, updated, already saved, unclear, refused with "Not now", and none from a `sandbox` frame (§8, D372, D375) | by hand, debug build |
 | Autofill: a password filled in Chrome after the unlock and the tap; an unbound app's native fields filled with nothing; BlindVault's own fields offered nothing (§8, D304) | by hand, debug build |
 
 What each source covers, on Android 16 with WebView 158.0.8127.46, the app driven over ADB and read

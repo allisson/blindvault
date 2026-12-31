@@ -631,6 +631,11 @@ over ADB; it recorded which of them each field held, never the value.
   sent, another one. A sign-in in two steps follows D372: without a user name on its page, the window asks
   for it.
 
+On `https`, 2026-12-31, the debug build on the same A54, in Chrome 159, on a public test page: it saved a new
+login, sent and refused by the site, and an update; it showed the declared new password of a change, said so for
+two different passwords and for a login already saved, and wrote nothing on "Not now". A password sent from a
+`sandbox` frame brought no question, nor did a login filled by BlindVault and sent unchanged.
+
 Not measured by the spike: `https`, a form in a frame, a field the `SaveInfo` does not name, and other browsers. What a frame's fields declare is above.
 
 ## 9. Bridge (D290)

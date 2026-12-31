@@ -737,7 +737,7 @@ and the password generator. Then `docs/record-content.md` vectors, `packages/vau
 - [x] The access to sites shared by passkeys and the automatic offer: each has its own switch, and the permission goes only when both are off, tests first
 - [x] Local Config version 3 with the refused sites, tests first, with version 1 and 2 still read
 - [x] The automatic offer in the extension, with its switch and its script, tests first, with their negative tests
-- [ ] Saving in the Android app, tests first, with their negative tests
+- [x] Saving in the Android app, tests first, with their negative tests
 - [ ] Store listing, its permission texts and data disclosures, `PRIVACY.md` and `README.md` say what is read and when
 - [ ] Audit of the new screens in both themes: the popup's and the settings' in Chrome and Firefox, the Android window's on the A54
 - [ ] Release v1.7.0
