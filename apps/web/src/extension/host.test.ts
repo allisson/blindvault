@@ -108,6 +108,7 @@ function tabsAt(
             focusedIdentity: false,
             typed: false,
             asks: false,
+            holds: false,
           },
         },
       ]);

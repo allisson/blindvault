@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // A classic script: it runs here against a window of its own, with a reader in place of `inPage`.
 const SAVE = readFileSync(new URL('save.js', import.meta.url), 'utf8');
 
-const LOGIN = { userName: 'ana', password: 'Tulip-Orbit-5528' };
+const LOGIN = { userName: 'ana', password: 'Tulip-Orbit-5528', changed: false };
 
 interface Message {
   readonly type: string;

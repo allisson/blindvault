@@ -53,12 +53,13 @@ const probe = (origin: string, typed = true, focusedPassword = false) => ({
   focusedIdentity: false,
   typed,
   asks: true,
+  holds: typed,
 });
 
 /** A tab at `url` whose fields a read answers with `read`. */
 function tabsAt(
   url: string | undefined,
-  read: unknown = { userName: 'ana', password: TYPED },
+  read: unknown = { userName: 'ana', password: TYPED, changed: false },
   frames?: readonly FrameResult<unknown>[],
 ) {
   const runs: { frames: 'all' | readonly number[]; order: InPageOrder }[] = [];
@@ -144,17 +145,20 @@ describe('readLogin (extension.md §6.5, D372)', () => {
     ['none', 'no-login'],
     [null, 'no-login'],
     [{ userName: 'ana' }, 'no-login'],
-    [{ userName: 1, password: 'x' }, 'no-login'],
-    [{ userName: 'ana', password: '' }, 'no-login'],
-    [{ userName: 'ana', password: 'x'.repeat(PASSWORD_MAX + 1) }, 'no-login'],
+    [{ userName: 1, password: 'x', changed: false }, 'no-login'],
+    [{ userName: 'ana', password: '', changed: false }, 'no-login'],
+    [{ userName: 'ana', password: 'x'.repeat(PASSWORD_MAX + 1), changed: false }, 'no-login'],
   ])('takes %j as %s', async (read, expected) => {
     await expect(readLogin(tabsAt(SITE, read).port, 3, SITE)).resolves.toBe(expected);
   });
 
   it('trims the user name, and drops one past its limit', async () => {
     const read = (userName: string) =>
-      readLogin(tabsAt(SITE, { userName, password: ' x ' }).port, 3, SITE);
-    await expect(read(' ana ')).resolves.toEqual({ userName: 'ana', password: ' x ' });
+      readLogin(tabsAt(SITE, { userName, password: ' x ', changed: true }).port, 3, SITE);
+    await expect(read(' ana ')).resolves.toEqual({
+      userName: 'ana',
+      password: ' x ',
+    });
     await expect(read('a'.repeat(USER_NAME_MAX + 1))).resolves.toEqual({
       userName: '',
       password: ' x ',
@@ -211,7 +215,7 @@ describe('save-read (extension.md §6.5, D372)', () => {
   });
 
   it('with no user name, suggests the only matching login, or leaves the choice to the user', async () => {
-    const read = { userName: '', password: TYPED };
+    const read = { userName: '', password: TYPED, changed: false };
     expect((await setup([login(1, 'Mail', 'ana', 'old')], read).offer()).suggested).toBe(hexOf(1));
     await expect(setup([login(1, 'Mail', 'ana', TYPED)], read).offer()).resolves.toEqual(
       refused('saved'),
@@ -320,7 +324,7 @@ describe('save-reveal, save-confirm and save-refuse (extension.md §6.5, D372)',
   });
 
   it('saves a new login with no user name as one without the field', async () => {
-    const { ask, offer, createItem } = setup([], { userName: '', password: TYPED });
+    const { ask, offer, createItem } = setup([], { userName: '', password: TYPED, changed: false });
     const { token } = await offer();
     await ask({ type: 'save-confirm', token, userName: ' ' });
     expect(createItem.mock.calls[0]?.[0]).toMatchObject({

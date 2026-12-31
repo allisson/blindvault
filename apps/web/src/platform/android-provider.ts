@@ -13,8 +13,7 @@ import {
   toBase64url,
 } from '../extension/passkey-options';
 import { type PasskeyResult } from '../extension/rpc';
-import { type TypedLogin } from '../extension/inject';
-import { typedOf } from '../extension/save';
+import { type LoginToSave, typedOf } from '../extension/save';
 import { type ShellAnswer } from './android-bridge';
 
 /** The longest `requestJson` the window parses, as the shell bounds it. */
@@ -80,7 +79,11 @@ export type ProviderRequest =
       readonly fields: readonly DeclaredAsked<IdentityAskedField>[];
     }
   /** A login typed on a site, which the user accepted to save (§8, D372): only a browser's. */
-  | { readonly kind: 'save'; readonly caller: BrowserCaller; readonly typed: TypedLogin | Problem };
+  | {
+      readonly kind: 'save';
+      readonly caller: BrowserCaller;
+      readonly typed: LoginToSave | Problem;
+    };
 
 /** Why the page gave no login to save (§7.7, D375). */
 const PROBLEMS = ['unclear', 'no-login'] as const;
@@ -327,7 +330,7 @@ function allAsked<F extends string>(
 }
 
 /** A save request's login, or why there is none: one of the two, never both. */
-function typedToSave(fields: Fields): TypedLogin | Problem | undefined {
+function typedToSave(fields: Fields): LoginToSave | Problem | undefined {
   if (hasKeys(fields, ['kind', 'caller', 'problem'])) {
     return PROBLEMS.find((p) => p === fields.problem);
   }

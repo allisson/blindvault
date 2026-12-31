@@ -31,7 +31,7 @@ describe('parseRequest (extension.md §4)', () => {
     [{ v: 1, type: 'save-refuse', id: 5, token: 'c'.repeat(32), never: true }],
     [{ v: 1, type: 'save-offer', id: 5, tabId: 3 }],
     [{ v: 1, type: 'save-arm', id: 0, tabId: 3, frameId: 0, origin: 'null', topOrigin: 'a' }],
-    [{ v: 1, type: 'save-sent', id: 0, ...FRAME, userName: '', password: 'x' }],
+    [{ v: 1, type: 'save-sent', id: 0, ...FRAME, userName: '', password: 'x', changed: true }],
   ])('takes %j', (message) => {
     expect(parseRequest(message, HOST_TYPES)).toEqual({ kind: 'request', request: message });
   });
@@ -116,12 +116,26 @@ describe('parseRequest (extension.md §4)', () => {
     ['a save-arm with no origin', { v: 1, type: 'save-arm', id: 0, tabId: 1, frameId: 0 }, 0],
     [
       'a save-sent with no password',
-      { v: 1, type: 'save-sent', id: 0, ...FRAME, userName: 'a' },
+      { v: 1, type: 'save-sent', id: 0, ...FRAME, userName: 'a', changed: false },
+      0,
+    ],
+    [
+      'a save-sent with changed as text',
+      { v: 1, type: 'save-sent', id: 0, ...FRAME, userName: 'a', password: 'x', changed: 'x' },
       0,
     ],
     [
       'a save-sent with a tab as text',
-      { v: 1, type: 'save-sent', id: 0, ...FRAME, tabId: '3', userName: 'a', password: 'x' },
+      {
+        v: 1,
+        type: 'save-sent',
+        id: 0,
+        ...FRAME,
+        tabId: '3',
+        userName: 'a',
+        password: 'x',
+        changed: false,
+      },
       0,
     ],
   ])('refuses %s', (_name, message, id) => {

@@ -13,15 +13,18 @@ import { type SaveOffer, USER_NAME_MAX } from './rpc';
 /** The longest password read from a page, in UTF-16 code units: a page may put anything in a field. */
 export const PASSWORD_MAX = 4096;
 
+/** The part of a read that may be saved: Android's answers hold nothing else (android.md §8). */
+export type LoginToSave = Omit<TypedLogin, 'changed'>;
+
 /** An offer waiting for the user, in the session host's memory alone. */
-export interface HeldOffer extends TypedLogin {
+export interface HeldOffer extends LoginToSave {
   readonly token: string;
   readonly origin: string;
   /** The page's host: a new login's title. */
   readonly site: string;
 }
 
-function typedLogin(value: unknown): value is TypedLogin {
+function typedLogin(value: unknown): value is LoginToSave {
   if (typeof value !== 'object' || value === null) return false;
   const { userName, password } = value as Record<string, unknown>;
   return (
@@ -33,10 +36,13 @@ function typedLogin(value: unknown): value is TypedLogin {
 }
 
 /** What a page's frame read, as an offer may hold it: `undefined` when there is nothing to save. */
-export function typedOf(value: unknown): TypedLogin | undefined {
+export function typedOf(value: unknown): LoginToSave | undefined {
   if (!typedLogin(value)) return undefined;
   const userName = value.userName.trim();
-  return { userName: userName.length > USER_NAME_MAX ? '' : userName, password: value.password };
+  return {
+    userName: userName.length > USER_NAME_MAX ? '' : userName,
+    password: value.password,
+  };
 }
 
 /** The login typed in the tab whose top frame has `origin`, from one frame of that origin. */
@@ -44,7 +50,7 @@ export async function readLogin(
   tabs: TabsPort,
   tabId: number,
   origin: string,
-): Promise<TypedLogin | 'no-login' | 'unclear' | 'moved'> {
+): Promise<LoginToSave | 'no-login' | 'unclear' | 'moved'> {
   try {
     const frameId = chooseTypedFrame(await tabs.run(tabId, 'all', { kind: 'probe' }), origin);
     if (frameId === undefined) return 'no-login';
@@ -79,7 +85,7 @@ function valueOf(view: Login, role: string): string {
 export function offerOf(
   items: readonly ItemView[],
   page: { readonly origin: string; readonly host: string },
-  { userName, password }: TypedLogin,
+  { userName, password }: LoginToSave,
   token = windowToken(),
 ): { readonly held: HeldOffer; readonly offer: SaveOffer } | 'saved' {
   const logins = matching(items, page.origin);

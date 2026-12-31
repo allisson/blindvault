@@ -159,7 +159,7 @@ const KEYS = /** @type {const} */ ({
   'passkey-get': ['request', 'options'],
   'passkey-cancel': ['request'],
   'save-arm': [],
-  'save-sent': ['userName', 'password'],
+  'save-sent': ['userName', 'password', 'changed'],
   'save-mark': ['tabId', 'on', 'open'],
 });
 /** Every type of the extension's messages: the others are answered by another page. */
@@ -246,7 +246,7 @@ function frameOf(sender) {
  *   | { type: 'passkey-cancel', request: string, tabId: number, frameId: number }
  *   | { type: 'save-arm', tabId: number, frameId: number, origin: string, topOrigin: string }
  *   | { type: 'save-sent', tabId: number, frameId: number, origin: string, topOrigin: string,
- *       userName: string, password: string }
+ *       userName: string, password: string, changed: boolean }
  *   | { type: 'save-mark', tabId: number, on: boolean, open: boolean }} Handled
  */
 
@@ -279,9 +279,10 @@ export function parseRequest(message, sender, api) {
   if (t === 'save-arm' || t === 'save-sent') {
     const frame = frameOf(sender);
     if (!frame || t === 'save-arm') return frame && { type: 'save-arm', ...frame };
-    const { userName, password } = m;
+    const { userName, password, changed } = m;
     if (typeof userName !== 'string' || typeof password !== 'string') return null;
-    return { type: t, ...frame, userName, password };
+    if (typeof changed !== 'boolean') return null;
+    return { type: t, ...frame, userName, password, changed };
   }
   if (t === 'passkey-cancel') {
     const { request } = m;
