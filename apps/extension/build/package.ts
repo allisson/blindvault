@@ -24,11 +24,25 @@ export const SERVICE_WORKER = 'background.js';
 /** The content scripts Settings › Passkeys registers (extension.md §7.1). */
 export const PASSKEY_SCRIPTS = ['passkey-main.js', 'passkey-isolated.js'];
 
+/**
+ * The save script (extension.md §6.5), and its reader, which the build writes from the function the
+ * session host injects, so both ways to save read by the same rules.
+ */
+export const SAVE_READER = 'save-read.js';
+export const SAVE_SCRIPT = 'save.js';
+
+/** `inPage` of `apps/web/src/extension/inject.ts`, its types stripped by Node, as a classic script. */
+export async function saveReader(): Promise<BuildFile> {
+  const url = new URL('../../web/src/extension/inject.ts', import.meta.url);
+  const { inPage } = (await import(url.href)) as { readonly inPage: () => unknown };
+  return { path: SAVE_READER, bytes: new TextEncoder().encode(`${inPage.toString()}\n`) };
+}
+
 /** The files of `src/` each package carries, as written: Chrome's offscreen document clears the
  * clipboard (extension.md §6.3), and Firefox has none. */
 export const SOURCES: Readonly<Record<Browser, readonly string[]>> = {
-  chrome: [SERVICE_WORKER, ...PASSKEY_SCRIPTS, 'offscreen.html', 'offscreen.js'],
-  firefox: [SERVICE_WORKER, ...PASSKEY_SCRIPTS],
+  chrome: [SERVICE_WORKER, ...PASSKEY_SCRIPTS, SAVE_SCRIPT, 'offscreen.html', 'offscreen.js'],
+  firefox: [SERVICE_WORKER, ...PASSKEY_SCRIPTS, SAVE_SCRIPT],
 };
 
 /** The files of one browser's package, its asset manifest last. */
@@ -77,6 +91,7 @@ async function main(): Promise<void> {
   const web = await filesUnder(join(root, '../web/dist-extension'));
   const version = versionOf(web);
   const dist = join(root, 'dist');
+  const reader = await saveReader();
   await rm(dist, { recursive: true, force: true });
   for (const browser of BROWSERS) {
     const sources = await Promise.all(
@@ -85,7 +100,7 @@ async function main(): Promise<void> {
         bytes: await readFile(join(root, 'src', path)),
       })),
     );
-    const { files, hash } = packageFiles(browser, web, version, sources);
+    const { files, hash } = packageFiles(browser, web, version, [...sources, reader]);
     for (const f of files) {
       const path = join(dist, browser, ...f.path.split('/'));
       await mkdir(dirname(path), { recursive: true });

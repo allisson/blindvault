@@ -32,6 +32,13 @@ function typedLogin(value: unknown): value is TypedLogin {
   );
 }
 
+/** What a page's frame read, as an offer may hold it: `undefined` when there is nothing to save. */
+export function typedOf(value: unknown): TypedLogin | undefined {
+  if (!typedLogin(value)) return undefined;
+  const userName = value.userName.trim();
+  return { userName: userName.length > USER_NAME_MAX ? '' : userName, password: value.password };
+}
+
 /** The login typed in the tab whose top frame has `origin`, from one frame of that origin. */
 export async function readLogin(
   tabs: TabsPort,
@@ -44,12 +51,7 @@ export async function readLogin(
     const [done] = await tabs.run(tabId, [frameId], { kind: 'read', origin });
     const result = done?.result;
     if (result === 'moved' || result === 'unclear') return result;
-    if (!typedLogin(result)) return 'no-login';
-    const userName = result.userName.trim();
-    return {
-      userName: userName.length > USER_NAME_MAX ? '' : userName,
-      password: result.password,
-    };
+    return typedOf(result) ?? 'no-login';
   } catch {
     // The browser refused the script: a page it does not let the extension reach.
     return 'no-login';
@@ -78,6 +80,7 @@ export function offerOf(
   items: readonly ItemView[],
   page: { readonly origin: string; readonly host: string },
   { userName, password }: TypedLogin,
+  token = windowToken(),
 ): { readonly held: HeldOffer; readonly offer: SaveOffer } | 'saved' {
   const logins = matching(items, page.origin);
   const targets = logins.filter((view) => view.readOnly === undefined);
@@ -93,7 +96,6 @@ export function offerOf(
     : userName === '' && targets.length > 0
       ? 'choose'
       : 'new';
-  const token = windowToken();
   return {
     held: { token, origin: page.origin, site: page.host, userName, password },
     offer: {

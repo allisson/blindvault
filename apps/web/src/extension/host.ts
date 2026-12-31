@@ -41,6 +41,7 @@ import {
   refusal,
 } from './rpc';
 import { type HeldOffer, offerOf, readLogin, saveOffer } from './save';
+import { type AutomaticOffer } from './save-offer';
 
 /** The part of the app the session host answers from. */
 export interface HostApp {
@@ -64,6 +65,8 @@ export interface HostDeps {
   readonly tabs?: TabsPort | undefined;
   /** The pending passkey request (§7.7); absent outside the extension. */
   readonly passkeys?: PasskeyHost | undefined;
+  /** The automatic save offer (§6.5); absent outside the extension. */
+  readonly offers?: AutomaticOffer | undefined;
   /**
    * Opens a new item in the session host and brings it forward (D345); `page` prefills a Login,
    * taken from the browser's tab, never from a message.
@@ -130,6 +133,18 @@ const ACTIVITY: ReadonlySet<HostType> = new Set<HostType>([
   'save-confirm',
 ]);
 
+/**
+ * What a popup sends as it opens: no activity in one the automatic offer opened, or a site could hold
+ * the vault open (§6.5).
+ */
+function opening(request: Request): boolean {
+  return (
+    request.type === 'status' ||
+    request.type === 'matches' ||
+    (request.type === 'search' && request.query === '')
+  );
+}
+
 /** A choice of the confirmation window that used or saved a passkey (EX-04). */
 function usedVault(request: Request, answered: Answer): boolean {
   return (
@@ -144,6 +159,7 @@ function wrote(request: Request, answered: Answer): boolean {
   if (!answered.ok) return false;
   return (
     request.type === 'save-confirm' ||
+    (request.type === 'save-refuse' && request.never) ||
     (request.type === 'confirm-choice' && ['save', 'save-new'].includes(request.choice.choice))
   );
 }
@@ -387,9 +403,16 @@ async function confirmOffer(
   request: Request & { type: 'save-confirm' },
   s: VaultSession,
   slot: PopupSlot,
+  offers: AutomaticOffer | undefined,
 ): Promise<Answer> {
   const { id, token, userName, itemId } = request;
   if (!s.writable) return refusal(id, 'read-only');
+  const automatic = offers?.held(token);
+  if (offers && automatic) {
+    offers.drop();
+    const saved = await saveOffer(s, automatic, userName, itemId);
+    return saved === true ? { v: 1, id, ok: true } : refusal(id, saved);
+  }
   const { offer } = slot;
   if (offer?.token !== token) return refusal(id, 'not-found');
   // Taken before the write, so a second click writes nothing.
@@ -399,6 +422,29 @@ async function confirmOffer(
   if (saved === true) return { v: 1, id, ok: true };
   if (slot.ended === ended) slot.offer = offer;
   return refusal(id, saved);
+}
+
+/** "Not now", or "Do not offer on this site" for the automatic offer alone (§6.5, D372). */
+async function refuseOffer(
+  request: Request & { type: 'save-refuse' },
+  s: VaultSession | undefined,
+  slot: PopupSlot,
+  offers: AutomaticOffer | undefined,
+): Promise<Answer> {
+  const { id, token, never } = request;
+  if (slot.offer?.token === token) slot.offer = undefined;
+  const automatic = offers?.held(token);
+  if (automatic) offers?.drop();
+  if (!never) return { v: 1, id, ok: true };
+  if (!s) return refusal(id, 'locked');
+  if (!automatic) return refusal(id, 'not-found');
+  try {
+    await s.setSaveRefused(automatic.origin, true);
+    return { v: 1, id, ok: true };
+  } catch (error) {
+    if (error instanceof RangeError) return refusal(id, 'full');
+    throw error;
+  }
 }
 
 /** Fills an identity the popup listed, only while the tab is still on the origin it showed (§6.4). */
@@ -541,15 +587,28 @@ export async function answer(
     }
     case 'save-read':
       return s ? readOffer(request, s, deps, slot) : refusal(id, 'locked');
-    case 'save-reveal':
+    case 'save-offer':
       if (!s) return refusal(id, 'locked');
-      return slot.offer?.token === request.token
-        ? { v: 1, id, ok: true, password: slot.offer.password }
-        : refusal(id, 'not-found');
+      return {
+        v: 1,
+        id,
+        ok: true,
+        ...(deps.offers?.pending(request.tabId, s) ?? { opened: false }),
+      };
+    case 'save-reveal': {
+      if (!s) return refusal(id, 'locked');
+      const { token } = request;
+      const offer = slot.offer?.token === token ? slot.offer : deps.offers?.held(token);
+      return offer ? { v: 1, id, ok: true, password: offer.password } : refusal(id, 'not-found');
+    }
     case 'save-confirm':
-      return s ? confirmOffer(request, s, slot) : refusal(id, 'locked');
+      return s ? confirmOffer(request, s, slot, deps.offers) : refusal(id, 'locked');
     case 'save-refuse':
-      if (slot.offer?.token === request.token) slot.offer = undefined;
+      return refuseOffer(request, s, slot, deps.offers);
+    case 'save-arm':
+      return { v: 1, id, ok: true, armed: (await deps.offers?.arm(request)) ?? false };
+    case 'save-sent':
+      await deps.offers?.sent(request, request);
       return { v: 1, id, ok: true };
     case 'passkey-create':
     case 'passkey-get':
@@ -630,6 +689,7 @@ export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
     if (!port.sender || !fromPage(port.sender, runtime, [POPUP_PAGE])) return;
     port.onDisconnect.addListener(() => {
       endSlot(slot);
+      deps.offers?.popupClosed();
     });
   });
   runtime.onMessage.addListener((message, sender, respond) => {
@@ -648,7 +708,9 @@ export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
       return false;
     }
     const { request } = parsed;
-    if (ACTIVITY.has(request.type as HostType)) deps.activity();
+    if (ACTIVITY.has(request.type as HostType) && !(deps.offers?.selfOpened && opening(request))) {
+      deps.activity();
+    }
     answer(request, deps, slot).then(
       (answered) => {
         if (usedVault(request, answered)) deps.activity();
@@ -664,7 +726,10 @@ export function serveHost(runtime: HostRuntime, deps: HostDeps): void {
   let unlocked = session(deps.app) !== undefined;
   deps.app.subscribe(() => {
     const now = session(deps.app) !== undefined;
-    if (!now) endSlot(slot);
+    if (!now) {
+      endSlot(slot);
+      deps.offers?.drop();
+    }
     if (unlocked && !now) {
       // No popup open: no receiver, and nothing to close.
       runtime.sendMessage({ v: 1, type: 'locked', id: nextId() }).catch(() => undefined);

@@ -60,7 +60,8 @@ function probeResult(value: unknown): value is ProbeResult {
     typeof p.focusedCard === 'boolean' &&
     typeof p.identity === 'boolean' &&
     typeof p.focusedIdentity === 'boolean' &&
-    typeof p.typed === 'boolean'
+    typeof p.typed === 'boolean' &&
+    typeof p.asks === 'boolean'
   );
 }
 
@@ -98,6 +99,24 @@ export function chooseTypedFrame(
     same.find((f) => f.frameId === TOP_FRAME) ??
     same[0]
   )?.frameId;
+}
+
+/**
+ * Whether the tab's page, of `origin`, still asks for a password, in any of its frames of that
+ * origin; `undefined` when it cannot tell (§6.5, D373).
+ */
+export async function asksPassword(
+  tabs: TabsPort,
+  tabId: number,
+  origin: string,
+): Promise<boolean | undefined> {
+  try {
+    const same = sameOrigin(await tabs.run(tabId, 'all', { kind: 'probe' }), origin);
+    return same.length === 0 ? undefined : same.some((f) => f.result.asks);
+  } catch {
+    // The browser refused the script: a page it does not let the extension reach.
+    return undefined;
+  }
 }
 
 /** What goes into declared fields alone: a card or an identity (§6.4, D371). */

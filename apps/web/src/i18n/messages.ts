@@ -151,6 +151,8 @@ const en = {
     saveTitle: 'Save the login of {site}?',
     saveUpdates: 'Only the password changes. The previous one stays in the item’s history.',
     notNow: 'Not now',
+    never: 'Do not offer on this site',
+    refusedFull: 'The list of sites with no offer is full. Remove one in Settings → Save logins.',
     saved: 'Login saved.',
     updated: 'Password updated.',
     noLogin: 'This page has no typed password to save.',
@@ -1371,6 +1373,7 @@ const en = {
       password: 'Local password',
       passkey: 'Unlock passkey',
       sitePasskeys: 'Passkeys',
+      saveLogins: 'Save logins',
       recovery: 'Recovery Phrase',
       regenerate: 'Regenerate the Recovery Phrase',
       devices: 'Devices',
@@ -1459,6 +1462,18 @@ const en = {
     sitePasskeysKept: 'Passkeys already saved stay in their items when this is off.',
     sitePasskeysDenied: 'The browser did not grant the permission. Passkeys stay off.',
     sitePasskeysShortcut: 'Shortcut to fill the current page',
+    saveLoginsSwitch: 'Offer to save logins',
+    saveLoginsIntro:
+      'When you sign in to a site, or change a password there, BlindVault offers to save the login in your vault. Nothing is saved until you confirm.',
+    saveLoginsPermission:
+      'Turning this on asks the browser to let BlindVault read and change data on every site. It reads the user name and the password only when you send them, with the vault unlocked, and never while you type. Reload the pages already open.',
+    saveLoginsKept:
+      'With this off, “Save this login” in the extension’s popup still saves what you typed on a page.',
+    saveLoginsDenied: 'The browser did not grant the permission. The offer stays off.',
+    saveRefused: 'Sites with no offer',
+    saveRefusedIntro: 'You asked not to be offered on these sites. The list stays on this device.',
+    saveRefusedNone: 'None. “Do not offer on this site”, in the offer, adds a site here.',
+    saveRefusedRemove: 'Offer again',
     recovery: 'Recovery Phrase',
     recoveryCreated: 'The current Recovery Phrase was created on {date} ({id}).',
     recoveryNoBackup:
@@ -1894,6 +1909,9 @@ const ptBR: Messages = {
     saveTitle: 'Salvar o login de {site}?',
     saveUpdates: 'Só a senha muda. A anterior continua no histórico do item.',
     notNow: 'Agora não',
+    never: 'Não oferecer neste site',
+    refusedFull:
+      'A lista de sites sem oferta está cheia. Remova um em Configurações → Salvar logins.',
     saved: 'Login salvo.',
     updated: 'Senha atualizada.',
     noLogin: 'Esta página não tem senha digitada para salvar.',
@@ -3131,6 +3149,7 @@ const ptBR: Messages = {
       password: 'Senha local',
       passkey: 'Passkey de desbloqueio',
       sitePasskeys: 'Passkeys',
+      saveLogins: 'Salvar logins',
       recovery: 'Frase de Recuperação',
       regenerate: 'Regenerar a Frase de Recuperação',
       devices: 'Aparelhos',
@@ -3220,6 +3239,19 @@ const ptBR: Messages = {
     sitePasskeysKept: 'As passkeys já salvas continuam nos itens quando isto está desativado.',
     sitePasskeysDenied: 'O navegador não deu a permissão. As passkeys continuam desativadas.',
     sitePasskeysShortcut: 'Atalho para preencher a página atual',
+    saveLoginsSwitch: 'Oferecer salvar logins',
+    saveLoginsIntro:
+      'Quando você entra em um site, ou troca uma senha nele, o BlindVault oferece salvar o login no seu cofre. Nada é salvo antes de você confirmar.',
+    saveLoginsPermission:
+      'Ativar pede ao navegador que deixe o BlindVault ler e alterar dados em todos os sites. Ele lê o nome de usuário e a senha só quando você os envia, com o cofre desbloqueado, e nunca enquanto você digita. Recarregue as páginas já abertas.',
+    saveLoginsKept:
+      'Com isto desativado, “Salvar este login”, na janela da extensão, ainda salva o que você digitou em uma página.',
+    saveLoginsDenied: 'O navegador não deu a permissão. A oferta continua desativada.',
+    saveRefused: 'Sites sem oferta',
+    saveRefusedIntro:
+      'Você pediu para não receber a oferta nestes sites. A lista fica neste aparelho.',
+    saveRefusedNone: 'Nenhum. “Não oferecer neste site”, na oferta, põe um site aqui.',
+    saveRefusedRemove: 'Oferecer de novo',
     recovery: 'Frase de Recuperação',
     recoveryCreated: 'A Frase de Recuperação atual foi criada em {date} ({id}).',
     recoveryNoBackup:

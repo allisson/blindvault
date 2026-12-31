@@ -94,9 +94,21 @@ export type Request =
       readonly type: 'save-refuse';
       readonly id: number;
       readonly token: string;
-      /** Always `false` until the automatic offer keeps the refused sites. */
-      readonly never: false;
+      /** "Do not offer on this site", for the automatic offer only. */
+      readonly never: boolean;
     }
+  /** The popup asks for the automatic offer of its tab (§6.5, D372). */
+  | { readonly v: 1; readonly type: 'save-offer'; readonly id: number; readonly tabId: number }
+  /** A page's frame asks whether it may be read; every value is the browser's (§6.5, D372). */
+  | ({ readonly v: 1; readonly type: 'save-arm'; readonly id: number } & SaveFrame)
+  /** The login a page's frame read at its send. */
+  | ({
+      readonly v: 1;
+      readonly type: 'save-sent';
+      readonly id: number;
+      readonly userName: string;
+      readonly password: string;
+    } & SaveFrame)
   | { readonly v: 1; readonly type: 'open-host'; readonly id: number }
   | { readonly v: 1; readonly type: 'clipboard-clear'; readonly id: number }
   | { readonly v: 1; readonly type: 'locked'; readonly id: number }
@@ -122,6 +134,14 @@ export type Request =
       readonly token: string;
       readonly choice: ConfirmChoice;
     };
+
+/** The frame of a page the save script runs in, as the browser names it (§6.5, D372). */
+export interface SaveFrame {
+  readonly tabId: number;
+  readonly frameId: number;
+  readonly origin: string;
+  readonly topOrigin: string;
+}
 
 /** What the user chose in the confirmation window (§7.7). */
 export type ConfirmChoice =
@@ -151,6 +171,9 @@ export const HOST_TYPES = [
   'save-reveal',
   'save-confirm',
   'save-refuse',
+  'save-offer',
+  'save-arm',
+  'save-sent',
   'passkey-create',
   'passkey-get',
   'passkey-cancel',
@@ -160,7 +183,10 @@ export const HOST_TYPES = [
 export type HostType = (typeof HOST_TYPES)[number];
 export const POPUP_TYPES = ['locked'] as const;
 
-const TYPES: ReadonlySet<string> = new Set<RequestType | 'passkey-answer'>([
+/** What only the service worker answers, checked in `background.js`. */
+type WorkerType = 'passkey-answer' | 'save-mark';
+
+const TYPES: ReadonlySet<string> = new Set<RequestType | WorkerType>([
   'status',
   'search',
   'copy',
@@ -175,6 +201,10 @@ const TYPES: ReadonlySet<string> = new Set<RequestType | 'passkey-answer'>([
   'save-reveal',
   'save-confirm',
   'save-refuse',
+  'save-offer',
+  'save-arm',
+  'save-sent',
+  'save-mark',
   'open-host',
   'clipboard-clear',
   'locked',
@@ -187,7 +217,7 @@ const TYPES: ReadonlySet<string> = new Set<RequestType | 'passkey-answer'>([
 ]);
 
 /** The keys each type takes beside `v`, `type` and `id`. */
-const KEYS: Readonly<Record<RequestType | 'passkey-answer', readonly string[]>> = {
+const KEYS: Readonly<Record<RequestType | WorkerType, readonly string[]>> = {
   status: [],
   search: ['query'],
   copy: ['itemId', 'field'],
@@ -202,6 +232,10 @@ const KEYS: Readonly<Record<RequestType | 'passkey-answer', readonly string[]>> 
   'save-reveal': ['token'],
   'save-confirm': ['token', 'userName', 'itemId'],
   'save-refuse': ['token', 'never'],
+  'save-offer': ['tabId'],
+  'save-arm': ['tabId', 'frameId', 'origin', 'topOrigin'],
+  'save-sent': ['tabId', 'frameId', 'origin', 'topOrigin', 'userName', 'password'],
+  'save-mark': ['tabId', 'on', 'open'],
   'open-host': [],
   'clipboard-clear': [],
   locked: [],
@@ -244,10 +278,12 @@ export function parseRequest(value: unknown, accepted: readonly RequestType[]): 
   if (value.v !== RPC_VERSION || id === undefined) return invalid;
   const type = value.type;
   if (typeof type !== 'string' || !TYPES.has(type)) return invalid;
-  const t = type as RequestType | 'passkey-answer';
+  const t = type as RequestType | WorkerType;
   const allowed = new Set(['v', 'type', 'id', ...KEYS[t]]);
   if (Object.keys(value).some((k) => !allowed.has(k))) return invalid;
-  if (t === 'passkey-answer' || !accepted.includes(t)) return { kind: 'other' };
+  if (t === 'passkey-answer' || t === 'save-mark' || !accepted.includes(t)) {
+    return { kind: 'other' };
+  }
   switch (t) {
     case 'search': {
       const query = value.query;
@@ -265,7 +301,8 @@ export function parseRequest(value: unknown, accepted: readonly RequestType[]): 
     case 'matches':
     case 'command-fill':
     case 'new-item':
-    case 'save-read': {
+    case 'save-read':
+    case 'save-offer': {
       const tabId = value.tabId;
       if (!tabIdOf(tabId)) return invalid;
       return { kind: 'request', request: { v: 1, type: t, id, tabId } };
@@ -304,8 +341,19 @@ export function parseRequest(value: unknown, accepted: readonly RequestType[]): 
     }
     case 'save-refuse': {
       const { token, never } = value;
-      if (typeof token !== 'string' || !HEX_32.test(token) || never !== false) return invalid;
+      if (typeof token !== 'string' || !HEX_32.test(token)) return invalid;
+      if (typeof never !== 'boolean') return invalid;
       return { kind: 'request', request: { v: 1, type: t, id, token, never } };
+    }
+    case 'save-arm':
+    case 'save-sent': {
+      const { tabId, frameId, origin, topOrigin, userName, password } = value;
+      if (!tabIdOf(tabId) || !tabIdOf(frameId)) return invalid;
+      if (typeof origin !== 'string' || typeof topOrigin !== 'string') return invalid;
+      const frame = { v: 1, id, tabId, frameId, origin, topOrigin } as const;
+      if (t === 'save-arm') return { kind: 'request', request: { type: t, ...frame } };
+      if (typeof userName !== 'string' || typeof password !== 'string') return invalid;
+      return { kind: 'request', request: { type: t, ...frame, userName, password } };
     }
     case 'save-reveal':
     case 'confirm-details': {
@@ -419,7 +467,9 @@ export type Refusal =
   /** The page has several passwords, and which is the new one is not clear. */
   | 'unclear'
   /** The vault already has the login. */
-  | 'saved';
+  | 'saved'
+  /** The list of refused sites takes no more (`record-content.md` §9). */
+  | 'full';
 
 export const REFUSALS: readonly Refusal[] = [
   'invalid',
@@ -434,6 +484,7 @@ export const REFUSALS: readonly Refusal[] = [
   'no-login',
   'unclear',
   'saved',
+  'full',
 ];
 
 export type Answer =
@@ -451,6 +502,16 @@ export type Answer =
   | ({ readonly v: 1; readonly id: number; readonly ok: true } & PageMatches)
   | ({ readonly v: 1; readonly id: number; readonly ok: true } & CardAsk)
   | ({ readonly v: 1; readonly id: number; readonly ok: true } & SaveOffer)
+  /** To `save-offer`: the offer pending for the tab, and whether it opened this popup (D373). */
+  | {
+      readonly v: 1;
+      readonly id: number;
+      readonly ok: true;
+      readonly offer?: SaveOffer;
+      readonly opened: boolean;
+    }
+  /** To `save-arm`: whether the frame may be read at its next send. */
+  | { readonly v: 1; readonly id: number; readonly ok: true; readonly armed: boolean }
   | { readonly v: 1; readonly id: number; readonly ok: true; readonly password: string }
   /** A card's or an identity's fill, with the declared fields whose value did not fit. */
   | {
@@ -578,6 +639,9 @@ export const HOST_SENDERS: Readonly<Record<HostType, readonly string[]>> = {
   'save-reveal': [POPUP_PAGE],
   'save-confirm': [POPUP_PAGE],
   'save-refuse': [POPUP_PAGE],
+  'save-offer': [POPUP_PAGE],
+  'save-arm': WORKER_PAGES,
+  'save-sent': WORKER_PAGES,
   'passkey-create': WORKER_PAGES,
   'passkey-get': WORKER_PAGES,
   'passkey-cancel': WORKER_PAGES,

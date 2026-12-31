@@ -28,6 +28,7 @@ import { VersionLock, vaultExists } from './app/version-lock';
 import { extensionTabs } from './extension/fill';
 import { focusHost, hostRuntime, serveHost } from './extension/host';
 import { browserSiteSwitch, browserWindows, windowToken } from './extension/passkey-browser';
+import { AutomaticOffer, tabLoading, watchTabs } from './extension/save-offer';
 import { PasskeyHost } from './extension/passkey-host';
 import { nextId } from './extension/rpc';
 import { LanguageProvider } from './i18n/context';
@@ -159,6 +160,33 @@ function start(root: HTMLElement): void {
           now: Date.now,
         })
       : undefined;
+    const tabs = extensionTabs();
+    const saving = browserSiteSwitch('offer');
+    const offers =
+      tabs && saving
+        ? new AutomaticOffer({
+            session: () =>
+              controller.status.kind === 'unlocked' ? controller.status.session : undefined,
+            enabled: () => saving.on(),
+            browser: {
+              ...tabs,
+              loading: tabLoading,
+              mark: async (tabId, on, open) => {
+                const message = { v: 1, type: 'save-mark', id: nextId(), tabId, on, open };
+                const answer = (await runtime.sendMessage(message)) as { opened?: unknown };
+                return answer.opened === true;
+              },
+            },
+            now: Date.now,
+          })
+        : undefined;
+    if (offers) {
+      watchTabs(offers);
+      // The offer ends with this page, and so does its mark.
+      addEventListener('pagehide', () => {
+        offers.drop();
+      });
+    }
     // A registration lost in an update comes back at start, and a revoked permission turns both
     // switches off (§7.1, D289, D372).
     void browserSiteSwitch('passkeys')
@@ -179,8 +207,9 @@ function start(root: HTMLElement): void {
         controller.writtenOutside();
       },
       now: Date.now,
-      tabs: extensionTabs(),
+      tabs,
       passkeys,
+      offers,
       newItem: (page) => {
         // Under "Vault ready" a new item would open unseen (D198): the tab only comes forward.
         if (!controller.ready) nav.select(page ? { name: 'new', prefill: page } : { name: 'new' });

@@ -26,6 +26,20 @@ export const PASSKEY_SCRIPTS = [
   },
 ] as const;
 
+/**
+ * The save script of the automatic offer (§6.5): the reader "Save this login" uses, which the build
+ * writes to `save-read.js`, then the script that asks and calls it.
+ */
+export const SAVE_SCRIPTS = [
+  {
+    id: 'save',
+    js: ['save-read.js', 'save.js'],
+    matches: ALL_URLS,
+    runAt: 'document_start',
+    allFrames: true,
+  },
+] as const;
+
 /** What needs access to every site, each with its own switch (§7.1, D372). */
 export type SiteFeature = 'passkeys' | 'offer';
 
@@ -35,8 +49,7 @@ const FEATURES = ['passkeys', 'offer'] as const;
 
 const SCRIPTS: Readonly<Record<SiteFeature, readonly { readonly id: string }[]>> = {
   passkeys: PASSKEY_SCRIPTS,
-  // The save script comes with the automatic offer (§6.5).
-  offer: [],
+  offer: SAVE_SCRIPTS,
 };
 
 const IDS = FEATURES.flatMap((f) => SCRIPTS[f].map((s) => s.id));

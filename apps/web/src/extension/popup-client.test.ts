@@ -11,6 +11,7 @@ import {
   matches,
   newItem,
   onLocked,
+  pendingOffer,
   openHost,
   saveConfirm,
   saveRead,
@@ -341,6 +342,30 @@ describe('saving a login (extension.md §6.5, D372)', () => {
         undefined,
       );
     }
+  });
+
+  it('reads the automatic offer of the tab, and none from a malformed or missing answer', async () => {
+    const { r, sent } = runtime((m) => ok(m, { offer, opened: true }));
+    await expect(pendingOffer(r, 3)).resolves.toEqual({ offer, opened: true });
+    expect(sent.mock.calls[0]?.[0]).toMatchObject({ type: 'save-offer', tabId: 3 });
+    const none = { offer: undefined, opened: false };
+    for (const a of [
+      { opened: false },
+      { offer: null, opened: 1 },
+      { offer: { ...offer, site: 1 } },
+    ]) {
+      await expect(pendingOffer(runtime((m) => ok(m, a)).r, 3)).resolves.toEqual(none);
+    }
+    const locked = runtime((m) => ({ v: 1, id: m.id, ok: false, error: 'locked' }));
+    await expect(pendingOffer(locked.r, 3)).resolves.toEqual(none);
+  });
+
+  it('refuses a site for good, telling when the list is full', async () => {
+    const { r, sent } = runtime((m) => ok(m, {}));
+    await expect(saveRefuse(r, token, true)).resolves.toBe(true);
+    expect(sent.mock.calls[0]?.[0]).toMatchObject({ type: 'save-refuse', token, never: true });
+    const full = runtime((m) => ({ v: 1, id: m.id, ok: false, error: 'full' }));
+    await expect(saveRefuse(full.r, token, true)).resolves.toBe('full');
   });
 
   it.each(['no-login', 'unclear', 'saved', 'page', 'read-only'])('reads %s', async (error) => {

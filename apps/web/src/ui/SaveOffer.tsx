@@ -21,12 +21,15 @@ export function SaveOffer({
   reveal,
   save,
   refuse,
+  never,
 }: {
   readonly offer: Offer;
   /** The password, or `undefined` when it can no longer be shown. */
   readonly reveal: () => Promise<string | undefined>;
   readonly save: (target: SaveTarget) => Promise<void>;
   readonly refuse: () => void;
+  /** "Do not offer on this site", for the automatic offer alone. */
+  readonly never?: (() => void) | undefined;
 }) {
   const m = useMessages();
   const title = useRef<HTMLHeadingElement>(null);
@@ -123,6 +126,11 @@ export function SaveOffer({
           {m.items.save}
         </Button>
       </div>
+      {never ? (
+        <Button small="always" variant="quiet" className="self-end" disabled={busy} onClick={never}>
+          {m.popup.never}
+        </Button>
+      ) : null}
     </section>
   );
 }

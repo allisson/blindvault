@@ -63,6 +63,7 @@ test('fills the user name before the password field and the password, and never 
     identity: false,
     focusedIdentity: false,
     typed: false,
+    asks: true,
   });
   await expect(fill(page, { username: 'ana@example.com', password: 'hunter2' })).resolves.toBe(
     'filled',
@@ -217,6 +218,7 @@ test('never targets a cross-origin iframe, even with its password field focused'
     identity: false,
     focusedIdentity: false,
     typed: false,
+    asks: false,
   });
   await expect(fill(page, { password: 'p' })).resolves.toBe('no-target');
 });
@@ -714,6 +716,28 @@ test('reads no code, card, hidden, transparent, disabled or read-only password (
   );
   await expect(run(page, { kind: 'probe' })).resolves.toMatchObject({ typed: false });
   await expect(read(page)).resolves.toBe('none');
+});
+
+test('still sees a password field disabled, read-only or shown as text, none hidden (D373)', async ({
+  page,
+}) => {
+  for (const [body, asks] of [
+    ['<input type="password">', true],
+    ['<input type="password" autocomplete="new-password">', true],
+    ['<input type="password" disabled>', true],
+    ['<input type="password" readonly>', true],
+    ['<input type="text" autocomplete="current-password">', true],
+    ['<input type="password" hidden>', false],
+    ['<div style="opacity:0"><input type="password"></div>', false],
+    ['<input type="password" autocomplete="one-time-code">', false],
+    ['<input type="password" autocomplete="cc-csc">', false],
+    ['<input type="text" value="ana">', false],
+    ['', false],
+  ] as const) {
+    await page.unrouteAll();
+    await open(page, body);
+    expect(await run(page, { kind: 'probe' }), body).toMatchObject({ asks });
+  }
 });
 
 test('finds the user name of that password’s form, read-only ones included (D372)', async ({

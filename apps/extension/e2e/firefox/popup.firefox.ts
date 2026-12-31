@@ -156,3 +156,71 @@ test('the popup’s + on a page that cannot match opens an empty Login (D345)', 
   expect(await value(host, tid('item-title'))).toBe('');
   expect(await value(host, field('Website'))).toBe('');
 });
+
+/** Runs in the session host: the automatic offer alone on, for its next start (§7.1). */
+function offerOn(): void {
+  localStorage.setItem(
+    'blindvault.extension.sites',
+    JSON.stringify({ passkeys: false, offer: true }),
+  );
+}
+
+/** Runs in the session host: the scripts registered. */
+async function registered(): Promise<string> {
+  const api = (
+    globalThis as unknown as {
+      browser: { scripting: { getRegisteredContentScripts(): Promise<{ id: string }[]> } };
+    }
+  ).browser;
+  return (await api.scripting.getRegisteredContentScripts()).map((s) => s.id).join();
+}
+
+/** Runs in the session host: the icon's mark over the tab of `url`. */
+async function markOver(url: string): Promise<string> {
+  const { tabs, action } = (
+    globalThis as unknown as {
+      browser: {
+        tabs: { query(q: object): Promise<{ id: number; url?: string }[]> };
+        action: { getBadgeText(d: { tabId: number }): Promise<string> };
+      };
+    }
+  ).browser;
+  const tab = (await tabs.query({})).find((t) => t.url === url);
+  return tab ? action.getBadgeText({ tabId: tab.id }) : 'no tab';
+}
+
+/** Runs in the page: a sign-in whose button takes the form away, with no navigation. */
+function singlePage(): void {
+  document.body.innerHTML = `<form><input name="email" type="email"><input name="pass" type="password">
+    <button type="button">Sign in</button></form>`;
+  document.querySelector('button')?.addEventListener('click', () => {
+    setTimeout(() => {
+      document.body.textContent = 'Welcome';
+    }, 700);
+  });
+}
+
+test('offers by itself the login a page took, and saves it once confirmed (D372, D373)', async () => {
+  const host = await d.open(d.page('index.html'));
+  await d.run(host, offerOn);
+  await d.reload(host);
+  await createVault(d, host);
+  await until(async () => (await d.run(host, registered)) === 'save', 'the save script');
+  const url = `${site.origin}/login`;
+  const login = await d.open(url);
+  await d.run(login, singlePage);
+  await d.fill(login, 'input[name="email"]', 'ana.lima');
+  await d.fill(login, 'input[name="pass"]', SECRET);
+  expect(await d.run(host, markOver, url)).toBe('');
+  await d.click(login, button('Sign in'));
+  await until(async () => (await d.run(host, markOver, url)) === '+', 'the mark');
+
+  const popup = await d.openBehind(d.page('popup.html'), login);
+  await waitFor(d, popup, tid('popup-save'));
+  expect(await value(popup, 'input:not([type=radio])')).toBe('ana.lima');
+  await waitFor(d, popup, `xpath=//button[normalize-space(.)='Save' and not(@disabled)]`);
+  await d.click(popup, button('Save'));
+  await waitFor(d, popup, text('Login saved.'));
+  await waitFor(d, host, tid('row-title'));
+  await until(async () => (await d.run(host, markOver, url)) === '', 'the mark cleared');
+});

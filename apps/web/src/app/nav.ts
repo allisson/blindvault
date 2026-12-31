@@ -36,6 +36,8 @@ export type SettingsPage =
   | 'password'
   | 'passkey'
   | 'sitePasskeys'
+  /** The automatic save offer of the extension (D372). */
+  | 'saveLogins'
   | 'recovery'
   | 'regenerate'
   /** Recovery (D361): the copies left if this device is lost; `recovery` is the phrase's page. */
