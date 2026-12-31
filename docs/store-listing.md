@@ -116,6 +116,13 @@ BlindVault is an open-source, local-first password manager: https://github.com/a
 
 AMO adds, in the same field, the build of §7. The field takes 3,000 characters, both texts together.
 
+**Test instructions (Chrome Web Store),** the tab's "Additional instructions", 500 characters at
+most, with no user name or password:
+
+```text
+No account needed. Open the extension's page from the toolbar, choose "Create a new vault", set a password, add a Login item for a site, open that site and click the toolbar button. To save one, type a login on a site and choose "Save this login" in the popup. <all_urls> is optional, asked only when stored passkeys or the offer to save logins is turned on in Settings. Full notes: https://github.com/allisson/blindvault/blob/main/docs/store-listing.md#6-notes-to-reviewers
+```
+
 ## 7. Source package (AMO)
 
 The Firefox package holds bundled and minified code (Vite's build of `apps/web`), so AMO asks for
